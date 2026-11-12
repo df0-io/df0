@@ -96,42 +96,51 @@ public:
 		: xml_parser(audit::auditor_ref<stateless_auditor_type>{})
 	{}
 
-	explicit xml_parser(audit::auditor_ref<auditor_type> auditor)
-		: audit::with_auditor<auditor_type>(auditor)
-	{}
+	explicit xml_parser(audit::auditor_ref<auditor_type> auditor);
 
 	/**
 	 * @brief Processes a message in the parsing chain.
 	 * @return The continuation status.
 	 */
-	continuation operator()(message_ptr msg, const message_callbacks& emit_message)
-	{
-		audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
-
-		if (!msg->is<data_source>())
-			return emit_message(std::move(msg));
-
-		auto& data = msg->get<data_source>();
-		data.assert_not_encrypted();
-
-		if (!data.has_highest_confidence_mime_type_in(xml::detail::supported_xml_mime_types))
-			return emit_message(std::move(msg));
-
-		audit::entry(auditor(), audit::no_context);
-		try
-		{
-			emit_message(document::document{});
-			xml::reader<safety_level> reader(data.string_view());
-			xml::detail::parse_xml_data_into_messages(auditor(), emit_message, children(reader, auditor()));
-			emit_message(document::close_document{});
-		}
-		catch (const std::exception& e)
-		{
-			std::throw_with_nested(make_error("XML parsing failed"));
-		}
-		return continuation::proceed;
-	}
+	continuation operator()(message_ptr msg, const message_callbacks& emit_message);
 };
+
+template <safety_policy safety_level, typename auditor_type>
+xml_parser<safety_level, auditor_type>::xml_parser(
+	audit::auditor_ref<auditor_type> auditor)
+	: audit::with_auditor<auditor_type>(auditor)
+{}
+
+template <safety_policy safety_level, typename auditor_type>
+continuation xml_parser<safety_level, auditor_type>::operator()(
+	message_ptr msg,
+	const message_callbacks& emit_message)
+{
+	audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
+
+	if (!msg->is<data_source>())
+		return emit_message(std::move(msg));
+
+	auto& data = msg->get<data_source>();
+	data.assert_not_encrypted();
+
+	if (!data.has_highest_confidence_mime_type_in(xml::detail::supported_xml_mime_types))
+		return emit_message(std::move(msg));
+
+	audit::entry(auditor(), audit::no_context);
+	try
+	{
+		emit_message(document::document{});
+		xml::reader<safety_level> reader(data.string_view());
+		xml::detail::parse_xml_data_into_messages(auditor(), emit_message, children(reader, auditor()));
+		emit_message(document::close_document{});
+	}
+	catch (const std::exception& e)
+	{
+		std::throw_with_nested(make_error("XML parsing failed"));
+	}
+	return continuation::proceed;
+}
 
 extern template class DF0_XML_EXPORT xml_parser<strict, audit::null_auditor>;
 extern template class DF0_XML_EXPORT xml_parser<relaxed, audit::null_auditor>;
