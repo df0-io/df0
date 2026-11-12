@@ -9,67 +9,9 @@
 
 #include "html_exporter.h"
 
-#include "document_elements.h"
-#include "error_tags.h"
-#include "html_writer.h"
-#include "audit.hpp"
-#include "audit/json_stream_auditor.hpp"
-#include "serialization_message.h" // IWYU pragma: keep
-#include "throw_if.h"
-#include <sstream>
-
 namespace df0
 {
 
-template<typename auditor_type>
-struct pimpl_impl<html_exporter<auditor_type>>
-    : pimpl_impl_base,
-      private audit::with_auditor<auditor_type>
-{
-	using audit::with_auditor<auditor_type>::auditor;
-
-	explicit pimpl_impl(audit::auditor_ref<auditor_type> auditor)
-		: audit::with_auditor<auditor_type>{auditor}
-	{}
-
-	std::shared_ptr<std::stringstream> m_stream;
-	html_writer m_writer;
-	int m_nested_docs_level { 0 };
-};
-
-template<typename auditor_type>
-html_exporter<auditor_type>::html_exporter(audit::auditor_ref<auditor_type> auditor)
-	: with_pimpl<html_exporter<auditor_type>>(auditor),
-	  audit::with_auditor<auditor_type>(auditor)
-{}
-
-template<typename auditor_type>
-continuation html_exporter<auditor_type>::operator()(message_ptr msg, const message_callbacks& emit_message)
-{
-	audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
-	if (msg->is<std::exception_ptr>())
-		return emit_message(std::move(msg));
-	if (msg->is<document::document>() || !impl().m_stream)
-	{
-		++impl().m_nested_docs_level;
-		if (impl().m_nested_docs_level == 1)
-			impl().m_stream = std::make_shared<std::stringstream>();
-	}
-	impl().m_writer.write_to(msg, *impl().m_stream);
-	if (msg->is<document::close_document>())
-	{
-		throw_if(impl().m_nested_docs_level <= 0, errors::program_logic{});
-		--impl().m_nested_docs_level;
-		if (impl().m_nested_docs_level == 0)
-		{
-			emit_message(data_source{seekable_stream_ptr{impl().m_stream}});
-			impl().m_stream.reset();
-		}
-	}
-	return continuation::proceed;
-}
-
 template class DF0_HTML_EXPORT html_exporter<df0::audit::null_auditor>;
-template class DF0_HTML_EXPORT html_exporter<df0::audit::json_stream_auditor>;
 
 } // namespace df0

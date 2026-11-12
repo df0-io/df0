@@ -13,10 +13,18 @@
 #include "pipeline/element_base.hpp"
 #include "openai_export.h"
 #include "message.h"
-#include "pimpl.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
+#include "data_source.h"
+#include "document_elements.h"
+#include "error_tags.h"
+#include "post.h"
+#include "audit/entry.hpp"
+#include "audit/scope.hpp"
+#include "make_error.h"
+#include "nested_exception.h"
 #include <concepts>
+#include <sstream>
 #include <string>
 
 namespace df0
@@ -37,7 +45,6 @@ enum class text_to_speech_voice
 template<typename auditor_type = audit::null_auditor>
 class DF0_OPENAI_EXPORT text_to_speech
     : public pipeline::transformer_element<text_to_speech<auditor_type>>,
-      public with_pimpl<text_to_speech<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
 public:
@@ -76,11 +83,124 @@ protected:
 	using audit::with_auditor<auditor_type>::auditor;
 
 private:
-	using with_pimpl<text_to_speech<auditor_type>>::impl;
+	std::string m_api_key;
+	text_to_speech_model m_model;
+	text_to_speech_voice m_voice;
 };
 
 // Deduction guide for CTAD
 text_to_speech(const std::string&, text_to_speech_model, text_to_speech_voice) -> text_to_speech<audit::null_auditor>;
+
+namespace detail
+{
+
+inline std::string model_to_string(openai::text_to_speech_model model)
+{
+	switch (model)
+	{
+		case openai::text_to_speech_model::gpt_4o_mini_tts: return "gpt-4o-mini-tts";
+		case openai::text_to_speech_model::tts_1: return "tts-1";
+		case openai::text_to_speech_model::tts_1_hd: return "tts-1-hd";
+		default: return "?";
+	}
+}
+
+inline std::string voice_to_string(openai::text_to_speech_voice voice)
+{
+	switch (voice)
+	{
+		case openai::text_to_speech_voice::alloy: return "alloy";
+		case openai::text_to_speech_voice::echo: return "echo";
+		case openai::text_to_speech_voice::fable: return "fable";
+		case openai::text_to_speech_voice::onyx: return "onyx";
+		case openai::text_to_speech_voice::nova: return "nova";
+		case openai::text_to_speech_voice::shimmer: return "shimmer";
+		default: return "?";
+	}
+}
+
+template<typename auditor_type>
+std::string prepare_query(
+	const std::string& input,
+	openai::text_to_speech_model model,
+	openai::text_to_speech_voice voice,
+	audit::auditor_ref<auditor_type> auditor)
+{
+	audit::scope audit_scope{auditor, [&]{
+		return "input"_v = input, "model"_v = model, "voice"_v = voice;
+	}};
+	boost::json::object query
+	{
+		{ "model", model_to_string(model) },
+		{ "input", input },
+		{ "voice", voice_to_string(voice) }
+	};
+	return boost::json::serialize(query);
+}
+
+template<typename auditor_type>
+std::string post_request(
+	const std::string& query,
+	const std::string& api_key,
+	audit::auditor_ref<auditor_type> auditor)
+{
+	audit::scope audit_scope{auditor, [&]{ return "query"_v = query; }};
+	std::ostringstream response_stream{};
+	try
+	{
+		data_source{query, mime_type{"application/json"}, confidence::highest} |
+			http::post<auditor_type>(
+				"https://api.openai.com/v1/audio/speech",
+				api_key,
+				http::ssl_verify_peer{true},
+				auditor) |
+			response_stream;
+	}
+	catch (const std::exception& e)
+	{
+		std::throw_with_nested(make_error(query));
+	}
+	return response_stream.str();
+}
+
+} // namespace detail
+
+template<typename auditor_type>
+text_to_speech<auditor_type>::text_to_speech(
+	const std::string& api_key,
+	text_to_speech_model model,
+	text_to_speech_voice voice,
+	audit::auditor_ref<auditor_type> auditor)
+	: audit::with_auditor<auditor_type>(auditor),
+	  m_api_key(api_key),
+	  m_model(model),
+	  m_voice(voice)
+{
+	audit::scope audit_scope{this->auditor(), [&]{
+		return "model"_v = model, "voice"_v = voice;
+	}};
+}
+
+template<typename auditor_type>
+continuation text_to_speech<auditor_type>::operator()(
+	message_ptr msg,
+	const message_callbacks& emit_message)
+{
+	audit::scope audit_scope{this->auditor(), [&]{ return "msg"_v = msg; }};
+	if (!msg->is<data_source>())
+		return emit_message(std::move(msg));
+	const data_source& data = msg->get<data_source>();
+	std::string data_str = data.string();
+	auto auditor_ref = this->auditor();
+	std::string content =
+		detail::post_request<auditor_type>(
+			detail::prepare_query<auditor_type>(data_str, m_model, m_voice, auditor_ref),
+			m_api_key,
+			auditor_ref);
+	return emit_message(data_source{content});
+}
+
+extern template class DF0_OPENAI_EXPORT df0::openai::text_to_speech<df0::audit::null_auditor>;
 
 } // namespace openai
 } // namespace df0

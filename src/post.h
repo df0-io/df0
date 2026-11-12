@@ -28,7 +28,6 @@
 #include "error_tags.h"
 #include "httplib_patched.h"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "named.h"
 #include "serialization_data_source.h" // IWYU pragma: keep
