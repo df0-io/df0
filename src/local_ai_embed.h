@@ -12,9 +12,29 @@
 
 #include "ai_embed.h"
 #include "local_ai_export.h"
+#include "ct2_runner.h"
+#include "resource_path.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/core.hpp"
 #include <concepts>
+#include <memory>
+#include <string>
+#include <string_view>
+
+namespace df0::ai::local::detail
+{
+inline constexpr std::string_view default_passage_prefix = "passage: ";
+inline constexpr std::string_view default_query_prefix = "query: ";
+
+template<typename auditor_type>
+inline std::shared_ptr<df0::ai::ai_runner> make_default_runner(
+    df0::audit::auditor_ref<auditor_type> auditor)
+{
+    return std::make_shared<df0::ai::ct2::ct2_runner<auditor_type>>(
+        df0::resource_path("multilingual-e5-small-ct2-int8"),
+        auditor);
+}
+} // namespace df0::ai::local::detail
 
 namespace df0::ai::local::passage
 {
@@ -48,6 +68,16 @@ class DF0_LOCAL_AI_EXPORT embedder
 
 // Deduction guide for CTAD
 embedder() -> embedder<audit::null_auditor>;
+
+template<typename auditor_type>
+embedder<auditor_type>::embedder(df0::audit::auditor_ref<auditor_type> auditor)
+    : df0::ai::embed<auditor_type>(
+          df0::ai::local::detail::make_default_runner(auditor),
+          std::string{df0::ai::local::detail::default_passage_prefix},
+          auditor)
+{}
+
+extern template class DF0_LOCAL_AI_EXPORT embedder<df0::audit::null_auditor>;
 
 } // namespace df0::ai::local::passage
 
@@ -84,6 +114,16 @@ class DF0_LOCAL_AI_EXPORT embedder
 
 // Deduction guide for CTAD
 embedder() -> embedder<audit::null_auditor>;
+
+template<typename auditor_type>
+embedder<auditor_type>::embedder(df0::audit::auditor_ref<auditor_type> auditor)
+    : df0::ai::embed<auditor_type>(
+          df0::ai::local::detail::make_default_runner(auditor),
+          std::string{df0::ai::local::detail::default_query_prefix},
+          auditor)
+{}
+
+extern template class DF0_LOCAL_AI_EXPORT embedder<df0::audit::null_auditor>;
 
 } // namespace df0::ai::local::query
 

@@ -302,7 +302,6 @@ private:
 };
 
 extern template class DF0_HTTP_EXPORT post<df0::audit::null_auditor>;
-extern template class DF0_HTTP_EXPORT post<df0::audit::json_stream_auditor>;
 
 } // namespace http
 } // namespace df0

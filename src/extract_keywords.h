@@ -11,6 +11,9 @@
 #define DF0_OPENAI_EXTRACT_KEYWORDS_H
 
 #include "chat.h"
+#include "audit/auditor_ref.hpp"
+#include "audit/scope.hpp"
+#include "named.h"
 #include <concepts>
 
 namespace df0
@@ -54,6 +57,31 @@ public:
 
 // Deduction guide for CTAD
 extract_keywords(unsigned int, const std::string&, model, float, image_detail) -> extract_keywords<audit::null_auditor>;
+
+template<typename auditor_type>
+extract_keywords<auditor_type>::extract_keywords(
+	unsigned int max_keywords,
+	const std::string& api_key,
+	model model,
+	float temperature,
+	image_detail image_detail,
+	audit::auditor_ref<auditor_type> auditor)
+	: chat<auditor_type>(
+		"Your task is to identify and extract " +
+			std::to_string(max_keywords) +
+			" most important keywords or key phrases from every message. The goal is to capture the most relevant and significant terms within the text.",
+		api_key, model, temperature, image_detail, auditor)
+{
+	audit::scope audit_scope{this->auditor(), [&]{
+		return
+			"max_keywords"_v = max_keywords,
+			"model"_v = model,
+			"temperature"_v = temperature,
+			"image_detail"_v = image_detail;
+	}};
+}
+
+extern template class DF0_OPENAI_EXPORT extract_keywords<df0::audit::null_auditor>;
 
 } // namespace openai
 } // namespace df0

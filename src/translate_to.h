@@ -11,6 +11,9 @@
 #define DF0_OPENAI_TRANSLATE_TO_H
 
 #include "chat.h"
+#include "audit/auditor_ref.hpp"
+#include "audit/scope.hpp"
+#include "named.h"
 #include <concepts>
 
 namespace df0
@@ -54,6 +57,29 @@ public:
 
 // Deduction guide for CTAD
 translate_to(const std::string&, const std::string&, model, float, image_detail) -> translate_to<audit::null_auditor>;
+
+template<typename auditor_type>
+translate_to<auditor_type>::translate_to(
+	const std::string& language,
+	const std::string& api_key,
+	model model,
+	float temperature,
+	image_detail image_detail,
+	audit::auditor_ref<auditor_type> auditor)
+	: chat<auditor_type>(
+		"Your task is to translate every message to " + language + " language.",
+		api_key, model, temperature, image_detail, auditor)
+{
+	audit::scope audit_scope{this->auditor(), [&]{
+		return
+			"language"_v = language,
+			"model"_v = model,
+			"temperature"_v = temperature,
+			"image_detail"_v = image_detail;
+	}};
+}
+
+extern template class DF0_OPENAI_EXPORT translate_to<df0::audit::null_auditor>;
 
 } // namespace openai
 } // namespace df0

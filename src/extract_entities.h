@@ -11,6 +11,9 @@
 #define DF0_OPENAI_EXTRACT_ENTITIES_H
 
 #include "chat.h"
+#include "audit/auditor_ref.hpp"
+#include "audit/scope.hpp"
+#include "named.h"
 #include <concepts>
 
 namespace df0
@@ -52,6 +55,27 @@ public:
 
 // Deduction guide for CTAD
 extract_entities(const std::string&, model, float, image_detail) -> extract_entities<audit::null_auditor>;
+
+template<typename auditor_type>
+extract_entities<auditor_type>::extract_entities(
+	const std::string& api_key,
+	model model,
+	float temperature,
+	image_detail image_detail,
+	audit::auditor_ref<auditor_type> auditor)
+	: chat<auditor_type>(
+		"Your task is to find all dates, timespans, addresses, companies and person names inside every message. Show it as formatted list.",
+		api_key, model, temperature, image_detail, auditor)
+{
+	audit::scope audit_scope{this->auditor(), [&]{
+		return
+			"model"_v = model,
+			"temperature"_v = temperature,
+			"image_detail"_v = image_detail;
+	}};
+}
+
+extern template class DF0_OPENAI_EXPORT extract_entities<df0::audit::null_auditor>;
 
 } // namespace openai
 } // namespace df0
