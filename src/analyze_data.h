@@ -13,6 +13,9 @@
 #include "chat.h"
 #include <concepts>
 #include <string>
+#include "audit/scope.hpp"
+#include "named.h"
+#include "serialization_enum.h" // IWYU pragma: keep
 
 namespace df0
 {
@@ -53,6 +56,27 @@ public:
 
 // Deduction guide for CTAD
 analyze_data(const std::string&, model, float, image_detail) -> analyze_data<audit::null_auditor>;
+
+template<typename auditor_type>
+analyze_data<auditor_type>::analyze_data(
+	const std::string& api_key,
+	model model,
+	float temperature,
+	image_detail image_detail,
+	audit::auditor_ref<auditor_type> auditor)
+	: chat<auditor_type>(
+		"Your task is analyze data in every message and create a summary highlighting the most important insights, trends, key patterns, statistics, findings and other revelant information. Include conclusions that are usually made for type of data you will find in message.",
+		api_key, model, temperature, image_detail, auditor)
+{
+	audit::scope audit_scope{this->auditor(), [&]{
+		return
+			"model"_v = model,
+			"temperature"_v = temperature,
+			"image_detail"_v = image_detail;
+	}};
+}
+
+extern template class DF0_OPENAI_EXPORT analyze_data<df0::audit::null_auditor>;
 
 } // namespace openai
 } // namespace df0

@@ -11,9 +11,13 @@
 #define DF0_OPENAI_CLASSIFY_H
 
 #include "chat.h"
+#include <boost/algorithm/string/join.hpp>
 #include <concepts>
 #include <set>
 #include <string>
+#include "audit/scope.hpp"
+#include "named.h"
+#include "serialization_enum.h" // IWYU pragma: keep
 
 namespace df0
 {
@@ -56,6 +60,30 @@ public:
 
 // Deduction guide for CTAD
 classify(const std::set<std::string>&, const std::string&, model, float, image_detail) -> classify<audit::null_auditor>;
+
+template<typename auditor_type>
+classify<auditor_type>::classify(
+	const std::set<std::string>& categories,
+	const std::string& api_key,
+	model model,
+	float temperature,
+	image_detail image_detail,
+	audit::auditor_ref<auditor_type> auditor)
+	: chat<auditor_type>(
+		"Your task is to classify every message to one of the following categories: " + boost::algorithm::join(categories, ", ")
+			+ ". Answer with the category name only, exactly as it was written.",
+		api_key, model, temperature, image_detail, auditor)
+{
+	audit::scope audit_scope{this->auditor(), [&]{
+		return
+			"categories"_v = categories,
+			"model"_v = model,
+			"temperature"_v = temperature,
+			"image_detail"_v = image_detail;
+	}};
+}
+
+extern template class DF0_OPENAI_EXPORT classify<df0::audit::null_auditor>;
 
 } // namespace openai
 } // namespace df0
