@@ -12,12 +12,66 @@
 
 #include "safety_policy.h"
 #include "audit.hpp"
+#include "audit/entry.hpp"
+#include "audit/scope.hpp"
+#include "data_source.h"
+#include "document_elements.h"
+#include "make_error.h"
+#include "named.h"
 #include "pipeline/element_base.hpp"
+#include "serialization_message.h" // IWYU pragma: keep
+#include "xml_children.h"
 #include "xml_export.h"
+#include "xml_reader.h"
 #include <concepts>
+#include <exception>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace df0
 {
+
+namespace xml::detail
+{
+
+inline const std::vector<mime_type> supported_xml_mime_types = {
+	mime_type{"application/xml"},
+	mime_type{"text/xml"}
+};
+
+template<safety_policy safety_level, typename auditor_type>
+void parse_xml_data_into_messages(
+	audit::auditor_ref<auditor_type> auditor,
+	const message_callbacks& emit_message,
+	xml::children_view<safety_level, auditor_type> view)
+{
+	audit::scope audit_scope{auditor, audit::no_context};
+	for (auto node: view)
+	{
+		std::string_view tag_name = node.name();
+		std::string_view full_tag_name = node.full_name();
+		if (tag_name == "#text")
+		{
+			std::string_view text = node.content();
+			if (!text.empty())
+				emit_message(document::text{ std::string{text} });
+		}
+		else if (tag_name != "style" && full_tag_name != "o:DocumentProperties" &&
+			full_tag_name != "o:CustomDocumentProperties" && full_tag_name != "w:binData")
+		{
+			if (full_tag_name == "w:p")
+				emit_message(document::paragraph{});
+			parse_xml_data_into_messages(auditor, emit_message, children(node, auditor));
+			if (full_tag_name == "w:p")
+				emit_message(document::close_paragraph{});
+			else if (full_tag_name == "w:tab")
+				emit_message(document::text{"\t"});
+		}
+	}
+}
+
+} // namespace xml::detail
 
 /**
  * @brief A parser for generic XML documents.
@@ -50,8 +104,37 @@ public:
 	 * @brief Processes a message in the parsing chain.
 	 * @return The continuation status.
 	 */
-	continuation operator()(message_ptr msg, const message_callbacks& emit_message);
+	continuation operator()(message_ptr msg, const message_callbacks& emit_message)
+	{
+		audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
+
+		if (!msg->is<data_source>())
+			return emit_message(std::move(msg));
+
+		auto& data = msg->get<data_source>();
+		data.assert_not_encrypted();
+
+		if (!data.has_highest_confidence_mime_type_in(xml::detail::supported_xml_mime_types))
+			return emit_message(std::move(msg));
+
+		audit::entry(auditor(), audit::no_context);
+		try
+		{
+			emit_message(document::document{});
+			xml::reader<safety_level> reader(data.string_view());
+			xml::detail::parse_xml_data_into_messages(auditor(), emit_message, children(reader, auditor()));
+			emit_message(document::close_document{});
+		}
+		catch (const std::exception& e)
+		{
+			std::throw_with_nested(make_error("XML parsing failed"));
+		}
+		return continuation::proceed;
+	}
 };
+
+extern template class DF0_XML_EXPORT xml_parser<strict, audit::null_auditor>;
+extern template class DF0_XML_EXPORT xml_parser<relaxed, audit::null_auditor>;
 
 } // namespace df0
 
