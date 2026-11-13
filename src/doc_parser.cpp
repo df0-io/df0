@@ -12,6 +12,12 @@
 namespace df0
 {
 
+/* Legacy in-tree DOC parser pipeline. Superseded by the abstract wv2_wrapper
+ * + doc_parser_event_sink wiring declared in doc_parser.h. Kept disabled
+ * until it is fully removed so the canonical DF-0 interpretation layer is
+ * doc_parser.{h,cpp} and wv2_wrapper stays a thin mechanical bridge. */
+#if 0
+
 template<typename auditor_type>
 struct pimpl_impl<doc_parser<auditor_type>>
     : pimpl_impl_base,
@@ -748,6 +754,8 @@ continuation doc_parser<auditor_type>::operator()(
     }
     return continuation::proceed;
 }
+
+#endif /* Legacy in-tree DOC parser pipeline. */
 
 template class DF0_OLE_OFFICE_FORMATS_EXPORT doc_parser<df0::audit::null_auditor>;
 template class DF0_OLE_OFFICE_FORMATS_EXPORT doc_parser<df0::audit::json_stream_auditor>;
