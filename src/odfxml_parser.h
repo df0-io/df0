@@ -29,17 +29,33 @@ template <safety_policy safety_level = default_safety_level,
           typename auditor_type = audit::null_auditor>
 class DF0_ODF_OOXML_EXPORT odfxml_parser
     : public common_xml_document_parser<safety_level, auditor_type>,
-      public pipeline::transformer_element<odfxml_parser<safety_level, auditor_type>>,
-      public with_pimpl<odfxml_parser<safety_level, auditor_type>>
+      public pipeline::transformer_element<odfxml_parser<safety_level, auditor_type>>
 {
 	private:
 		using base_type = common_xml_document_parser<safety_level, auditor_type>;
-		using with_pimpl<odfxml_parser<safety_level, auditor_type>>::impl;
-		friend pimpl_impl<odfxml_parser<safety_level, auditor_type>>;
 
 		using base_type::registerODFOOXMLCommandHandler;
 		using base_type::auditor;
+		using base_type::parseXmlChildren;
+		using base_type::extractText;
+		using base_type::parseODFMetadata;
+		using base_type::set_blanks;
+		using base_type::disableText;
+		using base_type::blanks;
 		using scoped_context_stack_push = base_type::scoped_context_stack_push;
+
+		void parse(const data_source& data, xml_parse_mode mode, const message_callbacks& emit_message);
+		attributes::metadata extract_metadata(std::string_view xml_content) const;
+
+		void onODFBody(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
+		                       const zip_reader* zipfile, std::string& text,
+		                       bool& children_processed, std::string& level_suffix, bool first_on_level);
+		void onODFObject(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
+		                       zip_reader* zipfile, std::string& text,
+		                       bool& children_processed, std::string& level_suffix, bool first_on_level);
+		void onODFBinaryData(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
+		                       const zip_reader* zipfile, std::string& text,
+		                       bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	protected:
 		auto create_base_context_guard(const message_callbacks& emit_message)
@@ -71,6 +87,124 @@ class DF0_ODF_OOXML_EXPORT odfxml_parser
 
 // Deduction guide for CTAD
 odfxml_parser() -> odfxml_parser<default_safety_level, audit::null_auditor>;
+
+template <safety_policy safety_level, typename auditor_type>
+odfxml_parser<safety_level, auditor_type>::odfxml_parser(audit::auditor_ref<auditor_type> auditor)
+	: common_xml_document_parser<safety_level, auditor_type>(auditor)
+{
+	registerODFOOXMLCommandHandler("body", [this](xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip_reader* zipfile, std::string& text, bool& children_processed, std::string& level_suffix, bool first_on_level)
+	{
+		onODFBody(xml_node, mode, zipfile, text, children_processed, level_suffix, first_on_level);
+	});
+	registerODFOOXMLCommandHandler("object", [this](xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip_reader* zipfile, std::string& text, bool& children_processed, std::string& level_suffix, bool first_on_level)
+	{
+		onODFObject(xml_node, mode, zipfile, text, children_processed, level_suffix, first_on_level);
+	});
+	registerODFOOXMLCommandHandler("binary-data", [this](xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip_reader* zipfile, std::string& text, bool& children_processed, std::string& level_suffix, bool first_on_level)
+	{
+		onODFBinaryData(xml_node, mode, zipfile, text, children_processed, level_suffix, first_on_level);
+	});
+}
+
+template <safety_policy safety_level, typename auditor_type>
+void odfxml_parser<safety_level, auditor_type>::onODFBody(
+	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
+	const zip_reader* zipfile, std::string& text,
+	bool& children_processed, std::string& level_suffix, bool first_on_level)
+{
+	audit::scope audit_scope{auditor(), audit::no_context};
+	// warning TODO: Unfortunately, in common_xml_document_parser we are not checking full names for xml tags.\
+	Thats a problem, since we can have table:body, office:body etc. What if more xml tags are not handled correctly?
+	if (xml_node.full_name() != "office:body")
+	{
+		audit::entry(auditor(), audit::no_context);
+		return;
+	}
+	//we are inside body, we can disable adding text nodes
+	disableText(false);
+}
+
+template <safety_policy safety_level, typename auditor_type>
+void odfxml_parser<safety_level, auditor_type>::onODFObject(
+	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
+	zip_reader* zipfile, std::string& text,
+	bool& children_processed, std::string& level_suffix, bool first_on_level)
+{
+	audit::scope audit_scope{auditor(), audit::no_context};
+	disableText(true);
+	text += parseXmlChildren(xml_node, mode, zipfile);
+	disableText(false);
+}
+
+template <safety_policy safety_level, typename auditor_type>
+void odfxml_parser<safety_level, auditor_type>::onODFBinaryData(
+	xml::node_ref<safety_level>&, xml_parse_mode,
+	const zip_reader*, std::string&,
+	bool& children_processed, std::string&, bool)
+{
+	audit::scope audit_scope{auditor(), audit::no_context};
+	children_processed = true;
+}
+
+template <safety_policy safety_level, typename auditor_type>
+void odfxml_parser<safety_level, auditor_type>::parse(
+	const data_source& data, xml_parse_mode mode, const message_callbacks& emit_message)
+{
+	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
+	std::string_view xml_content = data.string_view();
+	auto base_context_guard = create_base_context_guard(emit_message);
+
+	emit_message(document::document
+		{
+			.metadata = [this, xml_content]()
+			{
+				return extract_metadata(xml_content);
+			}
+		});
+
+	//according to the ODF specification, we must skip blank nodes. Otherwise output from flat xml will be messed up.
+	set_blanks(xml::reader_blanks::ignore);
+	//in the beginning of xml stream, there are some options which we do not want to parse
+	disableText(true);
+	try
+	{
+		std::string text;
+		extractText(xml_content, mode, nullptr, text);
+	}
+	catch (const std::exception&)
+	{
+		std::throw_with_nested(make_error("Extracting text failed"));
+	}
+	emit_message(document::close_document{});
+}
+
+template <safety_policy safety_level, typename auditor_type>
+attributes::metadata odfxml_parser<safety_level, auditor_type>::extract_metadata(std::string_view xml_content) const
+{
+	audit::scope audit_scope{auditor(), audit::no_context};
+	attributes::metadata metadata;
+
+	parseODFMetadata(xml_content, metadata);
+	if (!metadata.page_count)
+	{
+		// If we are processing ODP use slide count as page count
+		// If we are processing ODG extract page count the same way
+		if (xml_content.find("<office:presentation") != std::string::npos ||
+			xml_content.find("<office:drawing") != std::string::npos)
+		{
+			int page_count = 0;
+			std::string page_str = "<draw:page ";
+			for (size_t pos = xml_content.find(page_str); pos != std::string::npos;
+					pos = xml_content.find(page_str, pos + page_str.length()))
+				page_count++;
+			metadata.page_count = page_count;
+		}
+	}
+	return metadata;
+}
+
+extern template class DF0_ODF_OOXML_EXPORT odfxml_parser<strict, audit::null_auditor>;
+extern template class DF0_ODF_OOXML_EXPORT odfxml_parser<relaxed, audit::null_auditor>;
 
 } // namespace df0
 

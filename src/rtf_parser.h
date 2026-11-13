@@ -81,8 +81,6 @@ rtf_parser() -> rtf_parser<audit::null_auditor>;
 namespace
 {
 
-using namespace wvWare;
-
 inline constexpr int rtf_name_max_len = 32;
 inline constexpr int rtf_args_max_len = 64;
 

@@ -78,8 +78,6 @@ ppt_parser() -> ppt_parser<audit::null_auditor>;
 namespace
 {
 
-using namespace wvWare;
-
 enum record_type
 {
 	RT_CSTRING = 0xFBA,

@@ -9,9 +9,6 @@
 
 #include "ppt_parser.h"
 
-#include "wv2/src/textconverter.h"
-#include "wv2/src/ustring.h"
-
 namespace df0
 {
 
@@ -19,6 +16,7 @@ template class DF0_OLE_OFFICE_FORMATS_EXPORT ppt_parser<df0::audit::null_auditor
 
 } // namespace df0
 
+#if 0
 namespace df0
 {
 
@@ -451,6 +449,6 @@ continuation ppt_parser<auditor_type>::operator()(
 }
 
 template class DF0_OLE_OFFICE_FORMATS_EXPORT ppt_parser<df0::audit::null_auditor>;
-template class DF0_OLE_OFFICE_FORMATS_EXPORT ppt_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0
+#endif
