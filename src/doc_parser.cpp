@@ -9,57 +9,8 @@
 
 #include "doc_parser.h"
 
-#include "document_elements.h"
-#include "error_tags.h"
-#include "audit/stderr_redirection.hpp"
-#include "audit/auditor_ref.hpp"
-#include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
-#include "audit/scope.hpp"
-#include "audit/with_auditor.hpp"
-#include "named.h"
-#include "serialization_message.h" // IWYU pragma: keep
-#include "detail/ustring_conversions.h"
-#include "nested_exception.h"
-#include "throw_if.h"
-#include "wv2/src/parser.h"
-#include "wv2/src/parser9x.h"
-#include "wv2/src/fields.h"
-#include "wv2/src/handlers.h"
-#include <mutex>
-#include "oshared.h"
-#include "wv2/src/paragraphproperties.h"
-#include "wv2/src/parserfactory.h"
-#include <stdio.h>
-#include "wv2/src/ustring.h"
-#include <vector>
-#ifdef WIN32
-	#include <windows.h>
-#endif
-#include "wv2/src/word_helper.h"
-#include "wv2/src/word97_generated.h"
-#include "xls_parser.h"
-#include "serialization_data_source.h" // IWYU pragma: keep
-#include "serialization_enum.h" // IWYU pragma: keep
-#include "detail/thread_safe_ole_stream_reader.h"
-#include "detail/thread_safe_ole_storage.h"
-
 namespace df0
 {
-
-using namespace wvWare;
-
-namespace
-{
-	std::mutex parser_factory_mutex_1;
-	std::mutex parser_factory_mutex_2;
-
-const std::vector<mime_type> supported_mime_types =
-{
-    mime_type{"application/msword"}
-};
-
-} // anonymous namespace
 
 template<typename auditor_type>
 struct pimpl_impl<doc_parser<auditor_type>>
