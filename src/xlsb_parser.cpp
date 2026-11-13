@@ -22,7 +22,6 @@
 #include <iostream>
 #include "audit/auditor_ref.hpp"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "named.h"
@@ -736,6 +735,5 @@ continuation xlsb_parser<auditor_type>::operator()(message_ptr msg, const messag
 }
 
 template class DF0_XLSB_EXPORT xlsb_parser<df0::audit::null_auditor>;
-template class DF0_XLSB_EXPORT xlsb_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

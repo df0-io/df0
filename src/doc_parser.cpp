@@ -758,6 +758,5 @@ continuation doc_parser<auditor_type>::operator()(
 #endif /* Legacy in-tree DOC parser pipeline. */
 
 template class DF0_OLE_OFFICE_FORMATS_EXPORT doc_parser<df0::audit::null_auditor>;
-template class DF0_OLE_OFFICE_FORMATS_EXPORT doc_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

@@ -19,11 +19,17 @@
 #include "audit/with_auditor.hpp"
 #include "audit/entry.hpp"
 #include "audit/scope.hpp"
+#include "audit/stderr_redirection.hpp"
+#include "error_tags.h"
+#include "throw_if.h"
 #include "named.h"
 #include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>
+#include <cstdint>
+#include <stack>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace df0
@@ -62,6 +68,20 @@ doc_parser() -> doc_parser<audit::null_auditor>;
 namespace detail
 {
 
+enum class table_state
+{
+    in_table,
+    in_row,
+    in_cell
+};
+
+struct comment_info
+{
+    std::uint32_t fc;
+    std::string author;
+    std::string text;
+};
+
 /**
  * @brief Translates abstract wv2 events into DF-0 document messages.
  */
@@ -81,26 +101,62 @@ public:
         (*m_emit_message)(std::move(error));
     }
 
-    void on_paragraph_start() override
+    void on_paragraph_start(bool has_fc, std::uint32_t paragraph_fc) override
     {
+        if (!m_table_state.empty())
+        {
+            if (m_table_state.top() == table_state::in_table)
+            {
+                (*m_emit_message)(document::close_table{});
+                m_table_state.pop();
+            }
+            else if (m_table_state.top() == table_state::in_row)
+            {
+                (*m_emit_message)(document::table_cell{});
+                m_table_state.push(table_state::in_cell);
+            }
+        }
+
+        if (has_fc)
+        {
+            for (const auto& comment_info : m_comments)
+            {
+                if (comment_info.fc >= m_prev_par_fc &&
+                    comment_info.fc < paragraph_fc)
+                {
+                    (*m_emit_message)(document::comment{
+                        .author = comment_info.author,
+                        .comment = comment_info.text
+                    });
+                }
+            }
+        }
+
         (*m_emit_message)(document::paragraph{});
     }
 
-    void on_paragraph_end() override
+    void on_paragraph_end(bool has_fc, std::uint32_t paragraph_fc) override
     {
         (*m_emit_message)(document::close_paragraph{});
+        if (has_fc)
+            m_prev_par_fc = paragraph_fc;
     }
 
     void on_text(std::string_view text) override
     {
-        (*m_emit_message)(document::text{.text = std::string{text}});
-    }
-
-    void on_hyperlink(std::string_view url, std::string_view text) override
-    {
-        (*m_emit_message)(document::link{.url = std::string{url}});
-        (*m_emit_message)(document::text{.text = std::string{text}});
-        (*m_emit_message)(document::close_link{});
+        switch (m_field_part)
+        {
+        case field_part::params:
+            m_field_params += std::string{text};
+            break;
+        case field_part::value:
+            m_field_value += std::string{text};
+            break;
+        default:
+            if (!text.empty())
+                (*m_emit_message)(document::text{.text = std::string{text}});
+            break;
+        }
     }
 
     void on_embedded_object_text(std::string_view text) override
@@ -108,26 +164,207 @@ public:
         (*m_emit_message)(document::text{.text = std::string{text}});
     }
 
-    void on_table_start() override { (*m_emit_message)(document::table{}); }
-    void on_table_end() override { (*m_emit_message)(document::close_table{}); }
-    void on_table_row_start() override { (*m_emit_message)(document::table_row{}); }
-    void on_table_row_end() override { (*m_emit_message)(document::close_table_row{}); }
-    void on_table_cell_start() override { (*m_emit_message)(document::table_cell{}); }
-    void on_table_cell_end() override { (*m_emit_message)(document::close_table_cell{}); }
-
-    void on_header_start(int /*header_type*/) override { (*m_emit_message)(document::header{}); }
-    void on_header_end() override { (*m_emit_message)(document::close_header{}); }
-    void on_footer_start(int /*footer_type*/) override { (*m_emit_message)(document::footer{}); }
-    void on_footer_end() override { (*m_emit_message)(document::close_footer{}); }
-
-    void on_comment(std::string author, std::string text) override
+    void on_field_start(int field_type) override
     {
-        (*m_emit_message)(document::comment{.author = std::move(author), .comment = std::move(text)});
+        m_field_type = field_type;
+        m_field_part = field_part::params;
+        m_field_params.clear();
+        m_field_value.clear();
+    }
+
+    void on_field_separator() override
+    {
+        m_field_part = field_part::value;
+    }
+
+    void on_field_end() override
+    {
+        std::string res_text;
+
+        switch (m_field_type)
+        {
+        case wv2_wrapper::field_fillin:
+            res_text = m_field_params + " " + m_field_value;
+            break;
+
+        case wv2_wrapper::field_embed:
+            break;
+
+        case wv2_wrapper::field_hyperlink:
+            if (!m_field_params.empty() && m_field_params.front() == '"')
+            {
+                std::string url;
+                const auto end_quote = m_field_params.find('"', 1);
+                if (end_quote != std::string::npos)
+                {
+                    url = m_field_params.substr(1, end_quote - 1);
+                    (*m_emit_message)(document::link{.url = url});
+                    (*m_emit_message)(document::text{.text = m_field_value});
+                    (*m_emit_message)(document::close_link{});
+                }
+                else
+                {
+                    res_text = m_field_params + " " + m_field_value;
+                }
+            }
+            else
+            {
+                res_text = m_field_params + " " + m_field_value;
+            }
+            break;
+
+        default:
+            res_text = m_field_value;
+            break;
+        }
+
+        m_field_type = wv2_wrapper::field_none;
+        m_field_part = field_part::none;
+
+        if (!res_text.empty())
+            (*m_emit_message)(document::text{.text = std::move(res_text)});
+    }
+
+    void on_table_row_start() override
+    {
+        if (m_table_state.empty() ||
+            m_table_state.top() == table_state::in_cell)
+        {
+            (*m_emit_message)(document::table{});
+            m_table_state.push(table_state::in_table);
+        }
+
+        throw_if(
+            m_table_state.top() != table_state::in_table,
+            errors::uninterpretable_data{});
+
+        (*m_emit_message)(document::table_row{});
+        m_table_state.push(table_state::in_row);
+    }
+
+    void on_table_row_end() override
+    {
+        throw_if(m_table_state.empty(), errors::uninterpretable_data{});
+
+        if (m_table_state.top() == table_state::in_cell)
+        {
+            (*m_emit_message)(document::close_table_cell{});
+            m_table_state.pop();
+        }
+
+        throw_if(
+            m_table_state.empty() ||
+            m_table_state.top() != table_state::in_row,
+            errors::uninterpretable_data{});
+
+        (*m_emit_message)(document::close_table_row{});
+        m_table_state.pop();
+    }
+
+    void on_table_cell_start() override
+    {
+        throw_if(
+            m_table_state.empty() ||
+            m_table_state.top() != table_state::in_row,
+            errors::uninterpretable_data{});
+
+        (*m_emit_message)(document::table_cell{});
+        m_table_state.push(table_state::in_cell);
+    }
+
+    void on_table_cell_end() override
+    {
+        if (!m_table_state.empty() &&
+            m_table_state.top() == table_state::in_table)
+        {
+            (*m_emit_message)(document::close_table{});
+            m_table_state.pop();
+        }
+
+        throw_if(
+            m_table_state.empty() ||
+            m_table_state.top() != table_state::in_cell,
+            errors::uninterpretable_data{});
+
+        (*m_emit_message)(document::close_table_cell{});
+        m_table_state.pop();
+    }
+
+    void on_header_start(wv2_wrapper::header_footer_type type) override
+    {
+        switch (type)
+        {
+        case wv2_wrapper::header_footer_type::header_odd:
+        case wv2_wrapper::header_footer_type::header_even:
+        case wv2_wrapper::header_footer_type::header_first:
+            m_in_header = true;
+            (*m_emit_message)(document::header{});
+            break;
+
+        case wv2_wrapper::header_footer_type::footer_odd:
+        case wv2_wrapper::header_footer_type::footer_even:
+        case wv2_wrapper::header_footer_type::footer_first:
+            m_in_footer = true;
+            (*m_emit_message)(document::footer{});
+            break;
+        }
+    }
+
+    void on_header_end() override
+    {
+        if (m_in_header)
+            (*m_emit_message)(document::close_header{});
+
+        if (m_in_footer)
+            (*m_emit_message)(document::close_footer{});
+
+        m_in_header = false;
+        m_in_footer = false;
+    }
+
+    void on_comment_found(
+        std::uint32_t fc,
+        std::string author,
+        std::string text) override
+    {
+        m_comments.push_back({
+            fc,
+            std::move(author),
+            std::move(text)
+        });
+    }
+
+    void on_end_of_document() override
+    {
+        for (const auto& comment_info : m_comments)
+        {
+            if (comment_info.fc >= m_prev_par_fc)
+            {
+                (*m_emit_message)(document::comment{
+                    .author = comment_info.author,
+                    .comment = comment_info.text
+                });
+            }
+        }
     }
 
 private:
+    enum class field_part { none, params, value };
+
     const message_callbacks* m_emit_message;
     audit::auditor_ref<auditor_type> m_auditor;
+
+    std::stack<table_state> m_table_state;
+    std::vector<comment_info> m_comments;
+    std::uint32_t m_prev_par_fc = 0;
+
+    int m_field_type = df0::detail::wv2_wrapper::field_none;
+    field_part m_field_part = field_part::none;
+    std::string m_field_params;
+    std::string m_field_value;
+
+    bool m_in_header = false;
+    bool m_in_footer = false;
 };
 
 } // namespace detail
@@ -162,7 +399,14 @@ continuation doc_parser<auditor_type>::operator()(
     try
     {
         detail::wv2_wrapper wrapper{data};
-        detail::doc_parser_event_sink<auditor_type> sink{emit_message, auditor()};
+        detail::doc_parser_event_sink<auditor_type> sink{
+            emit_message,
+            auditor()
+        };
+
+        audit::stderr_redirection<auditor_type> stderr_redirection{
+            auditor()
+        };
 
         emit_message(document::document
             {

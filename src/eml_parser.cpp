@@ -24,7 +24,6 @@
 #include <iostream>
 #include "audit/auditor_ref.hpp"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "named.h"
@@ -608,6 +607,5 @@ attributes::metadata metaData(
 } // anonymous namespace
 
 template class DF0_MAIL_EXPORT eml_parser<df0::audit::null_auditor>;
-template class DF0_MAIL_EXPORT eml_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

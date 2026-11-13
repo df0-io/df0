@@ -14,7 +14,6 @@
 #include "error_tags.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "named.h"
@@ -1006,6 +1005,5 @@ std::string xls_parser<auditor_type>::parse(thread_safe_ole_storage& storage, co
 }
 
 template class DF0_OLE_OFFICE_FORMATS_EXPORT xls_parser<df0::audit::null_auditor>;
-template class DF0_OLE_OFFICE_FORMATS_EXPORT xls_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

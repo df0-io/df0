@@ -16,7 +16,6 @@
 #include "error_tags.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "named.h"
@@ -732,6 +731,5 @@ continuation pdf_parser<auditor_type>::operator()(message_ptr msg, const message
 }
 
 template class DF0_PDF_EXPORT pdf_parser<df0::audit::null_auditor>;
-template class DF0_PDF_EXPORT pdf_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

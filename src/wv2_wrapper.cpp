@@ -19,7 +19,6 @@
 #include "xls_parser.h"
 
 #include "audit/auditor_ref.hpp"
-#include "audit/stderr_redirection.hpp"
 #include "detail/thread_safe_ole_storage.h"
 #include "detail/thread_safe_ole_stream_reader.h"
 #include "detail/ustring_conversions.h"
@@ -37,6 +36,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -62,50 +62,9 @@ std::mutex& parser_factory_mutex()
     return m;
 }
 
-enum class table_state
-{
-    in_table,
-    in_row,
-    in_cell
-};
-
-struct current_header_footer
-{
-    bool in_header = false;
-    bool in_footer = false;
-};
-
-// Constants are from the MS Word Binary File Format Specification.
-enum field_type
-{
-    FLT_NONE = 0,
-    FLT_FILLIN = 0x27,
-    FLT_EMBED = 0x3A,
-    FLT_HYPERLINK = 0x58
-};
-
-enum field_part
-{
-    FIELD_PART_NONE,
-    FIELD_PART_PARAMS,
-    FIELD_PART_VALUE
-};
-
-struct current_state
-{
-    std::stack<table_state> table_state;
-    current_header_footer header_footer;
-    std::list<std::string> obj_texts;
-    std::list<std::string>::iterator obj_texts_iter;
-    field_type field_type = FLT_NONE;
-    field_part field_part = FIELD_PART_NONE;
-    UString field_params;
-    UString field_value;
-};
-
 struct comment
 {
-    int fc;
+    std::uint32_t fc;
     std::string text;
     std::string author;
 };
@@ -249,7 +208,7 @@ void parse_comments(
             if (i < static_cast<int>(annotations.size()))
             {
                 comment c;
-                c.fc = static_cast<int>(stream_offset);
+                c.fc = static_cast<std::uint32_t>(stream_offset);
                 c.text = annotations[i];
                 comments.push_back(c);
             }
@@ -274,10 +233,12 @@ public:
     text_handler(
         wv2_wrapper::event_sink& sink,
         const wvWare::Parser* parser,
-        current_state* curr_state)
+        std::vector<std::string>* obj_texts,
+        size_t* obj_texts_index)
         : m_sink(&sink),
           m_parser(parser),
-          m_curr_state(curr_state)
+          m_obj_texts(obj_texts),
+          m_obj_texts_index(obj_texts_index)
     {
     }
 
@@ -298,70 +259,31 @@ public:
 
     void paragraphStart(SharedPtr<const ParagraphProperties> /*paragraphProperties*/) override
     {
-        if (!m_curr_state->table_state.empty())
-        {
-            if (m_curr_state->table_state.top() == table_state::in_table)
-            {
-                m_sink->on_table_end();
-                m_curr_state->table_state.pop();
-            }
-            else if (m_curr_state->table_state.top() == table_state::in_row)
-            {
-                m_sink->on_table_cell_start();
-                m_curr_state->table_state.push(table_state::in_cell);
-            }
-        }
-        m_sink->on_paragraph_start();
-        if (((Parser9x*)m_parser)->currentParagraph()->size() > 0)
-        {
-            if (m_comments_parsed)
-            {
-                for (size_t i = 0; i < m_comments.size(); i++)
-                {
-                    if (m_comments[i].fc >= m_prev_par_fc &&
-                        m_comments[i].fc < ((Parser9x*)m_parser)->currentParagraph()->back().m_startFC)
-                    {
-                        std::string comment_text = m_comments[i].text;
-                        std::replace(comment_text.begin(), comment_text.end(), '\x0b', '\n');
-                        m_sink->on_comment(m_comments[i].author, comment_text);
-                    }
-                }
-            }
-            else
-            {
-                try
-                {
-                    parse_comments(m_parser, m_comments, *m_sink);
-                }
-                catch (std::exception&)
-                {
-                    m_sink->on_non_fatal_error(errors::make_nested_ptr(std::current_exception(), make_error("Parsing comments failed.")));
-                    m_comments.clear();
-                }
-                m_comments_parsed = true;
-            }
-        }
+        const bool has_fc = !((Parser9x*)m_parser)->currentParagraph()->empty();
+        const std::uint32_t fc = has_fc
+            ? static_cast<std::uint32_t>(
+                  ((Parser9x*)m_parser)->currentParagraph()->back().m_startFC)
+            : 0;
+
+        m_sink->on_paragraph_start(has_fc, fc);
     }
 
     void paragraphEnd() override
     {
-        m_sink->on_paragraph_end();
-        if (!((Parser9x*)m_parser)->currentParagraph()->empty())
-            m_prev_par_fc = ((Parser9x*)m_parser)->currentParagraph()->back().m_startFC;
+        const bool has_fc = !((Parser9x*)m_parser)->currentParagraph()->empty();
+        const std::uint32_t fc = has_fc
+            ? static_cast<std::uint32_t>(
+                  ((Parser9x*)m_parser)->currentParagraph()->back().m_startFC)
+            : 0;
+
+        m_sink->on_paragraph_end(has_fc, fc);
     }
 
     void runOfText (const UString &text, SharedPtr< const Word97::CHP > /*chp*/) override
     {
-        if (m_curr_state->field_part == FIELD_PART_PARAMS)
-            m_curr_state->field_params += text;
-        else if (m_curr_state->field_part == FIELD_PART_VALUE)
-            m_curr_state->field_value += text;
-        else
-        {
-            std::string t = ustring_to_string(text);
-            std::replace(t.begin(), t.end(), '\x0b', '\n');
-            m_sink->on_text(t);
-        }
+        std::string t = ustring_to_string(text);
+        std::replace(t.begin(), t.end(), '\x0b', '\n');
+        m_sink->on_text(t);
     }
 
     void specialCharacter(SpecialCharacter /*character*/,
@@ -381,165 +303,83 @@ public:
 
     void fieldStart(const FLD *fld, SharedPtr<const Word97::CHP> /*chp*/) override
     {
-        m_curr_state->field_type = (field_type)fld->flt;
-        m_curr_state->field_part = FIELD_PART_PARAMS;
-        switch (fld->flt)
+        m_sink->on_field_start(static_cast<int>(fld->flt));
+
+        if (fld->flt == wv2_wrapper::field_embed)
         {
-            case FLT_EMBED:
+            if (*m_obj_texts_index >= m_obj_texts->size())
             {
-                if (m_curr_state->obj_texts_iter == m_curr_state->obj_texts.end())
-                    m_sink->on_non_fatal_error(make_error_ptr("Unexpected OLE object reference."));
-                else
-                {
-                    std::string obj_text = *m_curr_state->obj_texts_iter;
-                    std::replace(obj_text.begin(), obj_text.end(), '\x0b', '\n');
-                    m_sink->on_embedded_object_text(obj_text);
-                    m_curr_state->obj_texts_iter++;
-                }
-                break;
+                m_sink->on_non_fatal_error(
+                    make_error_ptr("Unexpected OLE object reference."));
             }
-            default:
-                m_curr_state->field_params = "";
-                m_curr_state->field_value = "";
+            else
+            {
+                std::string obj_text = (*m_obj_texts)[*m_obj_texts_index];
+                ++(*m_obj_texts_index);
+                std::replace(obj_text.begin(), obj_text.end(), '\x0b', '\n');
+                m_sink->on_embedded_object_text(obj_text);
+            }
         }
     }
 
     void fieldSeparator(const FLD* /*fld*/, SharedPtr<const Word97::CHP> /*chp*/) override
     {
-        m_curr_state->field_part = FIELD_PART_VALUE;
+        m_sink->on_field_separator();
     }
 
     void fieldEnd(const FLD* /*fld*/, SharedPtr<const Word97::CHP> /*chp*/) override
     {
-        UString params = m_curr_state->field_params;
-        int i = 0;
-        while (i < params.length() && params[i] == ' ') i++;
-        UString field_type;
-        while (i < params.length() && params[i] != ' ')
-        {
-            field_type += UString(params[i]);
-            i++;
-        }
-        while (i < params.length() && params[i] == ' ') i++;
-        params = params.substr(i);
-        UString res_text;
-        switch (m_curr_state->field_type)
-        {
-            case FLT_FILLIN:
-                res_text = params + UString(" ") + m_curr_state->field_value;
-                break;
-            case FLT_EMBED:
-                break;
-            case FLT_HYPERLINK:
-                if (params[0] == '"')
-                {
-                    UString hyperlink_url;
-                    for (i = 1; i < params.length() && params[i] != '"'; i++)
-                        hyperlink_url += UString(params[i]);
-                    m_sink->on_hyperlink(ustring_to_string(hyperlink_url), ustring_to_string(m_curr_state->field_value));
-                }
-                else
-                    res_text = params + UString(" ") + m_curr_state->field_value;
-                break;
-            default:
-                res_text = m_curr_state->field_value;
-        }
-        m_curr_state->field_type = FLT_NONE;
-        m_curr_state->field_part = FIELD_PART_NONE;
-        std::string t = ustring_to_string(res_text);
-        std::replace(t.begin(), t.end(), '\x0b', '\n');
-        m_sink->on_text(t);
+        m_sink->on_field_end();
     }
 
     void endOfDocument() override
     {
-        if (m_comments_parsed)
-        {
-            for (size_t i = 0; i < m_comments.size(); i++)
-            {
-                if (m_comments[i].fc >= m_prev_par_fc)
-                {
-                    std::string comment_text = m_comments[i].text;
-                    std::replace(comment_text.begin(), comment_text.end(), '\x0b', '\n');
-                    m_sink->on_comment(m_comments[i].author, comment_text);
-                }
-            }
-        }
     }
 
 private:
     wv2_wrapper::event_sink* m_sink;
     const wvWare::Parser* m_parser;
-    current_state* m_curr_state;
-    bool m_comments_parsed = false;
-    std::vector<comment> m_comments;
-    U32 m_prev_par_fc = 0;
+    std::vector<std::string>* m_obj_texts;
+    size_t* m_obj_texts_index;
 };
 
 class table_handler : public wvWare::TableHandler
 {
 public:
-    table_handler(wv2_wrapper::event_sink& sink, current_state& current_state)
-        : m_sink(&sink),
-          m_current_state(current_state)
+    table_handler(wv2_wrapper::event_sink& sink)
+        : m_sink(&sink)
     {
     }
 
     void tableRowStart(SharedPtr<const Word97::TAP> /*tap*/) override
     {
-        if (m_current_state.table_state.empty() || m_current_state.table_state.top() == table_state::in_cell)
-        {
-            m_sink->on_table_start();
-            m_current_state.table_state.push(table_state::in_table);
-        }
-        throw_if (m_current_state.table_state.top() != table_state::in_table, errors::uninterpretable_data{});
         m_sink->on_table_row_start();
-        m_current_state.table_state.push(table_state::in_row);
     }
 
     void tableRowEnd() override
     {
-        throw_if (m_current_state.table_state.empty(), errors::uninterpretable_data{});
-        if (m_current_state.table_state.top() == table_state::in_cell)
-        {
-            m_sink->on_table_cell_end();
-            m_current_state.table_state.pop();
-        }
-        throw_if (m_current_state.table_state.empty() || m_current_state.table_state.top() != table_state::in_row, errors::uninterpretable_data{});
         m_sink->on_table_row_end();
-        m_current_state.table_state.pop();
     }
 
     void tableCellStart() override
     {
-        throw_if (m_current_state.table_state.empty() || m_current_state.table_state.top() != table_state::in_row, errors::uninterpretable_data{});
         m_sink->on_table_cell_start();
-        m_current_state.table_state.push(table_state::in_cell);
     }
 
     void tableCellEnd() override
     {
-        if (!m_current_state.table_state.empty() && m_current_state.table_state.top() == table_state::in_table)
-        {
-            m_sink->on_table_end();
-            m_current_state.table_state.pop();
-        }
-        throw_if (m_current_state.table_state.empty() || m_current_state.table_state.top() != table_state::in_cell, errors::uninterpretable_data{});
         m_sink->on_table_cell_end();
-        m_current_state.table_state.pop();
     }
 
 private:
     wv2_wrapper::event_sink* m_sink;
-    current_state& m_current_state;
 };
 
 class subdocument_handler : public wvWare::SubDocumentHandler
 {
 public:
-    subdocument_handler(wv2_wrapper::event_sink& sink, current_header_footer* curr_header_footer)
-        : m_sink(&sink),
-          m_curr_header_footer(curr_header_footer)
+    subdocument_handler(wv2_wrapper::event_sink& sink)
+        : m_sink(&sink)
     {
     }
 
@@ -548,16 +388,22 @@ public:
         switch (type)
         {
             case HeaderData::HeaderOdd:
+                m_sink->on_header_start(wv2_wrapper::header_footer_type::header_odd);
+                break;
             case HeaderData::HeaderEven:
+                m_sink->on_header_start(wv2_wrapper::header_footer_type::header_even);
+                break;
             case HeaderData::HeaderFirst:
-                m_curr_header_footer->in_header = true;
-                m_sink->on_header_start(static_cast<int>(type));
+                m_sink->on_header_start(wv2_wrapper::header_footer_type::header_first);
                 break;
             case HeaderData::FooterOdd:
+                m_sink->on_header_start(wv2_wrapper::header_footer_type::footer_odd);
+                break;
             case HeaderData::FooterEven:
+                m_sink->on_header_start(wv2_wrapper::header_footer_type::footer_even);
+                break;
             case HeaderData::FooterFirst:
-                m_curr_header_footer->in_footer = true;
-                m_sink->on_footer_start(static_cast<int>(type));
+                m_sink->on_header_start(wv2_wrapper::header_footer_type::footer_first);
                 break;
             default:
                 break;
@@ -566,17 +412,11 @@ public:
 
     void headerEnd() override
     {
-        if (m_curr_header_footer->in_header)
-            m_sink->on_header_end();
-        if (m_curr_header_footer->in_footer)
-            m_sink->on_footer_end();
-        m_curr_header_footer->in_header = false;
-        m_curr_header_footer->in_footer = false;
+        m_sink->on_header_end();
     }
 
 private:
     wv2_wrapper::event_sink* m_sink;
-    current_header_footer* m_curr_header_footer;
 };
 
 } // anonymous namespace
@@ -622,9 +462,8 @@ public:
             sink.on_non_fatal_error(e);
         m_metadata_errors.clear();
 
-        current_state curr_state;
-        extract_embedded_objects(sink, curr_state.obj_texts);
-        curr_state.obj_texts_iter = curr_state.obj_texts.begin();
+        std::vector<std::string> obj_texts;
+        extract_embedded_objects(sink, obj_texts);
 
         SharedPtr<wvWare::Parser> parser;
         {
@@ -638,25 +477,46 @@ public:
             throw make_error("Error while creating parser", errors::uninterpretable_data{});
         }
 
-        audit::stderr_redirection<audit::null_auditor> cerr_redirection{audit::auditor_ref<audit::null_auditor>{}};
-        text_handler th{sink, parser.get(), &curr_state};
+        std::vector<comment> comments;
+        try
+        {
+            parse_comments(parser.get(), comments, sink);
+        }
+        catch (const std::exception&)
+        {
+            sink.on_non_fatal_error(
+                errors::make_nested_ptr(
+                    std::current_exception(),
+                    make_error("Parsing comments failed.")));
+            comments.clear();
+        }
+
+        for (auto& c : comments)
+            sink.on_comment_found(c.fc, std::move(c.author), std::move(c.text));
+
+        size_t obj_texts_index = 0;
+
+        text_handler th{
+            sink,
+            parser.get(),
+            &obj_texts,
+            &obj_texts_index
+        };
         parser->setTextHandler(&th);
 
-        table_handler tah{sink, curr_state};
+        table_handler tah{sink};
         parser->setTableHandler(&tah);
 
-        subdocument_handler sh{sink, &curr_state.header_footer};
+        subdocument_handler sh{sink};
         parser->setSubDocumentHandler(&sh);
 
-        cerr_redirection.redirect();
         bool res = parser->parse();
-        cerr_redirection.restore();
         throw_if(!res, "parse() failed", errors::uninterpretable_data{});
-        th.endOfDocument();
+        sink.on_end_of_document();
     }
 
 private:
-    void extract_embedded_objects(event_sink& sink, std::list<std::string>& obj_texts)
+    void extract_embedded_objects(event_sink& sink, std::vector<std::string>& obj_texts)
     {
         if (!m_storage->enterDirectory("ObjectPool"))
             return;

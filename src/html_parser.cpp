@@ -26,7 +26,6 @@
 #include "convert_chrono.h" // IWYU pragma: keep
 #include "data_source.h"
 #include "audit.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "make_error.h"
 #include <mutex>
 #include "nested_exception.h"
@@ -939,6 +938,5 @@ void html_parser<auditor_type>::skipCharsetDecoding()
 }
 
 template class DF0_HTML_EXPORT html_parser<df0::audit::null_auditor>;
-template class DF0_HTML_EXPORT html_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

@@ -37,6 +37,21 @@ namespace detail
 class DF0_OLE_OFFICE_FORMATS_EXPORT wv2_wrapper
 {
 public:
+    static constexpr int field_none = 0;
+    static constexpr int field_fillin = 0x27;
+    static constexpr int field_embed = 0x3A;
+    static constexpr int field_hyperlink = 0x58;
+
+    enum class header_footer_type
+    {
+        header_odd,
+        header_even,
+        header_first,
+        footer_odd,
+        footer_even,
+        footer_first
+    };
+
     /**
      * @brief Abstract receiver of wv2 parser events.
      *
@@ -55,8 +70,8 @@ public:
 
         virtual void on_page_break() {}
 
-        virtual void on_paragraph_start() {}
-        virtual void on_paragraph_end() {}
+        virtual void on_paragraph_start(bool /*has_fc*/, std::uint32_t /*paragraph_fc*/) {}
+        virtual void on_paragraph_end(bool /*has_fc*/, std::uint32_t /*paragraph_fc*/) {}
 
         virtual void on_text(std::string_view /*text*/) {}
         virtual void on_hyperlink(std::string_view /*url*/, std::string_view /*text*/) {}
@@ -76,12 +91,15 @@ public:
         virtual void on_table_cell_start() {}
         virtual void on_table_cell_end() {}
 
-        virtual void on_header_start(int /*header_type*/) {}
+        virtual void on_header_start(header_footer_type /*type*/) {}
         virtual void on_header_end() {}
-        virtual void on_footer_start(int /*footer_type*/) {}
-        virtual void on_footer_end() {}
 
-        virtual void on_comment(std::string /*author*/, std::string /*text*/) {}
+        virtual void on_comment_found(
+            std::uint32_t /*fc*/,
+            std::string /*author*/,
+            std::string /*text*/) {}
+
+        virtual void on_end_of_document() {}
     };
 
     explicit wv2_wrapper(const data_source& data);

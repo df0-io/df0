@@ -17,7 +17,6 @@
 #include "error_tags.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "named.h"
@@ -233,7 +232,6 @@ void ct2_runner<auditor_type>::unload()
 }
 
 template class DF0_AI_CT2_EXPORT df0::ai::ct2::ct2_runner<df0::audit::null_auditor>;
-template class DF0_AI_CT2_EXPORT df0::ai::ct2::ct2_runner<df0::audit::json_stream_auditor>;
 
 } // namespace ai::ct2
 } // namespace df0

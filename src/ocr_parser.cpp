@@ -26,7 +26,6 @@
 #include <magic_enum/magic_enum_iostream.hpp>
 #include "audit/auditor_ref.hpp"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "named.h"
@@ -506,6 +505,5 @@ continuation ocr_parser<auditor_type>::operator()(
 }
 
 template class DF0_OCR_EXPORT ocr_parser<df0::audit::null_auditor>;
-template class DF0_OCR_EXPORT ocr_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

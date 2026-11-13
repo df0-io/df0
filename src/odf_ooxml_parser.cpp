@@ -17,7 +17,6 @@
 #include "zip_reader.h"
 #include "error_tags.h"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "make_error.h"
 #include "convert_chrono.h" // IWYU pragma: keep 
@@ -766,7 +765,5 @@ continuation odf_ooxml_parser<safety_level, auditor_type>::operator()(message_pt
 
 template class DF0_ODF_OOXML_EXPORT odf_ooxml_parser<strict, audit::null_auditor>;
 template class DF0_ODF_OOXML_EXPORT odf_ooxml_parser<relaxed, audit::null_auditor>;
-template class DF0_ODF_OOXML_EXPORT odf_ooxml_parser<df0::safety_policy::strict, df0::audit::json_stream_auditor>;
-template class DF0_ODF_OOXML_EXPORT odf_ooxml_parser<df0::safety_policy::relaxed, df0::audit::json_stream_auditor>;
 
 } // namespace df0

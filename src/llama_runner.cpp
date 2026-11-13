@@ -13,7 +13,6 @@
 #include "throw_if.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include <cmath>
@@ -441,7 +440,6 @@ std::vector<double> llama_runner<auditor_type>::embed(const std::string& input)
 }
 
 template class DF0_AI_LLAMA_EXPORT df0::ai::llama::llama_runner<df0::audit::null_auditor>;
-template class DF0_AI_LLAMA_EXPORT df0::ai::llama::llama_runner<df0::audit::json_stream_auditor>;
 
 } // namespace ai::llama
 
