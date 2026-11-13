@@ -9,40 +9,12 @@
 
 #include "rtf_parser.h"
 
-#include "convert_chrono.h" // IWYU pragma: keep
-#include "convert_numeric.h" // IWYU pragma: keep
-#include "document_elements.h"
-#include "data_stream.h"
-#include "data_source.h"
-#include "error_tags.h"
-#include "audit/auditor_ref.hpp"
-#include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
-#include "audit/scope.hpp"
-#include "audit/with_auditor.hpp"
-#include "named.h"
-#include "serialization_message.h" // IWYU pragma: keep
-#include <map>
-#include "detail/ustring_conversions.h"
-#include <mutex>
-#include <stack>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "serialization_data_source.h" // IWYU pragma: keep
-#include "serialization_enum.h" // IWYU pragma: keep
-#include <time.h>
-#include "throw_if.h"
-#include "wv2/src/textconverter.h"
-#include "wv2/src/ustring.h"
-
 namespace df0
 {
 
-using namespace wvWare;
+template class DF0_RTF_EXPORT rtf_parser<df0::audit::null_auditor>;
 
-#define RTFNAMEMAXLEN 32
-#define RTFARGSMAXLEN 64
+} // namespace df0
 
 namespace
 {

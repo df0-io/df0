@@ -9,28 +9,12 @@
 
 #include "ppt_parser.h"
 
-#include "document_elements.h"
-#include "error_tags.h"
-#include "audit/auditor_ref.hpp"
-#include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
-#include "audit/scope.hpp"
-#include "named.h"
-#include "serialization_message.h" // IWYU pragma: keep
-#include <math.h>
-#include "detail/ustring_conversions.h"
-#include "nested_exception.h"
-#include "oshared.h"
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "throw_if.h"
-#include "wv2/src/textconverter.h"
-#include <vector>
-#include "serialization_data_source.h" // IWYU pragma: keep
-#include <stack>
-#include "detail/thread_safe_ole_stream_reader.h"
-#include "detail/thread_safe_ole_storage.h"
+namespace df0
+{
+
+template class DF0_OLE_OFFICE_FORMATS_EXPORT ppt_parser<df0::audit::null_auditor>;
+
+} // namespace df0
 
 namespace df0
 {
