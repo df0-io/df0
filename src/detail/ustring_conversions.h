@@ -11,6 +11,7 @@
 #define DF0_DETAIL_USTRING_CONVERSIONS_H
 
 #include <string>
+#include "../unicode_conversion.h"
 #include "wv2/src/ustring.h"
 
 namespace df0
@@ -18,46 +19,6 @@ namespace df0
 
 using wvWare::UString;
 using wvWare::UChar;
-
-inline std::string unichar_to_utf8(unsigned int unichar)
-{
-	char out[4];
-	if (unichar < 0x80)
-	{
-		out[0] = (char)unichar;
-		return std::string(out, 1);
-	}
-	else if (unichar < 0x800)
-	{
-		out[0] = 0xC0 | (unichar >> 6);
-		out[1] = 0x80 | (unichar & 0x0000003F);
-		return std::string(out, 2);
-	}
-	else if (unichar < 0x10000)
-	{
-		out[0] = 0xE0 | (unichar >> 12);
-		out[1] = 0x80 | ((unichar & 0x00000FFF) >> 6);
-		out[2] = 0x80 | (unichar & 0x0000003F);
-		return std::string(out, 3);
-	}
-	else
-	{
-		unsigned short second_byte = unichar & 0x000003FF;
-		unichar = (unichar & 0x03FF0000) >> 6;
-		unichar = (unichar | second_byte) + 0x10000;
-		out[0] = 0xF0 | (unichar >> 18);
-		out[1] = 0x80 | ((unichar & 0x0003FFFF) >> 12);
-		out[2] = 0x80 | ((unichar & 0x00000FFF) >> 6);
-		out[3] = 0x80 | (unichar & 0x0000003F);
-		return std::string(out, 4);
-	}
-	return "";
-}
-
-inline bool utf16_unichar_has_4_bytes(unsigned int ch)
-{
-	return (ch & 0xFC00) == 0xD800;
-}
 
 inline std::string ustring_to_string(const UString& s)
 {

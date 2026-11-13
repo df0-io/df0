@@ -20,6 +20,7 @@
 #include "named.h"
 #include <map>
 #include <math.h>
+#include "unicode_conversion.h"
 #include "detail/ustring_conversions.h"
 #include "time_utils.h"
 #include <mutex>

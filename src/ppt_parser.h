@@ -25,7 +25,7 @@
 #include "serialization_data_source.h" // IWYU pragma: keep
 #include "serialization_message.h" // IWYU pragma: keep
 #include "charset_converter.h"
-#include "detail/ustring_conversions.h"
+#include "unicode_conversion.h"
 #include "throw_if.h"
 #include "detail/thread_safe_ole_stream_reader.h"
 #include "detail/thread_safe_ole_storage.h"

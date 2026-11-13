@@ -29,7 +29,7 @@
 #include "serialization_enum.h" // IWYU pragma: keep
 #include "serialization_message.h" // IWYU pragma: keep
 #include "charset_converter.h"
-#include "detail/ustring_conversions.h"
+#include "unicode_conversion.h"
 #include "throw_if.h"
 #include <concepts>
 #include <cstdint>
