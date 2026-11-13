@@ -9,21 +9,17 @@
 
 #include "wv2_wrapper.hpp"
 
-#include "document_elements.h"
 #include "error_tags.h"
 #include "make_error.h"
 #include "named.h"
 #include "nested_exception.h"
 #include "oshared.h"
 #include "throw_if.h"
-#include "xls_parser.h"
 
 #include "audit/auditor_ref.hpp"
 #include "detail/thread_safe_ole_storage.h"
 #include "detail/thread_safe_ole_stream_reader.h"
 #include "detail/ustring_conversions.h"
-#include "serialization_data_source.h" // IWYU pragma: keep
-#include "serialization_message.h" // IWYU pragma: keep
 
 #include "wv2/src/fields.h"
 #include "wv2/src/handlers.h"
@@ -232,13 +228,9 @@ class text_handler : public wvWare::TextHandler
 public:
     text_handler(
         wv2_wrapper::event_sink& sink,
-        const wvWare::Parser* parser,
-        std::vector<std::string>* obj_texts,
-        size_t* obj_texts_index)
+        const wvWare::Parser* parser)
         : m_sink(&sink),
-          m_parser(parser),
-          m_obj_texts(obj_texts),
-          m_obj_texts_index(obj_texts_index)
+          m_parser(parser)
     {
     }
 
@@ -304,22 +296,6 @@ public:
     void fieldStart(const FLD *fld, SharedPtr<const Word97::CHP> /*chp*/) override
     {
         m_sink->on_field_start(static_cast<int>(fld->flt));
-
-        if (fld->flt == wv2_wrapper::field_embed)
-        {
-            if (*m_obj_texts_index >= m_obj_texts->size())
-            {
-                m_sink->on_non_fatal_error(
-                    make_error_ptr("Unexpected OLE object reference."));
-            }
-            else
-            {
-                std::string obj_text = (*m_obj_texts)[*m_obj_texts_index];
-                ++(*m_obj_texts_index);
-                std::replace(obj_text.begin(), obj_text.end(), '\x0b', '\n');
-                m_sink->on_embedded_object_text(obj_text);
-            }
-        }
     }
 
     void fieldSeparator(const FLD* /*fld*/, SharedPtr<const Word97::CHP> /*chp*/) override
@@ -339,8 +315,6 @@ public:
 private:
     wv2_wrapper::event_sink* m_sink;
     const wvWare::Parser* m_parser;
-    std::vector<std::string>* m_obj_texts;
-    size_t* m_obj_texts_index;
 };
 
 class table_handler : public wvWare::TableHandler
@@ -462,8 +436,7 @@ public:
             sink.on_non_fatal_error(e);
         m_metadata_errors.clear();
 
-        std::vector<std::string> obj_texts;
-        extract_embedded_objects(sink, obj_texts);
+        extract_embedded_workbooks(sink);
 
         SharedPtr<wvWare::Parser> parser;
         {
@@ -494,13 +467,9 @@ public:
         for (auto& c : comments)
             sink.on_comment_found(c.fc, std::move(c.author), std::move(c.text));
 
-        size_t obj_texts_index = 0;
-
         text_handler th{
             sink,
-            parser.get(),
-            &obj_texts,
-            &obj_texts_index
+            parser.get()
         };
         parser->setTextHandler(&th);
 
@@ -516,7 +485,7 @@ public:
     }
 
 private:
-    void extract_embedded_objects(event_sink& sink, std::vector<std::string>& obj_texts)
+    void extract_embedded_workbooks(event_sink& sink)
     {
         if (!m_storage->enterDirectory("ObjectPool"))
             return;
@@ -528,43 +497,50 @@ private:
         } guard{*m_storage};
 
         std::vector<std::string> obj_list;
-        throw_if(!m_storage->getStreamsAndStoragesList(obj_list), m_storage->getLastError(), errors::uninterpretable_data{});
+        throw_if(
+            !m_storage->getStreamsAndStoragesList(obj_list),
+            m_storage->getLastError(),
+            errors::uninterpretable_data{});
 
-        for (size_t i = 0; i < obj_list.size(); ++i)
+        for (const auto& object_name : obj_list)
         {
-            std::string obj_text;
-            std::string current_dir = obj_list[i];
-            if (m_storage->enterDirectory(obj_list[i]))
-            {
-                std::vector<std::string> inner_list;
-                throw_if(!m_storage->getStreamsAndStoragesList(inner_list), m_storage->getLastError(), current_dir, errors::uninterpretable_data{});
-                if (std::find(inner_list.begin(), inner_list.end(), "Workbook") != inner_list.end())
-                {
-                    try
-                    {
-                        xls_parser<audit::null_auditor> xls{audit::auditor_ref<audit::null_auditor>{}};
-                        obj_text = xls.parse(*m_storage, make_sink_callbacks(sink));
-                    }
-                    catch (const std::exception&)
-                    {
-                        sink.on_non_fatal_error(errors::make_nested_ptr(std::current_exception(), make_error("Error while parsing embedded MS Excel workbook.")));
-                    }
-                }
-                m_storage->leaveDirectory();
-            }
-            obj_texts.push_back(obj_text);
-        }
-    }
+            if (!m_storage->enterDirectory(object_name))
+                continue;
 
-    static message_callbacks make_sink_callbacks(event_sink& sink)
-    {
-        return message_callbacks{
-            [&sink](message_ptr m) -> continuation {
-                if (m->is<std::exception_ptr>())
-                    sink.on_non_fatal_error(m->get<std::exception_ptr>());
-                return continuation::proceed;
+            std::vector<std::string> inner_list;
+            if (!m_storage->getStreamsAndStoragesList(inner_list))
+            {
+                m_storage->leaveDirectory();
+                continue;
             }
-        };
+
+            if (std::find(inner_list.begin(), inner_list.end(), "Workbook") == inner_list.end())
+            {
+                m_storage->leaveDirectory();
+                continue;
+            }
+
+            std::unique_ptr<thread_safe_ole_stream_reader> reader{
+                static_cast<thread_safe_ole_stream_reader*>(
+                    m_storage->createStreamReader("Workbook"))
+            };
+
+            if (!reader)
+            {
+                m_storage->leaveDirectory();
+                continue;
+            }
+
+            std::vector<std::byte> bytes(reader->size());
+            throw_if(
+                !reader->read(reinterpret_cast<uint8_t*>(bytes.data()), bytes.size()),
+                reader->getLastError(),
+                errors::uninterpretable_data{});
+
+            m_storage->leaveDirectory();
+
+            sink.on_embedded_workbook(object_name, bytes);
+        }
     }
 
     std::unique_ptr<thread_safe_ole_storage> m_storage;

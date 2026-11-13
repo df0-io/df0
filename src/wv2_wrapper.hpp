@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <exception>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -75,7 +76,9 @@ public:
 
         virtual void on_text(std::string_view /*text*/) {}
         virtual void on_hyperlink(std::string_view /*url*/, std::string_view /*text*/) {}
-        virtual void on_embedded_object_text(std::string_view /*text*/) {}
+        virtual void on_embedded_workbook(
+            std::string_view /*object_name*/,
+            std::span<const std::byte> /*data*/) {}
 
         virtual void on_field_start(int /*field_type*/) {}
         virtual void on_field_separator() {}

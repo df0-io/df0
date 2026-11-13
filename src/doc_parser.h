@@ -21,11 +21,14 @@
 #include "audit/scope.hpp"
 #include "audit/stderr_redirection.hpp"
 #include "error_tags.h"
+#include "file_extension.h"
 #include "throw_if.h"
 #include "named.h"
 #include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>
 #include <cstdint>
+#include <filesystem>
+#include <span>
 #include <stack>
 #include <string>
 #include <string_view>
@@ -159,9 +162,23 @@ public:
         }
     }
 
-    void on_embedded_object_text(std::string_view text) override
+    void on_embedded_workbook(
+        std::string_view object_name,
+        std::span<const std::byte> data) override
     {
-        (*m_emit_message)(document::text{.text = std::string{text}});
+        audit::scope audit_scope{
+            m_auditor,
+            [&] {
+                return "object_name"_v = std::string{object_name};
+            }
+        };
+
+        data_source workbook{
+            std::vector<std::byte>{data.begin(), data.end()},
+            file_extension{std::filesystem::path{std::string{object_name}}}
+        };
+
+        m_emit_message->back(std::move(workbook));
     }
 
     void on_field_start(int field_type) override
