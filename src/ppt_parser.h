@@ -24,13 +24,15 @@
 #include "oshared.h"
 #include "serialization_data_source.h" // IWYU pragma: keep
 #include "serialization_message.h" // IWYU pragma: keep
+#include "charset_converter.h"
 #include "detail/ustring_conversions.h"
 #include "throw_if.h"
-#include "wv2/src/textconverter.h"
 #include "detail/thread_safe_ole_stream_reader.h"
 #include "detail/thread_safe_ole_storage.h"
 #include <concepts>
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,14 +99,14 @@ enum record_type
 	OFFICE_ART_SP_CONTAINER = 0xF004
 };
 
-inline U16 getU16LittleEndian(std::vector<unsigned char>::const_iterator buffer)
+inline uint16_t getU16LittleEndian(std::vector<unsigned char>::const_iterator buffer)
 {
-	return (unsigned short int)(*buffer) | ((unsigned short int)(*(buffer + 1)) << 8);
+	return (uint16_t)(*buffer) | ((uint16_t)(*(buffer + 1)) << 8);
 }
 
-inline U32 getU32LittleEndian(std::vector<unsigned char>::const_iterator buffer)
+inline uint32_t getU32LittleEndian(std::vector<unsigned char>::const_iterator buffer)
 {
-	return (unsigned long)(*buffer) | ((unsigned long)(*(buffer +1 )) << 8L) | ((unsigned long)(*(buffer + 2)) << 16L) | ((unsigned long)(*(buffer + 3)) << 24L);
+	return (uint32_t)(*buffer) | ((uint32_t)(*(buffer +1 )) << 8L) | ((uint32_t)(*(buffer + 2)) << 16L) | ((uint32_t)(*(buffer + 3)) << 24L);
 }
 
 template<typename auditor_type>
@@ -135,7 +137,7 @@ void parseRecord(
 			for (int i = 0; i < text_len; i++)
 			{
 				reader.read((uint8_t*)&*buf.begin(), 2);
-				U32 u = getU16LittleEndian(buf.begin());
+				uint32_t u = getU16LittleEndian(buf.begin());
 				if (u == 0x0D || u == 0x0B)
 					text += '\n';
 				else
@@ -217,7 +219,7 @@ void parseRecord(
 			for (int i = 0; i < text_len; i++)
 			{
 				reader.read((uint8_t*)&*buf.begin(), 1);
-				U32 u = getU16LittleEndian(buf.begin());
+				uint32_t u = getU16LittleEndian(buf.begin());
 				if (u == 0x0B || u == 0x0D)
 					text += '\n';
 				else
@@ -280,8 +282,8 @@ void parseOldPPT(
 		std::string codepage = get_codepage_from_document_summary_info(
 			storage,
 			auditor);
-		TextConverter tc(codepage);
-		text = ustring_to_string(tc.convert(text));
+		charset_converter converter(codepage, "UTF-8");
+		text = converter.convert(text);
 	}
 	catch (const std::exception&)
 	{
@@ -316,8 +318,8 @@ void parsePPT(
 			return;
 		}
 		int rec_type = getU16LittleEndian(rec.begin() + 2);
-		U32 rec_len = getU32LittleEndian(rec.begin() + 4);
-		U32 rec_end = pos + rec_len + 8 - 1;
+		uint32_t rec_len = getU32LittleEndian(rec.begin() + 4);
+		uint32_t rec_end = pos + rec_len + 8 - 1;
 		audit::entry(auditor, [&]{
 			return
 				"rec_type"_v = rec_type,

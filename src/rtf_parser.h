@@ -28,14 +28,15 @@
 #include "serialization_data_source.h" // IWYU pragma: keep
 #include "serialization_enum.h" // IWYU pragma: keep
 #include "serialization_message.h" // IWYU pragma: keep
+#include "charset_converter.h"
 #include "detail/ustring_conversions.h"
 #include "throw_if.h"
-#include "wv2/src/textconverter.h"
-#include "wv2/src/ustring.h"
 #include <concepts>
+#include <cstdint>
 #include <ctype.h>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stack>
@@ -243,9 +244,9 @@ struct rtf_parser_state
 	std::map<long int, std::string> font_table;
 	std::string author_of_next_annotation;
 	std::chrono::sys_seconds annotation_time;
-	UString annotation_text;
-	UString fldinst_text;
-	UString fldrslt_text;
+	std::string annotation_text;
+	std::string fldinst_text;
+	std::string fldrslt_text;
 };
 
 template<typename auditor_type>
@@ -374,12 +375,12 @@ std::chrono::sys_seconds parse_dttm_time(int dttm, audit::auditor_ref<auditor_ty
 template<typename auditor_type>
 void execCommand(
 	data_stream& data_stream,
-	UString& text,
+	std::string& text,
 	int& skip,
 	rtf_parser_state& state,
 	rtf_command cmd,
 	long int arg,
-	TextConverter*& converter,
+	std::unique_ptr<charset_converter>& converter,
 	const std::function<void(std::exception_ptr)>& non_fatal_error_handler,
 	audit::auditor_ref<auditor_type> auditor)
 {
@@ -394,71 +395,71 @@ void execCommand(
 			if (arg == '*' && skip == 0)
 				skip = state.groups.size() - 1;
 			else if (arg == '\r' || arg == '\n') // the same as \para command
-				text += UString("\n");
+				text += "\n";
 			else if (arg == '~')
-				text += UString((UChar)0xA0); /* No-break space */
+				text += "\u00A0"; /* No-break space */
 			else if (arg == '-')
-				text += UString((UChar)0xAD); /* Optional hyphen */
+				text += "\u00AD"; /* Optional hyphen */
 			break;
 		}
 		case RTF_EMDASH:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString((UChar)0x2014);
+			text += "\u2014";
 			break;
 		}
 		case RTF_ENDASH:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString((UChar)0x2013);
+			text += "\u2013";
 			break;
 		}
 		case RTF_BULLET:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString((UChar)0x2022);
+			text += "\u2022";
 			break;
 		}
 		case RTF_LQUOTE:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString((UChar)0x2018);
+			text += "\u2018";
 			break;
 		}
 		case RTF_RQUOTE:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString((UChar)0x2019);
+			text += "\u2019";
 			break;
 		}
 		case RTF_LDBLQUOTE:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString((UChar)0x201C);
+			text += "\u201C";
 			break;
 		}
 		case RTF_RDBLQUOTE:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString((UChar)0x201D);
+			text += "\u201D";
 			break;
 		}
 		case RTF_ZWNONJOINER:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString((UChar)0xfeff);
+			text += "\uFEFF";
 			break;
 		}
 		case RTF_EMSPACE:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString(' ');
+			text += ' ';
 			break;
 		}
 		case RTF_ENSPACE:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString(' ');
+			text += ' ';
 			break;
 		}
 		case RTF_CHAR:
@@ -466,10 +467,13 @@ void execCommand(
 			audit::scope audit_scope{auditor, audit::no_context};
 			if (skip == 0)
 			{
-				if (converter != NULL)
-					text += converter->convert((const char*)&arg, sizeof(arg));
+				if (converter)
+				{
+					char byte = static_cast<char>(arg);
+					text += converter->convert(std::string(&byte, 1));
+				}
 				else
-					text += UString((UChar)arg);
+					text += unichar_to_utf8(static_cast<std::uint32_t>(arg));
 			}
 			break;
 		}
@@ -482,7 +486,7 @@ void execCommand(
 		case RTF_TAB:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString((UChar)0x0009);
+			text += '\t';
 			break;
 		}
 		case RTF_UNICODE_CHAR:
@@ -491,7 +495,7 @@ void execCommand(
 			if (arg < 0)
 				break;
 			if (skip == 0)
-				text += UString((UChar)arg);
+				text += unichar_to_utf8(static_cast<std::uint32_t>(static_cast<std::uint16_t>(arg)));
 			for (int i = 0; i < state.groups.top().uc; i++)
 			{
 				char ch = data_stream.getc();
@@ -507,13 +511,13 @@ void execCommand(
 		case RTF_PARA:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString("\n");
+			text += "\n";
 			break;
 		}
 		case RTF_CELL:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString("\n");
+			text += "\n";
 			break;
 		}
 		case RTF_FLDINST:
@@ -556,22 +560,21 @@ void execCommand(
 		case RTF_LINE:
 		{
 			audit::scope audit_scope{auditor, audit::no_context};
-			text += UString("\n");
+			text += "\n";
 			break;
 		}
 		case RTF_CODEPAGE:
 		{
 			audit::scope audit_scope{auditor, [&]{ return "arg"_v = arg; }};
-			converter = new TextConverter(codepage_to_encoding(arg, auditor));
-			if (converter->isOk())
+			try
 			{
+				converter = std::make_unique<charset_converter>(codepage_to_encoding(arg, auditor), "UTF-8");
 				audit::entry(auditor, audit::no_context);
 			}
-			else
+			catch (const std::exception&)
 			{
 				non_fatal_error_handler(make_error_ptr("Converter initialization error"));
-				delete converter;
-				converter = NULL;
+				converter.reset();
 			}
 			break;
 		}
@@ -591,8 +594,18 @@ void execCommand(
 				audit::entry(auditor, [&]{
 					return "arg"_v = arg, "font"_v = state.font_table[arg];
 				});
-				if (converter != NULL)
-					converter->setFromCode(state.font_table[arg]);
+				if (converter)
+				{
+					try
+					{
+						converter = std::make_unique<charset_converter>(state.font_table[arg], "UTF-8");
+					}
+					catch (const std::exception&)
+					{
+						non_fatal_error_handler(make_error_ptr("Converter reinitialization error", state.font_table[arg]));
+						converter.reset();
+					}
+				}
 			}
 			else
 				state.last_font_ref_num = arg;
@@ -646,10 +659,10 @@ void parse_rtf_content(
 	audit::auditor_ref<auditor_type> auditor)
 {
 	audit::scope audit_scope{auditor, [&]{ return "data"_v = data; }};
-	UString text;
+	std::string text;
 	std::span<const std::byte> span = data.span();
 	auto stream = std::make_unique<buffer_stream>(reinterpret_cast<const char*>(span.data()), span.size());
-	TextConverter* converter = NULL;
+	std::unique_ptr<charset_converter> converter;
 	try
 	{
 		emit_message(document::document
@@ -673,7 +686,7 @@ void parse_rtf_content(
 					long int arg;
 					if (!parseCommand(*stream, cmd, arg, auditor))
 						break;
-					UString fragment_text;
+					std::string fragment_text;
 					{
 						std::lock_guard<std::mutex> converter_mutex_lock(converter_mutex);
 						execCommand(
@@ -710,14 +723,14 @@ void parse_rtf_content(
 						emit_message(document::comment{
 							.author = state.author_of_next_annotation,
 							.time = convert::to<std::string>(state.annotation_time),
-							.comment = ustring_to_string(state.annotation_text)
+							.comment = state.annotation_text
 						});
 					else if (destination == destination_type::fldinst)
 					{
 					}
 					else if (destination == destination_type::fldrslt && state.groups.top().destination != destination_type::fldrslt)
 					{
-						std::string fldinst_text = ustring_to_string(state.fldinst_text);
+						std::string fldinst_text = state.fldinst_text;
 						if (fldinst_text.starts_with("HYPERLINK "))
 						{
 							std::string::size_type space_pos = fldinst_text.find(' ', 10);
@@ -741,15 +754,15 @@ void parse_rtf_content(
 							}
 
 							emit_message(document::link{.url = url});
-							emit_message(document::text{.text = ustring_to_string(state.fldrslt_text)});
+							emit_message(document::text{.text = state.fldrslt_text});
 							emit_message(document::close_link{});
 						}
 					}
 					if (skip > state.groups.size() - 1)
 						skip = 0;
-					if (!text.isEmpty())
+					if (!text.empty())
 					{
-						emit_message(document::text({.text = ustring_to_string(text)}));
+						emit_message(document::text({.text = text}));
 						text = "";
 					}
 					break;
@@ -758,11 +771,14 @@ void parse_rtf_content(
 				default:
 					if (skip == 0 && (ch != '\n' || state.groups.top().destination == destination_type::annotation) && ch != '\r')
 					{
-						UString fragment_text;
-						if (converter != NULL)
-							fragment_text = converter->convert((const char*)&ch, sizeof(ch));
+						std::string fragment_text;
+						if (converter)
+						{
+							char byte = ch;
+							fragment_text = converter->convert(std::string(&byte, 1));
+						}
 						else
-							fragment_text = UString((UChar)ch);
+							fragment_text = unichar_to_utf8(static_cast<std::uint32_t>(static_cast<std::uint16_t>(ch)));
 						switch (state.groups.top().destination)
 						{
 							case destination_type::annotation:
@@ -781,16 +797,10 @@ void parse_rtf_content(
 			}
 			throw_if (state.groups.size() == 0, "File is corrupted", errors::uninterpretable_data{}); //it will crash soon if groups.size() returns zero... better to check
 		}
-		if (converter != NULL)
-			delete converter;
-		converter = NULL;
 		emit_message(document::close_document{});
 	}
-	catch (std::bad_alloc& ba)
+	catch (std::bad_alloc&)
 	{
-		if (converter)
-			delete converter;
-		converter = NULL;
 		throw;
 	}
 }

@@ -9,6 +9,9 @@
 
 #include "ppt_parser.h"
 
+#include "wv2/src/textconverter.h"
+#include "wv2/src/ustring.h"
+
 namespace df0
 {
 
