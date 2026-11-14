@@ -16,6 +16,7 @@
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
 #include "data_source.h"
+#include "boost_json_wrapper.hpp"
 #include "document_elements.h"
 #include "error_tags.h"
 #include "post.h"
@@ -129,13 +130,14 @@ std::string prepare_query(
 	audit::scope audit_scope{auditor, [&]{
 		return "input"_v = input, "model"_v = model, "voice"_v = voice;
 	}};
-	boost::json::object query
-	{
-		{ "model", model_to_string(model) },
-		{ "input", input },
-		{ "voice", voice_to_string(voice) }
-	};
-	return boost::json::serialize(query);
+	using namespace df0::detail::boost_json;
+
+	object query;
+	query["model"] = model_to_string(model);
+	query["input"] = input;
+	query["voice"] = voice_to_string(voice);
+
+	return df0::detail::boost_json::serialize(query);
 }
 
 template<typename auditor_type>

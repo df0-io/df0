@@ -27,8 +27,8 @@
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "serialization_enum.h" // IWYU pragma: keep
+#include "boost_json_wrapper.hpp"
 #include "serialization_message.h" // IWYU pragma: keep
-#include <boost/json.hpp>
 #include <concepts>
 #include <sstream>
 #include <stdexcept>
@@ -73,12 +73,13 @@ std::string prepare_query(
 	audit::scope audit_scope{auditor, [&]{
 		return "input"_v = input, "model"_v = model;
 	}};
-	boost::json::object query
-	{
-		{ "model", model_to_string(model) },
-		{ "input", input }
-	};
-	return boost::json::serialize(query);
+	using namespace df0::detail::boost_json;
+
+	object query;
+	query["model"] = model_to_string(model);
+	query["input"] = input;
+
+	return df0::detail::boost_json::serialize(query);
 }
 
 template<typename auditor_type>
@@ -114,14 +115,17 @@ std::vector<double> parse_response(
 	audit::scope audit_scope{auditor, [&]{ return "response"_v = response; }};
 	try
 	{
-		boost::json::value response_val = boost::json::parse(response);
-		const auto& embedding_array = response_val.as_object().at("data").as_array().at(0).as_object().at("embedding").as_array();
+		auto response_val = df0::detail::boost_json::parse(response);
+		const auto& embedding_array = response_val.as_object()
+			.at("data").as_array()
+			.at(0).as_object()
+			.at("embedding").as_array();
+
 		std::vector<double> embedding;
 		embedding.reserve(embedding_array.size());
-		for (const auto& val : embedding_array)
-		{
-			embedding.push_back(val.as_double());
-		}
+		for (std::size_t i = 0; i < embedding_array.size(); ++i)
+			embedding.push_back(embedding_array.at(i).as_double());
+
 		return embedding;
 	}
 	catch (const std::exception& e)

@@ -23,8 +23,8 @@
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "serialization_enum.h" // IWYU pragma: keep
+#include "boost_json_wrapper.hpp"
 #include "serialization_message.h" // IWYU pragma: keep
-#include <boost/json.hpp>
 #include <concepts>
 #include <sstream>
 #include <stdexcept>
@@ -134,30 +134,49 @@ std::string prepare_query(
 			"temperature"_v = temperature,
 			"image_detail"_v = image_detail;
 	}};
-	boost::json::object query
+	using namespace df0::detail::boost_json;
+
+	object system_obj;
+	system_obj["role"] = "system";
+	system_obj["content"] = system_msg;
+
+	object user_obj;
+	user_obj["role"] = "user";
+
+	if (user_msg_type == detail::user_msg_type::text)
 	{
-		{ "model", model_to_string(model) },
-		{ "messages", boost::json::array
-			{
-				boost::json::object {{ "role", "system" }, {"content", system_msg}},
-				boost::json::object {{ "role", "user" }, {"content",
-					user_msg_type == detail::user_msg_type::text ?
-						boost::json::value(user_msg) :
-						boost::json::array {
-							boost::json::object {
-								{ "type", "image_url"},
-								{ "image_url", boost::json::object {
-									{ "url", user_msg },
-									{ "detail", image_detail_to_string(image_detail) }
-								}}
-							}
-						}
-				}}
-			}
-		},
-		{ "temperature", model == openai::model::gpt_5 || model == openai::model::gpt_5_mini || model == openai::model::gpt_5_nano ? 1 : temperature }
-	};
-	return boost::json::serialize(query);
+		user_obj["content"] = user_msg;
+	}
+	else
+	{
+		object image_url_obj;
+		image_url_obj["url"] = user_msg;
+		image_url_obj["detail"] = image_detail_to_string(image_detail);
+
+		object image_obj;
+		image_obj["type"] = "image_url";
+		image_obj["image_url"] = std::move(image_url_obj);
+
+		array content_array;
+		content_array.push_back(std::move(image_obj));
+		user_obj["content"] = std::move(content_array);
+	}
+
+	array messages;
+	messages.push_back(std::move(system_obj));
+	messages.push_back(std::move(user_obj));
+
+	object query;
+	query["model"] = model_to_string(model);
+	query["messages"] = std::move(messages);
+	query["temperature"] =
+		model == openai::model::gpt_5 ||
+		model == openai::model::gpt_5_mini ||
+		model == openai::model::gpt_5_nano
+			? 1
+			: temperature;
+
+	return df0::detail::boost_json::serialize(query);
 }
 
 template<typename auditor_type>
@@ -194,8 +213,13 @@ std::string parse_response(
 	audit::scope audit_scope{auditor, [&]{ return "response"_v = response; }};
 	try
 	{
-		boost::json::value response_val = boost::json::parse(response);
-		return response_val.as_object()["choices"].as_array()[0].as_object()["message"].as_object()["content"].as_string().c_str();
+		auto response_val = df0::detail::boost_json::parse(response);
+		return response_val.as_object()
+			.at("choices").as_array()
+			.at(0).as_object()
+			.at("message").as_object()
+			.at("content")
+			.as_string();
 	}
 	catch (const std::exception& e)
 	{

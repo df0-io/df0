@@ -26,7 +26,7 @@
 
 #include "content_type_by_file_extension.h"
 #include "error_tags.h"
-#include "httplib_patched.h"
+#include "httplib_wrapper.hpp"
 #include "audit/entry.hpp"
 #include "audit/scope.hpp"
 #include "named.h"
@@ -34,7 +34,6 @@
 #include "serialization_filesystem.h" // IWYU pragma: keep
 #include "serialization_message.h" // IWYU pragma: keep
 #include "throw_if.h"
-#include "version.h"
 
 namespace df0
 {
@@ -254,40 +253,31 @@ try
 
 	auto parsed_url = parse_url(m_url);
 
-	std::unique_ptr<httplib::SSLClient> ssl_client;
-	std::unique_ptr<httplib::Client> client;
-
-	if (parsed_url.protocol == "https")
-	{
-		ssl_client = make_unique<httplib::SSLClient>(parsed_url.host, parsed_url.port == 0 ? 443 : parsed_url.port);
-		ssl_client->enable_server_certificate_verification(m_ssl_verify_peer);
-	}
-	else if (parsed_url.protocol == "http")
-	{
-		client = make_unique<httplib::Client>(parsed_url.host, parsed_url.port == 0 ? 80 : parsed_url.port);
-	}
-	else
-	{
+	if (parsed_url.protocol != "https" && parsed_url.protocol != "http")
 		throw make_error("Unsupported protocol", parsed_url.protocol, errors::program_logic{});
-	}
 
-	httplib::Headers headers;
-	headers.emplace("User-Agent", std::string("DF-0/") + VERSION);
+	http::detail::http_client client{
+		parsed_url.host,
+		parsed_url.port == 0
+			? (parsed_url.protocol == "https" ? 443 : 80)
+			: parsed_url.port,
+		parsed_url.protocol == "https",
+		m_ssl_verify_peer
+	};
+
 	if (!m_oauth2_bearer_token.empty())
-	{
-		headers.emplace("Authorization", "Bearer " + m_oauth2_bearer_token);
-	}
+		client.set_oauth2_bearer_token(m_oauth2_bearer_token);
 
 	std::stringstream data_stream;
 	data_stream << in_stream->rdbuf();
 	std::string body_str = data_stream.str();
 	
-	httplib::Result res;
+	std::optional<http::detail::http_result> res;
 
 	if (m_form)
 	{
-		httplib::UploadFormDataItems items;
-		for (auto f: *m_form)
+		std::vector<http::detail::multipart_item> items;
+		for (auto f : *m_form)
 			items.push_back({f.first, f.second, "", ""});
 
 		std::optional<file_extension> extension = data.file_extension();
@@ -301,36 +291,38 @@ try
 			}
 		}
 
-		std::filesystem::path file_name_path = !extension ? m_default_file_name.v : std::filesystem::path{std::string{"file"} + extension->string()};
+		std::filesystem::path file_name_path =
+			!extension
+				? m_default_file_name.v
+				: std::filesystem::path{std::string{"file"} + extension->string()};
+
 		items.push_back({m_pipe_field_name, body_str, file_name_path.string(), content_type});
-		if (ssl_client)
-			res = ssl_client->Post(parsed_url.path, headers, items);
-		else
-			res = client->Post(parsed_url.path, headers, items);
+
+		res = client.post_multipart(parsed_url.path, std::move(items));
 	}
 	else
 	{
 		std::string content_type = "application/octet-stream";
 		if (auto mt = data.highest_confidence_mime_type())
-		{
 			content_type = mt->v;
-		}
-		if (ssl_client)
-			res = ssl_client->Post(parsed_url.path, headers, body_str, content_type);
-		else
-			res = client->Post(parsed_url.path, headers, body_str, content_type);
+
+		res = client.post(parsed_url.path, body_str, content_type);
 	}
 
 	if (!res)
-	{
-		httplib::Error err = res.error();
-		std::string error_msg = "HTTP request failed: " + httplib::to_string(err);
-		throw make_error(error_msg, errors::network_failure{});
-	}
+		throw make_error("HTTP request failed", errors::network_failure{});
 
-	throw_if (res->status < 200 || res->status > 299, "Server returned an error status code", res->status, res->body);
+	throw_if(
+		res->status < 200 || res->status > 299,
+		"Server returned an error status code",
+		res->status,
+		res->body);
 
-	return emit_message(data_source{seekable_stream_ptr{std::make_shared<std::stringstream>(res->body)}});
+	return emit_message(data_source{
+		seekable_stream_ptr{
+			std::make_shared<std::stringstream>(std::move(res->body))
+		}
+	});
 }
 catch (const std::exception&)
 {

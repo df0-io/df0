@@ -11,9 +11,9 @@
 #define DF0_OPENAI_CLASSIFY_H
 
 #include "chat.h"
-#include <boost/algorithm/string/join.hpp>
 #include <concepts>
 #include <set>
+#include <sstream>
 #include <string>
 #include "audit/scope.hpp"
 #include "named.h"
@@ -23,6 +23,23 @@ namespace df0
 {
 namespace openai
 {
+
+namespace detail
+{
+inline std::string join(const std::set<std::string>& values)
+{
+    std::ostringstream result;
+    bool first = true;
+    for (const auto& value : values)
+    {
+        if (!first)
+            result << ", ";
+        first = false;
+        result << value;
+    }
+    return result.str();
+}
+} // namespace detail
 
 template<typename auditor_type = audit::null_auditor>
 class DF0_OPENAI_EXPORT classify
@@ -70,7 +87,7 @@ classify<auditor_type>::classify(
 	image_detail image_detail,
 	audit::auditor_ref<auditor_type> auditor)
 	: chat<auditor_type>(
-		"Your task is to classify every message to one of the following categories: " + boost::algorithm::join(categories, ", ")
+		"Your task is to classify every message to one of the following categories: " + df0::openai::detail::join(categories)
 			+ ". Answer with the category name only, exactly as it was written.",
 		api_key, model, temperature, image_detail, auditor)
 {
