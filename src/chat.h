@@ -136,45 +136,45 @@ std::string prepare_query(
 	}};
 	using namespace df0::detail::boost_json;
 
-	object system_obj;
-	system_obj["role"] = "system";
-	system_obj["content"] = system_msg;
-
-	object user_obj;
-	user_obj["role"] = "user";
-
-	if (user_msg_type == detail::user_msg_type::text)
+	value user_content = user_msg;
+	if (user_msg_type != detail::user_msg_type::text)
 	{
-		user_obj["content"] = user_msg;
-	}
-	else
-	{
-		object image_url_obj;
-		image_url_obj["url"] = user_msg;
-		image_url_obj["detail"] = image_detail_to_string(image_detail);
+		object image_url_obj = {
+			{"url", user_msg},
+			{"detail", image_detail_to_string(image_detail)}
+		};
 
-		object image_obj;
-		image_obj["type"] = "image_url";
-		image_obj["image_url"] = std::move(image_url_obj);
+		object image_obj = {
+			{"type", "image_url"},
+			{"image_url", std::move(image_url_obj)}
+		};
 
-		array content_array;
-		content_array.push_back(std::move(image_obj));
-		user_obj["content"] = std::move(content_array);
+		user_content = array{ std::move(image_obj) };
 	}
 
-	array messages;
-	messages.push_back(std::move(system_obj));
-	messages.push_back(std::move(user_obj));
+	array messages = {
+		object{
+			{"role", "system"},
+			{"content", system_msg}
+		},
+		object{
+			{"role", "user"},
+			{"content", std::move(user_content)}
+		}
+	};
 
-	object query;
-	query["model"] = model_to_string(model);
-	query["messages"] = std::move(messages);
-	query["temperature"] =
-		model == openai::model::gpt_5 ||
-		model == openai::model::gpt_5_mini ||
-		model == openai::model::gpt_5_nano
-			? 1
+	float effective_temperature =
+		(model == openai::model::gpt_5 ||
+		 model == openai::model::gpt_5_mini ||
+		 model == openai::model::gpt_5_nano)
+			? 1.0f
 			: temperature;
+
+	object query = {
+		{"model", model_to_string(model)},
+		{"messages", std::move(messages)},
+		{"temperature", effective_temperature}
+	};
 
 	return df0::detail::boost_json::serialize(query);
 }

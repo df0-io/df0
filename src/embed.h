@@ -75,9 +75,10 @@ std::string prepare_query(
 	}};
 	using namespace df0::detail::boost_json;
 
-	object query;
-	query["model"] = model_to_string(model);
-	query["input"] = input;
+	object query = {
+		{"model", model_to_string(model)},
+		{"input", input}
+	};
 
 	return df0::detail::boost_json::serialize(query);
 }
