@@ -21,7 +21,7 @@
 namespace df0
 {
 
-class thread_safe_ole_storage;
+class ole_storage;
 
 template<typename auditor_type = audit::null_auditor>
 class DF0_OLE_OFFICE_FORMATS_EXPORT xls_parser
@@ -51,7 +51,7 @@ public:
     explicit xls_parser(audit::auditor_ref<auditor_type> auditor);
 
     continuation operator()(message_ptr msg, const message_callbacks& emit_message);
-    std::string parse(thread_safe_ole_storage& storage, const message_callbacks& emit_message);
+    std::string parse(ole_storage& storage, const message_callbacks& emit_message);
 };
 
 // Deduction guide for CTAD

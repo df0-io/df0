@@ -76,3 +76,48 @@ std::string get_codepage_from_document_summary_info(
 } // namespace df0
 
 #endif
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
+#ifndef DF0_OSHARED_H
+#define DF0_OSHARED_H
+
+#include "attributes.h"
+#include "audit/auditor_ref.hpp"
+#include <exception>
+#include <functional>
+#include <string>
+
+namespace df0
+{
+
+class ole_storage;
+class ole_stream_reader;
+
+template<typename auditor_type>
+void parse_oshared_summary_info(
+	ole_storage& storage,
+	attributes::metadata& meta,
+	const std::function<void(std::exception_ptr)>& non_fatal_error_handler,
+	audit::auditor_ref<auditor_type> auditor);
+
+template<typename auditor_type>
+void parse_oshared_document_summary_info(
+	ole_storage& storage,
+	int& slide_count,
+	audit::auditor_ref<auditor_type> auditor);
+
+template<typename auditor_type>
+std::string get_codepage_from_document_summary_info(
+	ole_storage& storage,
+	audit::auditor_ref<auditor_type> auditor);
+
+} // namespace df0
+
+#endif // DF0_OSHARED_H

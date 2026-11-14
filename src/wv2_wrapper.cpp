@@ -13,16 +13,18 @@
 #include "make_error.h"
 #include "named.h"
 #include "nested_exception.h"
+#include "ole_storage.hpp"
+#include "ole_stream_reader.hpp"
 #include "oshared.h"
 #include "throw_if.h"
 
 #include "audit/auditor_ref.hpp"
-#include "detail/thread_safe_ole_storage.h"
-#include "detail/thread_safe_ole_stream_reader.h"
 #include "detail/ustring_conversions.h"
 
 #include "wv2/src/fields.h"
 #include "wv2/src/handlers.h"
+#include "wv2/src/olestorage.h"
+#include "wv2/src/olestream.h"
 #include "wv2/src/paragraphproperties.h"
 #include "wv2/src/parser.h"
 #include "wv2/src/parser9x.h"
@@ -393,23 +395,152 @@ private:
     wv2_wrapper::event_sink* m_sink;
 };
 
+class wv2_ole_storage_adapter final : public wvWare::OLEStorage
+{
+public:
+    explicit wv2_ole_storage_adapter(ole_storage& storage)
+        : m_storage(storage)
+    {}
+
+    bool isValid() const override { return m_storage.isValid(); }
+
+    bool open(wvWare::OLEStorage::Mode mode) override
+    {
+        return mode == wvWare::OLEStorage::ReadOnly;
+    }
+
+    void close() override {}
+
+    std::string name() const override { return m_storage.name(); }
+
+    std::string getLastError() { return m_storage.getLastError(); }
+
+    wvWare::OLEStreamReader* createStreamReader(
+        const std::string& stream_path) override;
+
+    bool readDirectFromBuffer(unsigned char*, int, int) override
+    {
+        return false;
+    }
+
+private:
+    void streamDestroyed(wvWare::OLEStream*) override {}
+
+    ole_storage& m_storage;
+};
+
+class wv2_ole_stream_reader_adapter final : public wvWare::OLEStreamReader
+{
+public:
+    explicit wv2_ole_stream_reader_adapter(
+        std::unique_ptr<ole_stream_reader> reader)
+        : m_reader(std::move(reader))
+    {}
+
+    bool isValid() const override { return m_reader->isValid(); }
+    int tell() const override { return m_reader->tell(); }
+    size_t size() const override { return m_reader->size(); }
+
+    bool seek(int offset, int whence = SEEK_SET) override
+    {
+        return m_reader->seek(offset, whence);
+    }
+
+    wvWare::U8 readU8() override { return m_reader->readU8(); }
+    bool readU8(wvWare::U8& data) override
+    {
+        uint8_t v = 0;
+        if (!m_reader->readU8(v))
+            return false;
+        data = v;
+        return true;
+    }
+
+    wvWare::S8 readS8() override { return m_reader->readS8(); }
+    bool readS8(wvWare::S8& data) override
+    {
+        int8_t v = 0;
+        if (!m_reader->readS8(v))
+            return false;
+        data = static_cast<wvWare::S8>(v);
+        return true;
+    }
+
+    wvWare::U16 readU16() override { return m_reader->readU16(); }
+    bool readU16(wvWare::U16& data) override
+    {
+        uint16_t v = 0;
+        if (!m_reader->readU16(v))
+            return false;
+        data = v;
+        return true;
+    }
+
+    wvWare::S16 readS16() override { return m_reader->readS16(); }
+    bool readS16(wvWare::S16& data) override
+    {
+        int16_t v = 0;
+        if (!m_reader->readS16(v))
+            return false;
+        data = static_cast<wvWare::S16>(v);
+        return true;
+    }
+
+    wvWare::U32 readU32() override { return m_reader->readU32(); }
+    bool readU32(wvWare::U32& data) override
+    {
+        uint32_t v = 0;
+        if (!m_reader->readU32(v))
+            return false;
+        data = v;
+        return true;
+    }
+
+    wvWare::S32 readS32() override { return m_reader->readS32(); }
+    bool readS32(wvWare::S32& data) override
+    {
+        int32_t v = 0;
+        if (!m_reader->readS32(v))
+            return false;
+        data = static_cast<wvWare::S32>(v);
+        return true;
+    }
+
+    bool read(wvWare::U8* buffer, size_t length) override
+    {
+        return m_reader->read(reinterpret_cast<uint8_t*>(buffer), length);
+    }
+
+private:
+    std::unique_ptr<ole_stream_reader> m_reader;
+};
+
+wvWare::OLEStreamReader* wv2_ole_storage_adapter::createStreamReader(
+    const std::string& stream_path)
+{
+    auto raw_reader = m_storage.createStreamReader(stream_path);
+    if (!raw_reader)
+        return nullptr;
+    return new wv2_ole_stream_reader_adapter(std::move(raw_reader));
+}
+
 } // anonymous namespace
 
 class wv2_wrapper::impl
 {
 public:
     explicit impl(const data_source& data)
-        : m_storage(std::make_unique<thread_safe_ole_storage>(data.span()))
+        : m_storage(data.span())
     {
-        if (!m_storage->isValid())
+        if (!m_storage.isValid())
         {
-            m_storage_error = m_storage->getLastError();
+            m_storage_error = m_storage.getLastError();
             return;
         }
         try
         {
             parse_oshared_summary_info(
-                *m_storage,
+                m_storage,
                 m_metadata,
                 [this](std::exception_ptr e) { m_metadata_errors.push_back(e); },
                 audit::auditor_ref<audit::null_auditor>{});
@@ -441,7 +572,8 @@ public:
         SharedPtr<wvWare::Parser> parser;
         {
             std::lock_guard<std::mutex> lock{parser_factory_mutex()};
-            parser = ParserFactory::createParser(m_storage.release());
+            parser = ParserFactory::createParser(
+                new wv2_ole_storage_adapter(m_storage));
         }
         throw_if(!parser, "Error while creating parser");
         if (!parser->isOk())
@@ -487,47 +619,43 @@ public:
 private:
     void extract_embedded_workbooks(event_sink& sink)
     {
-        if (!m_storage->enterDirectory("ObjectPool"))
+        if (!m_storage.enterDirectory("ObjectPool"))
             return;
 
         struct directory_guard
         {
-            thread_safe_ole_storage& storage;
+            ole_storage& storage;
             ~directory_guard() { storage.leaveDirectory(); }
-        } guard{*m_storage};
+        } guard{m_storage};
 
         std::vector<std::string> obj_list;
         throw_if(
-            !m_storage->getStreamsAndStoragesList(obj_list),
-            m_storage->getLastError(),
+            !m_storage.getStreamsAndStoragesList(obj_list),
+            m_storage.getLastError(),
             errors::uninterpretable_data{});
 
         for (const auto& object_name : obj_list)
         {
-            if (!m_storage->enterDirectory(object_name))
+            if (!m_storage.enterDirectory(object_name))
                 continue;
 
             std::vector<std::string> inner_list;
-            if (!m_storage->getStreamsAndStoragesList(inner_list))
+            if (!m_storage.getStreamsAndStoragesList(inner_list))
             {
-                m_storage->leaveDirectory();
+                m_storage.leaveDirectory();
                 continue;
             }
 
             if (std::find(inner_list.begin(), inner_list.end(), "Workbook") == inner_list.end())
             {
-                m_storage->leaveDirectory();
+                m_storage.leaveDirectory();
                 continue;
             }
 
-            std::unique_ptr<thread_safe_ole_stream_reader> reader{
-                static_cast<thread_safe_ole_stream_reader*>(
-                    m_storage->createStreamReader("Workbook"))
-            };
-
+            auto reader = m_storage.createStreamReader("Workbook");
             if (!reader)
             {
-                m_storage->leaveDirectory();
+                m_storage.leaveDirectory();
                 continue;
             }
 
@@ -537,13 +665,13 @@ private:
                 reader->getLastError(),
                 errors::uninterpretable_data{});
 
-            m_storage->leaveDirectory();
+            m_storage.leaveDirectory();
 
             sink.on_embedded_workbook(object_name, bytes);
         }
     }
 
-    std::unique_ptr<thread_safe_ole_storage> m_storage;
+    ole_storage m_storage;
     std::string m_storage_error;
     attributes::metadata m_metadata;
     std::vector<std::exception_ptr> m_metadata_errors;

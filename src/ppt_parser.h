@@ -26,9 +26,9 @@
 #include "serialization_message.h" // IWYU pragma: keep
 #include "charset_converter.h"
 #include "unicode_conversion.h"
+#include "ole_storage.hpp"
+#include "ole_stream_reader.hpp"
 #include "throw_if.h"
-#include "detail/thread_safe_ole_stream_reader.h"
-#include "detail/thread_safe_ole_storage.h"
 #include <concepts>
 #include <cstdint>
 #include <functional>
@@ -43,7 +43,7 @@
 namespace df0
 {
 
-class thread_safe_ole_storage;
+class ole_storage;
 
 template<typename auditor_type = audit::null_auditor>
 class DF0_OLE_OFFICE_FORMATS_EXPORT ppt_parser
@@ -111,7 +111,7 @@ template<typename auditor_type>
 void parseRecord(
 	int rec_type,
 	unsigned long rec_len,
-	thread_safe_ole_stream_reader& reader,
+	ole_stream_reader& reader,
 	std::string& text,
 	const std::function<void(std::exception_ptr)>& non_fatal_error_handler,
 	audit::auditor_ref<auditor_type> auditor)
@@ -258,15 +258,15 @@ void parseRecord(
 	throw_if (!reader.isValid(), reader.getLastError());
 }
 
-inline bool oleEof(thread_safe_ole_stream_reader& reader)
+inline bool oleEof(ole_stream_reader& reader)
 {
 	return reader.tell() == reader.size();
 }
 
 template<typename auditor_type>
 void parseOldPPT(
-	thread_safe_ole_storage& storage,
-	thread_safe_ole_stream_reader& reader,
+	ole_storage& storage,
+	ole_stream_reader& reader,
 	std::string& text,
 	const std::function<void(std::exception_ptr)>& non_fatal_error_handler,
 	audit::auditor_ref<auditor_type> auditor)
@@ -295,7 +295,7 @@ void parseOldPPT(
 
 template<typename auditor_type>
 void parsePPT(
-	thread_safe_ole_stream_reader& reader,
+	ole_stream_reader& reader,
 	std::string& text,
 	const std::function<void(std::exception_ptr)>& non_fatal_error_handler,
 	audit::auditor_ref<auditor_type> auditor)
@@ -339,7 +339,7 @@ void parsePPT(
 
 template<typename auditor_type>
 void assertFileIsNotEncrypted(
-	thread_safe_ole_storage& storage,
+	ole_storage& storage,
 	audit::auditor_ref<auditor_type> auditor)
 {
 	audit::scope audit_scope{auditor, audit::no_context};
@@ -360,7 +360,7 @@ void assertFileIsNotEncrypted(
 
 template<typename auditor_type>
 attributes::metadata metaData(
-	const std::unique_ptr<thread_safe_ole_storage>& storage,
+	const std::unique_ptr<ole_storage>& storage,
 	const message_callbacks& emit_message,
 	audit::auditor_ref<auditor_type> auditor);
 
@@ -373,7 +373,7 @@ void parse(
 	audit::scope audit_scope{auditor, [&]{ return "data"_v = data; }};
 	try
 	{
-		std::unique_ptr<thread_safe_ole_storage> storage = std::make_unique<thread_safe_ole_storage>(data.span());
+		std::unique_ptr<ole_storage> storage = std::make_unique<ole_storage>(data.span());
 		throw_if (!storage->isValid(), "Error opening stream as OLE container");
 		assertFileIsNotEncrypted(*storage, auditor);
 		emit_message(document::document
@@ -397,16 +397,16 @@ void parse(
 				// warning TODO: Check if there is a better way to get PowerPoint version.
 				if (dirs[i] == "Text_Content")
 				{
-					std::unique_ptr<thread_safe_ole_stream_reader> reader { (thread_safe_ole_stream_reader*)storage->createStreamReader("Text_Content") };
-					throw_if (reader == NULL, storage->getLastError(), std::make_pair("stream_path", "Text_Content"));
+					auto reader = storage->createStreamReader("Text_Content");
+					throw_if (!reader, storage->getLastError(), std::make_pair("stream_path", "Text_Content"));
 					parseOldPPT(*storage, *reader, text, [emit_message](std::exception_ptr e) { emit_message(std::move(e)); }, auditor);
 					emit_message(document::text{.text = text});
 					return;
 				}
 			}
 		}
-		std::unique_ptr<thread_safe_ole_stream_reader> reader { (thread_safe_ole_stream_reader*)storage->createStreamReader("PowerPoint Document") };
-		throw_if (reader == NULL, storage->getLastError(), std::make_pair("stream_path", "PowerPoint Document"));
+		auto reader = storage->createStreamReader("PowerPoint Document");
+		throw_if (!reader, storage->getLastError(), std::make_pair("stream_path", "PowerPoint Document"));
 		parsePPT(*reader, text, [emit_message](std::exception_ptr e) { emit_message(std::move(e)); }, auditor);
 		emit_message(document::text{.text = text});
 		emit_message(document::close_document{});
@@ -420,7 +420,7 @@ void parse(
 
 template<typename auditor_type>
 attributes::metadata metaData(
-	const std::unique_ptr<thread_safe_ole_storage>& storage,
+	const std::unique_ptr<ole_storage>& storage,
 	const message_callbacks& emit_message,
 	audit::auditor_ref<auditor_type> auditor)
 {

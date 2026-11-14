@@ -35,8 +35,8 @@
 #include "wv2/src/utilities.h"
 #include <vector>
 #include <time.h>
-#include "detail/thread_safe_ole_stream_reader.h"
-#include "detail/thread_safe_ole_storage.h"
+#include "ole_storage.hpp"
+#include "ole_stream_reader.hpp"
 
 using namespace wvWare;
 
@@ -125,14 +125,14 @@ struct pimpl_impl<xls_parser<auditor_type>>
 	}
 
 	void parse(const data_source& data, const message_callbacks& emit_message);
-	std::string parse(thread_safe_ole_storage& storage, const message_callbacks& emit_message);
+	std::string parse(ole_storage& storage, const message_callbacks& emit_message);
 
-	U16 getU16LittleEndian(std::vector<unsigned char>::const_iterator buffer)
+	uint16_t getU16LittleEndian(std::vector<unsigned char>::const_iterator buffer)
 	{
 		return (unsigned short int)(*buffer) | ((unsigned short int)(*(buffer + 1)) << 8);
 	}
 	
-	S32 getS32LittleEndian(std::vector<unsigned char>::const_iterator buffer)
+	int32_t getS32LittleEndian(std::vector<unsigned char>::const_iterator buffer)
 	{
 		return (long)(*buffer) | ((long)(*(buffer + 1)) << 8L) | ((long)(*(buffer + 2)) << 16L)|((long)(*(buffer + 3)) << 24L);
 	}  
@@ -158,7 +158,7 @@ struct pimpl_impl<xls_parser<auditor_type>>
 			}
 	};
 
-	bool oleEof(thread_safe_ole_stream_reader& reader)
+bool oleEof(ole_stream_reader& reader)
 	{
 		return reader.tell() == reader.size();
 	}
@@ -742,7 +742,7 @@ struct pimpl_impl<xls_parser<auditor_type>>
 		m_context_stack.top().m_prev_rec_type = rec_type;
 	}  
 
-	void parseXLS(thread_safe_ole_stream_reader& reader, std::string& text)
+	void parseXLS(ole_stream_reader& reader, std::string& text)
 	{
 		audit::scope audit_scope{auditor(), audit::no_context};
 		m_context_stack.top().m_xf_records.clear();
@@ -935,7 +935,7 @@ xls_parser<auditor_type>::xls_parser(audit::auditor_ref<auditor_type> auditor)
 template<typename auditor_type>
 void pimpl_impl<xls_parser<auditor_type>>::parse(const data_source& data, const message_callbacks& emit_message)
 {
-	auto storage = std::make_unique<thread_safe_ole_storage>(data.span());
+	auto storage = std::make_unique<ole_storage>(data.span());
 	throw_if (!storage->isValid(), storage->getLastError());
 	emit_message(document::document
 		{
@@ -955,14 +955,14 @@ void pimpl_impl<xls_parser<auditor_type>>::parse(const data_source& data, const 
 }
 
 template<typename auditor_type>
-std::string pimpl_impl<xls_parser<auditor_type>>::parse(thread_safe_ole_storage& storage, const message_callbacks& emit_message)
+std::string pimpl_impl<xls_parser<auditor_type>>::parse(ole_storage& storage, const message_callbacks& emit_message)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	scoped::stack_push<context> context_guard{m_context_stack, context{.emit_message = emit_message}};
 	try
 	{
 		std::lock_guard<std::mutex> parser_mutex_lock(parser_mutex);
-		std::unique_ptr<thread_safe_ole_stream_reader> workbook_reader { static_cast<thread_safe_ole_stream_reader*>(storage.createStreamReader("Workbook")) };
+		auto workbook_reader = storage.createStreamReader("Workbook");
 		std::string text;
 		if (workbook_reader != nullptr)
 		{
@@ -970,7 +970,7 @@ std::string pimpl_impl<xls_parser<auditor_type>>::parse(thread_safe_ole_storage&
 		}
 		else
 		{
-			std::unique_ptr<thread_safe_ole_stream_reader> book_reader { static_cast<thread_safe_ole_stream_reader*>(storage.createStreamReader("Book")) };
+			auto book_reader = storage.createStreamReader("Book");
 			throw_if (book_reader == nullptr, storage.getLastError());
 			parseXLS(*book_reader, text);
 		}		
@@ -980,6 +980,12 @@ std::string pimpl_impl<xls_parser<auditor_type>>::parse(thread_safe_ole_storage&
 	{
 		std::throw_with_nested(make_error("Error processing XLS OLE storage"));
 	}
+}
+
+template<typename auditor_type>
+std::string xls_parser<auditor_type>::parse(ole_storage& storage, const message_callbacks& emit_message) // TODO: needs to be removed finally
+{
+	return impl().parse(storage, emit_message);
 }
 
 template<typename auditor_type>
@@ -996,12 +1002,6 @@ continuation xls_parser<auditor_type>::operator()(message_ptr msg, const message
 
 	impl().parse(data, emit_message);
 	return continuation::proceed;
-}
-
-template<typename auditor_type>
-std::string xls_parser<auditor_type>::parse(thread_safe_ole_storage& storage, const message_callbacks& emit_message) // TODO: needs to be removed finally
-{
-	return impl().parse(storage, emit_message);
 }
 
 template class DF0_OLE_OFFICE_FORMATS_EXPORT xls_parser<df0::audit::null_auditor>;
