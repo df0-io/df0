@@ -14,7 +14,7 @@
 #include "plain_text_export.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
-#include "charsetdetect.h"
+#include "charset_detector.hpp"
 #include "charset_converter.h"
 #include "data_source.h"
 #include "document_elements.h"
@@ -24,6 +24,7 @@
 #include "nested_exception.h"
 #include "serialization_message.h"
 #include <concepts>
+#include <optional>
 #include <string.h>
 
 namespace df0
@@ -199,36 +200,23 @@ void txt_parser<auditor_type>::parse(const data_source& data, const message_call
 {
 	audit::scope parse_audit_scope{auditor(), [&]{ return "data"_v = data; }};
 	std::string text;
-	csd_t charset_detector = NULL;
 	charset_converter* converter = NULL;
 	try
 	{
 		std::string encoding;
 		std::string content = data.string();
-		charset_detector = csd_open();
-		if (charset_detector == (csd_t)-1)
+		std::optional<std::string> detected_encoding = charset_detector{}.detect(content);
+		if (!detected_encoding)
 		{
-			charset_detector = NULL;
-			emit_message(make_error_ptr("Could not create charset detector"));
-			encoding = "UTF-8";
+			emit_message(make_error_ptr("Could not detect charset"));
+			encoding = "ASCII"; // Assume ASCII as a fallback
+			content = detail::sequences_of_printable_characters(
+				content, 4, '\n', auditor()); // Extract printable sequences
 		}
 		else
 		{
-			csd_consider(charset_detector, content.c_str(), content.length());
-			const char* res = csd_close(charset_detector);
-			charset_detector = NULL;
-			if (res != NULL)
-			{
-				encoding = std::string(res);
-				audit::entry(auditor(), [&]{ return "encoding"_v = encoding; });
-			}
-			else
-			{
-				audit::scope fallback_audit_scope{auditor(), audit::no_context};
-				encoding = "ASCII"; // Assume ASCII as a fallback
-				content = detail::sequences_of_printable_characters(
-					content, 4, '\n', auditor()); // Extract printable sequences
-			}
+			encoding = *detected_encoding;
+			audit::entry(auditor(), [&]{ return "encoding"_v = encoding; });
 		}
 		if (encoding != "utf-8" && encoding != "UTF-8")
 		{
@@ -260,9 +248,6 @@ void txt_parser<auditor_type>::parse(const data_source& data, const message_call
 		if (converter)
 			delete converter;
 		converter = NULL;
-		if (charset_detector)
-			csd_close(charset_detector);
-		charset_detector = NULL;
 		std::throw_with_nested(make_error("Error converting text to UTF-8"));
 	}
 	bool parse_paragraphs_enabled = m_parse_paragraphs.v;
