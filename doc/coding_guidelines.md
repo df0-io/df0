@@ -467,6 +467,23 @@ selection (e.g., `df0::json::boost_json::inlined::parser` versus
 never become a required argument on a component that a caller merely
 wants to use.
 
+For third-party libraries:
+
+* Opaque C-style libraries whose headers contain only declarations,
+  prototypes, and macros default to `outlined`.
+
+* Header-only or transparent C++ libraries may justify an `inlined`
+  variant only when that variant can be provided without including the
+  third-party header from a public installed SDK header.
+
+  This generally means:
+  1. reimplementing the small required subset internally, or
+  2. providing an internal/public-safe inline API whose implementation
+     does not place third-party headers in installed public headers.
+
+If the required inline implementation cannot be separated from the
+third-party header, keep the component `outlined` only.
+
 **The Why:** "Always inline" and "always outline" are both wrong
 answers for a universal edge toolkit. An embedded build with tight
 I-Cache budgets may prefer the outlined variant, while a
@@ -499,6 +516,30 @@ decision that the SDK cannot make universally.
 
 **The Why:** A strict mapping means developers never have to run search queries to find a file; the C++ type name is literally the file path. Banning prefixes forces proper C++ namespace usage and keeps identifiers clean.
 
+### [BUILD-LAYOUT-TAXONOMY]
+
+**The Rule:** Public namespaces follow the abstract hierarchy:
+
+```text
+df0::<domain>::<backend>::<microarchitectural_variant>::<capability>
+```
+
+Provider concepts live in a dedicated `concepts` sub-namespace:
+
+```text
+df0::<domain>::concepts::<concept>
+```
+
+Concrete backend and microarchitecture components live in their
+respective backend and variant namespaces. Capability names are simple
+nouns such as `parser`, `reader`, `exporter`, avoiding prefixed
+synonyms such as `parser_like`.
+
+**The Why:** A stable namespace taxonomy gives the physical directory
+tree a semantic anchor, keeps provider concepts discoverable
+independently of their backend, and prevents accidental pollution of
+parent namespaces by concrete implementation details.
+
 ### [BUILD-LAYOUT-UMBRELLAS]
 
 **The Rule:** Internal implementations must be highly granular (one class, template, or functor per header file). However, the public API must hide this granular tree by providing Boost-style aggregate "umbrella" headers at the root of each domain (e.g., `src/content_type.hpp` simply includes all necessary internal content type detection headers).
@@ -523,6 +564,30 @@ Example from a header in `src/audit/`:
 **The Rule:** The SDK must remain agnostic and build flawlessly as both a static library and a shared/dynamic library.
 
 **The Why:** Package managers like `vcpkg` dictate the build triplet. While static linking with LTO is optimal for our inlining goals, we cannot force the host application's architecture and must support standard shared boundaries.
+
+### [BUILD-COMPONENT-DEPENDENCY-VISIBILITY]
+
+**The Rule:** The SDK core must remain dependency-free. All optional
+third-party integrations must be mapped to vcpkg features and CMake
+components.
+
+- Outlined implementations link to third-party targets as `PRIVATE`.
+- Inlined implementations link as `INTERFACE`.
+
+This prevents optional dependencies from leaking into public include
+paths and enforces a pay-for-what-you-use distribution model.
+
+**The Why:** A universal edge toolkit is consumed with wildly different
+feature sets across embedded, mobile, and server deployments. Encoding
+each optional integration as an explicit vcpkg feature / CMake component
+with the correct linkage classification guarantees that a build that
+does not enable a feature never acquires its headers, its transitive
+dependencies, or its binary footprint. Linking `outlined` implementations
+as `PRIVATE` keeps third-party symbols out of the consumer's link line,
+while linking `inlined` implementations as `INTERFACE` correctly
+propagates the requirement when a header-inline code path actually needs
+it. Without this rule, a single optional dependency can silently become
+mandatory for every consumer.
 
 ## MEMORY (Allocation & Teardown)
 
