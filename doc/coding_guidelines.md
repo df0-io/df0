@@ -116,6 +116,54 @@
 
 **The Why:** We do not know the host application's hardware constraints. An embedded edge device may require a single, statically allocated global memory pool, while a high-throughput cloud backend may demand isolated, thread-local allocators for every parsed document. Forcing a specific lifecycle policy locks out enterprise integrations.
 
+### [DESIGN-SELECTION-POLICY]
+
+**The Rule:** Any engineering choice that is not universally correct or
+incorrect across all supported targets is a policy decision, not an
+implementation detail.
+
+Examples include:
+
+* Inlined versus outlined boundaries for heavy algorithmic components.
+* Which third-party backend to use.
+* Cache/CPU/memory trade-offs.
+* Memory topology selection.
+* Microarchitectural default selection.
+
+For every such choice, the SDK must:
+
+1. Provide a safe, zero-configuration default.
+2. Make the choice overridable through a template parameter, a nested
+   namespace variant, or a runtime constructor argument, whichever is
+   most appropriate to the choice.
+3. Never require callers to state this policy merely to obtain a usable
+   component.
+
+**The Why:** The SDK author owns the mechanism; the host application
+author owns the deployment context. The host knows its hardware, its
+target customers, its cache budgets, and its dependency constraints. An
+SDK that hard-codes one chosen trade-off will be wrong for either edge
+or server deployments. Keeping the choice explicit but defaulted
+preserves both deterministic defaults and host sovereignty. This rule
+operationalizes `[DESIGN-POLICY-MECHANISM_FIRST]` and `[API-HOST-SOVEREIGNTY]`
+across memory, build, dependency, and microarchitecture decisions.
+
+### [DESIGN-HARDWARE-PROFILE-OPTIONAL]
+
+**The Rule:** A hardware profile may only be used as an optional
+default-selection layer under `[DESIGN-SELECTION-POLICY]`. It must
+never be a required template parameter on ordinary components, and it
+must never be required by a construction path that the caller cannot
+otherwise satisfy. Concrete backends must remain directly instantiable
+by users who wish to bypass profile selection entirely.
+
+**The Why:** The host application is sovereign (`[API-HOST-SOVEREIGNTY]`).
+A hardware profile exists to save the host from re-deriving the obvious
+default, not to force the host to learn the SDK's internal enumeration
+of hardware. Requiring a profile turns an ergonomic helper into an
+inversion of the dependency direction that `[API-STATE-INJECTION]` was
+designed to prevent.
+
 ### [DESIGN-CONTEXT-TIERED]
 
 **The Rule:** Contextual dependencies (allocators, auditors, error handlers,
@@ -399,6 +447,35 @@ auto err2 = memory_pipe();
 **The Rule:** A `.cpp` file is strictly a quarantine zone. Code is only moved to a `.cpp` file if it: 1) Hides OS/3rd-party dependencies, 2) Anchors global/static state (ODR compliance), or 3) Compiles kernels with aggressive, private hardware flags.
 
 **The Why:** This removes subjective debates about code placement. If code pollutes the user's environment, state, or compilation flags, it gets quarantined in a translation unit.
+
+### [BUILD-MICROARCH-BOUNDARY]
+
+**The Rule:** Large algorithmic components may provide multiple
+microarchitectural variants, typically named `inlined` and `outlined`.
+
+* `inlined` places the implementation in public headers.
+* `outlined` places it in a private `.cpp` using a noinline boundary
+  or Fast-PIMPL/opaque storage.
+
+Non-header-only third-party libraries default to `outlined`.
+
+The selected variant is a policy decision governed by
+`[DESIGN-SELECTION-POLICY]`. The SDK must provide a default variant,
+and may use an optional hardware profile or a nested namespace
+selection (e.g., `df0::json::boost_json::inlined::parser` versus
+`df0::json::boost_json::outlined::parser`) to choose it. Selection must
+never become a required argument on a component that a caller merely
+wants to use.
+
+**The Why:** "Always inline" and "always outline" are both wrong
+answers for a universal edge toolkit. An embedded build with tight
+I-Cache budgets may prefer the outlined variant, while a
+shared-library build may be forced into it by the physical linkage of
+its 3rd-party dependency. Templating the choice preserves
+`[DESIGN-POLICY-MECHANISM_FIRST]` and keeps the algorithms themselves
+free of platform assumptions. Tying the choice to
+`[DESIGN-SELECTION-POLICY]` ensures the host remains sovereign over a
+decision that the SDK cannot make universally.
 
 ### [BUILD-FUTURE-MODULES]
 
