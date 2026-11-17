@@ -7,12 +7,12 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_DOC_PARSER_H
-#define DF0_DOC_PARSER_H
+#ifndef DF0_DOC_NATIVE_INLINED_PARSER_H
+#define DF0_DOC_NATIVE_INLINED_PARSER_H
 
 #include "ole_office_formats_export.h"
 #include "pipeline/element_base.hpp"
-#include "wv2_wrapper.hpp"
+#include "../../wv2/outlined/reader.hpp"
 #include "data_source.h"
 #include "document_elements.h"
 #include "audit/auditor_ref.hpp"
@@ -35,12 +35,21 @@
 #include <utility>
 #include <vector>
 
-namespace df0
+namespace df0::doc::native::inlined
 {
 
+/**
+ * @brief Native DF-0 document (DOC) parser.
+ *
+ * Header-defined, template component that composes the third-party wv2 bridge
+ * (`df0::doc::wv2::outlined::reader`) into DF-0's pipeline, translating the
+ * abstract wv2 events into `document::*` messages.
+ *
+ * @tparam auditor_type Injected auditor type used for diagnostics.
+ */
 template<typename auditor_type = audit::null_auditor>
-class DF0_OLE_OFFICE_FORMATS_EXPORT doc_parser
-    : public pipeline::transformer_element<doc_parser<auditor_type>>,
+class DF0_OLE_OFFICE_FORMATS_EXPORT parser
+    : public pipeline::transformer_element<parser<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
 public:
@@ -53,11 +62,11 @@ public:
      * @tparam stateless_auditor_type Injected auditor type selected by this overload.
      */
     template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-    doc_parser()
-        : doc_parser(audit::auditor_ref<stateless_auditor_type>{})
+    parser()
+        : parser(audit::auditor_ref<stateless_auditor_type>{})
     {}
 
-    explicit doc_parser(audit::auditor_ref<auditor_type> auditor);
+    explicit parser(audit::auditor_ref<auditor_type> auditor);
 
     continuation operator()(message_ptr msg, const message_callbacks& emit_message);
 
@@ -66,7 +75,7 @@ private:
 };
 
 // Deduction guide for CTAD
-doc_parser() -> doc_parser<audit::null_auditor>;
+parser() -> parser<audit::null_auditor>;
 
 namespace detail
 {
@@ -89,10 +98,10 @@ struct comment_info
  * @brief Translates abstract wv2 events into DF-0 document messages.
  */
 template<typename auditor_type>
-class doc_parser_event_sink final : public df0::detail::wv2_wrapper::event_sink
+class parser_event_sink final : public df0::doc::wv2::outlined::reader::event_sink
 {
 public:
-    doc_parser_event_sink(
+    parser_event_sink(
         const message_callbacks& emit_message,
         audit::auditor_ref<auditor_type> auditor)
         : m_emit_message(&emit_message),
@@ -200,14 +209,14 @@ public:
 
         switch (m_field_type)
         {
-        case wv2_wrapper::field_fillin:
+        case df0::doc::wv2::outlined::reader::field_fillin:
             res_text = m_field_params + " " + m_field_value;
             break;
 
-        case wv2_wrapper::field_embed:
+        case df0::doc::wv2::outlined::reader::field_embed:
             break;
 
-        case wv2_wrapper::field_hyperlink:
+        case df0::doc::wv2::outlined::reader::field_hyperlink:
             if (!m_field_params.empty() && m_field_params.front() == '"')
             {
                 std::string url;
@@ -235,7 +244,7 @@ public:
             break;
         }
 
-        m_field_type = wv2_wrapper::field_none;
+        m_field_type = df0::doc::wv2::outlined::reader::field_none;
         m_field_part = field_part::none;
 
         if (!res_text.empty())
@@ -307,20 +316,20 @@ public:
         m_table_state.pop();
     }
 
-    void on_header_start(wv2_wrapper::header_footer_type type) override
+    void on_header_start(df0::doc::wv2::outlined::reader::header_footer_type type) override
     {
         switch (type)
         {
-        case wv2_wrapper::header_footer_type::header_odd:
-        case wv2_wrapper::header_footer_type::header_even:
-        case wv2_wrapper::header_footer_type::header_first:
+        case df0::doc::wv2::outlined::reader::header_footer_type::header_odd:
+        case df0::doc::wv2::outlined::reader::header_footer_type::header_even:
+        case df0::doc::wv2::outlined::reader::header_footer_type::header_first:
             m_in_header = true;
             (*m_emit_message)(document::header{});
             break;
 
-        case wv2_wrapper::header_footer_type::footer_odd:
-        case wv2_wrapper::header_footer_type::footer_even:
-        case wv2_wrapper::header_footer_type::footer_first:
+        case df0::doc::wv2::outlined::reader::header_footer_type::footer_odd:
+        case df0::doc::wv2::outlined::reader::header_footer_type::footer_even:
+        case df0::doc::wv2::outlined::reader::header_footer_type::footer_first:
             m_in_footer = true;
             (*m_emit_message)(document::footer{});
             break;
@@ -375,7 +384,7 @@ private:
     std::vector<comment_info> m_comments;
     std::uint32_t m_prev_par_fc = 0;
 
-    int m_field_type = df0::detail::wv2_wrapper::field_none;
+    int m_field_type = df0::doc::wv2::outlined::reader::field_none;
     field_part m_field_part = field_part::none;
     std::string m_field_params;
     std::string m_field_value;
@@ -387,13 +396,13 @@ private:
 } // namespace detail
 
 template<typename auditor_type>
-doc_parser<auditor_type>::doc_parser(audit::auditor_ref<auditor_type> auditor)
+parser<auditor_type>::parser(audit::auditor_ref<auditor_type> auditor)
     : audit::with_auditor<auditor_type>(auditor)
 {
 }
 
 template<typename auditor_type>
-continuation doc_parser<auditor_type>::operator()(
+continuation parser<auditor_type>::operator()(
     message_ptr msg,
     const message_callbacks& emit_message)
 {
@@ -415,8 +424,8 @@ continuation doc_parser<auditor_type>::operator()(
 
     try
     {
-        detail::wv2_wrapper wrapper{data};
-        detail::doc_parser_event_sink<auditor_type> sink{
+        wv2::outlined::reader wrapper{data};
+        detail::parser_event_sink<auditor_type> sink{
             emit_message,
             auditor()
         };
@@ -444,6 +453,6 @@ continuation doc_parser<auditor_type>::operator()(
     return continuation::proceed;
 }
 
-} // namespace df0
+} // namespace df0::doc::native::inlined
 
-#endif
+#endif // DF0_DOC_NATIVE_INLINED_PARSER_H

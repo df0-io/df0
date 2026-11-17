@@ -7,8 +7,8 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_WV2_WRAPPER_HPP
-#define DF0_WV2_WRAPPER_HPP
+#ifndef DF0_DOC_WV2_OUTLINED_READER_H
+#define DF0_DOC_WV2_OUTLINED_READER_H
 
 #include "attributes.h"
 #include "data_source.h"
@@ -21,21 +21,22 @@
 #include <string>
 #include <string_view>
 
-namespace df0
-{
-
-namespace detail
+namespace df0::doc::wv2::outlined
 {
 
 /**
- * @brief Boundary wrapper around the wv2/WVWare DOC parser.
+ * @brief Boundary class around the third-party wv2/WVWare DOC parser.
  *
  * This class isolates all wv2 (and its OLE plumbing) from DF-0's public
  * surface. It translates wv2 callback events into abstract `event_sink`
  * invocations so the actual DF-0 interpretation (message emission,
- * templating over auditors, etc.) stays in DF-0 headers.
+ * templating over auditors, etc.) stays inside the native parser.
+ *
+ * @note The instantiation of the wrapped wv2 library happens in the
+ *       outlined `.cpp`. This header remains safe to include from public
+ *       DF-0 headers.
  */
-class DF0_OLE_OFFICE_FORMATS_EXPORT wv2_wrapper
+class DF0_OLE_OFFICE_FORMATS_EXPORT reader
 {
 public:
     static constexpr int field_none = 0;
@@ -105,11 +106,11 @@ public:
         virtual void on_end_of_document() {}
     };
 
-    explicit wv2_wrapper(const data_source& data);
-    ~wv2_wrapper();
+    explicit reader(const data_source& data);
+    ~reader();
 
-    wv2_wrapper(const wv2_wrapper&) = delete;
-    wv2_wrapper& operator=(const wv2_wrapper&) = delete;
+    reader(const reader&) = delete;
+    reader& operator=(const reader&) = delete;
 
     /**
      * @brief Returns metadata parsed from the underlying OLE container.
@@ -127,8 +128,6 @@ private:
     std::unique_ptr<impl> m_impl;
 };
 
-} // namespace detail
+} // namespace df0::doc::wv2::outlined
 
-} // namespace df0
-
-#endif // DF0_WV2_WRAPPER_HPP
+#endif // DF0_DOC_WV2_OUTLINED_READER_H

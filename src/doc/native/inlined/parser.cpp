@@ -7,11 +7,11 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "doc_parser.h"
+#include "parser.hpp"
 
-namespace df0
+namespace df0::doc::native::inlined
 {
 
-template class DF0_OLE_OFFICE_FORMATS_EXPORT doc_parser<df0::audit::null_auditor>;
+template class DF0_OLE_OFFICE_FORMATS_EXPORT parser<df0::audit::null_auditor>;
 
-} // namespace df0
+} // namespace df0::doc::native::inlined

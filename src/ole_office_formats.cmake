@@ -1,5 +1,6 @@
 add_library(df0_ole_office_formats SHARED
-    doc_parser.cpp
+    doc/native/inlined/parser.cpp
+    doc/wv2/outlined/reader.cpp
     ppt_parser.cpp
     xls_parser.cpp)
 

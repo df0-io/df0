@@ -7,7 +7,7 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "wv2_wrapper.hpp"
+#include "reader.hpp"
 
 #include "error_tags.h"
 #include "make_error.h"
@@ -43,10 +43,7 @@
 #include <string_view>
 #include <vector>
 
-namespace df0
-{
-
-namespace detail
+namespace df0::doc::wv2::outlined
 {
 
 namespace
@@ -99,7 +96,7 @@ void cp_to_stream_offset(
 void parse_comments(
     const wvWare::Parser* parser,
     std::vector<comment>& comments,
-    wv2_wrapper::event_sink& sink)
+    reader::event_sink& sink)
 {
     try
     {
@@ -107,8 +104,8 @@ void parse_comments(
             return;
 
         U32 atn_part_cp = parser->fib().ccpText + parser->fib().ccpFtn + parser->fib().ccpHdd + parser->fib().ccpMcr;
-        std::unique_ptr<OLEStreamReader> reader { parser->storage()->createStreamReader("WordDocument") };
-        throw_if (!reader, "Error opening WordDocument stream.", errors::uninterpretable_data{});
+        std::unique_ptr<OLEStreamReader> reader_stream { parser->storage()->createStreamReader("WordDocument") };
+        throw_if (!reader_stream, "Error opening WordDocument stream.", errors::uninterpretable_data{});
         const Parser9x* parser9 = dynamic_cast<const Parser9x*>(parser);
         std::unique_ptr<OLEStreamReader> table_reader { parser->storage()->createStreamReader(parser9->tableStream()) };
         throw_if (!table_reader, "Error opening table stream.", errors::uninterpretable_data{});
@@ -139,16 +136,16 @@ void parse_comments(
             {
                 std::throw_with_nested(make_error("Converting annotation end position to stream offset failed.", errors::uninterpretable_data{}));
             }
-            reader->seek(stream_begin_offset);
-            U8 annotation_mark = reader->readU8();
+            reader_stream->seek(stream_begin_offset);
+            U8 annotation_mark = reader_stream->readU8();
             throw_if (annotation_mark != 0x05, "Incorrect annotation mark.", errors::uninterpretable_data{});
             std::string annotation;
-            while (reader->tell() < stream_end_offset - 1)
+            while (reader_stream->tell() < stream_end_offset - 1)
             {
                 // warning TODO: Unicode support in comments
                 if (unicode)
-                    reader->seek(1, SEEK_CUR);
-                S8 ch = reader->readS8();
+                    reader_stream->seek(1, SEEK_CUR);
+                S8 ch = reader_stream->readS8();
                 if (ch >= 32 || (ch >= 8 && ch <= 13))
                 {
                     if (ch == '\r')
@@ -229,7 +226,7 @@ class text_handler : public wvWare::TextHandler
 {
 public:
     text_handler(
-        wv2_wrapper::event_sink& sink,
+        reader::event_sink& sink,
         const wvWare::Parser* parser)
         : m_sink(&sink),
           m_parser(parser)
@@ -315,14 +312,14 @@ public:
     }
 
 private:
-    wv2_wrapper::event_sink* m_sink;
+    reader::event_sink* m_sink;
     const wvWare::Parser* m_parser;
 };
 
 class table_handler : public wvWare::TableHandler
 {
 public:
-    table_handler(wv2_wrapper::event_sink& sink)
+    table_handler(reader::event_sink& sink)
         : m_sink(&sink)
     {
     }
@@ -348,13 +345,13 @@ public:
     }
 
 private:
-    wv2_wrapper::event_sink* m_sink;
+    reader::event_sink* m_sink;
 };
 
 class subdocument_handler : public wvWare::SubDocumentHandler
 {
 public:
-    subdocument_handler(wv2_wrapper::event_sink& sink)
+    subdocument_handler(reader::event_sink& sink)
         : m_sink(&sink)
     {
     }
@@ -364,22 +361,22 @@ public:
         switch (type)
         {
             case HeaderData::HeaderOdd:
-                m_sink->on_header_start(wv2_wrapper::header_footer_type::header_odd);
+                m_sink->on_header_start(reader::header_footer_type::header_odd);
                 break;
             case HeaderData::HeaderEven:
-                m_sink->on_header_start(wv2_wrapper::header_footer_type::header_even);
+                m_sink->on_header_start(reader::header_footer_type::header_even);
                 break;
             case HeaderData::HeaderFirst:
-                m_sink->on_header_start(wv2_wrapper::header_footer_type::header_first);
+                m_sink->on_header_start(reader::header_footer_type::header_first);
                 break;
             case HeaderData::FooterOdd:
-                m_sink->on_header_start(wv2_wrapper::header_footer_type::footer_odd);
+                m_sink->on_header_start(reader::header_footer_type::footer_odd);
                 break;
             case HeaderData::FooterEven:
-                m_sink->on_header_start(wv2_wrapper::header_footer_type::footer_even);
+                m_sink->on_header_start(reader::header_footer_type::footer_even);
                 break;
             case HeaderData::FooterFirst:
-                m_sink->on_header_start(wv2_wrapper::header_footer_type::footer_first);
+                m_sink->on_header_start(reader::header_footer_type::footer_first);
                 break;
             default:
                 break;
@@ -392,7 +389,7 @@ public:
     }
 
 private:
-    wv2_wrapper::event_sink* m_sink;
+    reader::event_sink* m_sink;
 };
 
 class wv2_ole_storage_adapter final : public wvWare::OLEStorage
@@ -526,7 +523,7 @@ wvWare::OLEStreamReader* wv2_ole_storage_adapter::createStreamReader(
 
 } // anonymous namespace
 
-class wv2_wrapper::impl
+class reader::impl
 {
 public:
     explicit impl(const data_source& data)
@@ -652,17 +649,17 @@ private:
                 continue;
             }
 
-            auto reader = m_storage.createStreamReader("Workbook");
-            if (!reader)
+            auto stream_reader = m_storage.createStreamReader("Workbook");
+            if (!stream_reader)
             {
                 m_storage.leaveDirectory();
                 continue;
             }
 
-            std::vector<std::byte> bytes(reader->size());
+            std::vector<std::byte> bytes(stream_reader->size());
             throw_if(
-                !reader->read(reinterpret_cast<uint8_t*>(bytes.data()), bytes.size()),
-                reader->getLastError(),
+                !stream_reader->read(reinterpret_cast<uint8_t*>(bytes.data()), bytes.size()),
+                stream_reader->getLastError(),
                 errors::uninterpretable_data{});
 
             m_storage.leaveDirectory();
@@ -677,23 +674,21 @@ private:
     std::vector<std::exception_ptr> m_metadata_errors;
 };
 
-wv2_wrapper::wv2_wrapper(const data_source& data)
+reader::reader(const data_source& data)
     : m_impl(std::make_unique<impl>(data))
 {
 }
 
-wv2_wrapper::~wv2_wrapper() = default;
+reader::~reader() = default;
 
-attributes::metadata wv2_wrapper::metadata() const
+attributes::metadata reader::metadata() const
 {
     return m_impl->metadata();
 }
 
-void wv2_wrapper::parse(event_sink& sink)
+void reader::parse(event_sink& sink)
 {
     m_impl->parse(sink);
 }
 
-} // namespace detail
-
-} // namespace df0
+} // namespace df0::doc::wv2::outlined

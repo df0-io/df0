@@ -80,6 +80,13 @@ install(DIRECTORY xml/
 	PATTERN "*.hpp"
 )
 
+install(DIRECTORY doc/
+	DESTINATION include/df0/doc
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
 include(GNUInstallDirs)
 
 include(CMakePackageConfigHelpers)
