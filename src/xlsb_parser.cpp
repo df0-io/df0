@@ -26,7 +26,7 @@
 #include "audit/with_auditor.hpp"
 #include "named.h"
 #include "make_error.h"
-#include "detail/office_crypto.h"
+#include "office/crypto/native/inlined/detector.hpp"
 #include <map>
 #include "serialization_data_source.h" // IWYU pragma: keep
 #include "serialization_message.h" // IWYU pragma: keep
@@ -701,7 +701,7 @@ void pimpl_impl<xlsb_parser<auditor_type>>::parse(const data_source& data, const
 	}
 	catch (const std::exception&)
 	{
-		if (is_encrypted_with_ms_offcrypto(data))
+		if (df0::office::crypto::native::inlined::detector::is_encrypted(data))
 			std::throw_with_nested(make_error(errors::file_encrypted{}, "Microsoft Office Document Cryptography"));
 		std::throw_with_nested(make_error("Failed to open zip archive"));
 	}

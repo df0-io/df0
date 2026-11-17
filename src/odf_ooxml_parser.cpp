@@ -21,7 +21,7 @@
 #include "make_error.h"
 #include "convert_chrono.h" // IWYU pragma: keep 
 #include "convert_numeric.h" // IWYU pragma: keep
-#include "detail/office_crypto.h"
+#include "office/crypto/native/inlined/detector.hpp"
 #include "text_formatting.h"
 #include <mutex>
 #include "nested_exception.h"
@@ -634,7 +634,10 @@ void odf_ooxml_parser<safety_level, auditor_type>::parse(const data_source& data
 	}
 	catch (const std::exception& e)
 	{
-		throw_if (is_encrypted_with_ms_offcrypto(data), errors::file_encrypted{}, "Microsoft Office Document Cryptography");
+		throw_if(
+			df0::office::crypto::native::inlined::detector::is_encrypted(data),
+			errors::file_encrypted{},
+			"Microsoft Office Document Cryptography");
 		throw;
 	}
 }
