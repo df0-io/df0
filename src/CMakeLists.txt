@@ -94,6 +94,13 @@ install(DIRECTORY doc/
 	PATTERN "*.hpp"
 )
 
+install(DIRECTORY odf_ooxml/
+	DESTINATION include/df0/odf_ooxml
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
 install(DIRECTORY xls/
 	DESTINATION include/df0/xls
 	FILES_MATCHING

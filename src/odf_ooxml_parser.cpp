@@ -1,39 +1,5 @@
-/**************************************************************************/
-/*                                                                        */
-/*  DF-0: Data processing Framework with Zero-overhead                    */
-/*                                                                        */
-/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
-/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
-/*                                                                        */
-/**************************************************************************/
-
-#include "odf_ooxml_parser.h"
-
-#include "common_xml_document_parser.h"
-#include "data_source.h"
-#include "document_elements.h"
-#include "scoped_stack_push.h"
-#include "xml_fixer.h"
-#include "zip_reader.h"
-#include "error_tags.h"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "make_error.h"
-#include "convert_chrono.h" // IWYU pragma: keep 
-#include "convert_numeric.h" // IWYU pragma: keep
-#include "office/crypto/native/inlined/detector.hpp"
-#include "text_formatting.h"
-#include <mutex>
-#include "nested_exception.h"
-#include "xml_attributes.h"
-#include <regex>
-#include "serialization_data_source.h" // IWYU pragma: keep
-#include "serialization_enum.h" // IWYU pragma: keep
-#include "serialization_message.h" // IWYU pragma: keep
-#include <stdlib.h>
-#include <string.h>
-#include "throw_if.h"
-#include "xml_root_element.h"
+// Removed. Implementation now lives in
+// src/odf_ooxml/native/inlined/parser.cpp.
 
 namespace df0
 {
