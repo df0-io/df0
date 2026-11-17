@@ -11,14 +11,39 @@
 #define DF0_ODFXML_PARSER_H
 
 #include "audit.hpp"
+#include "audit/entry.hpp"
+#include "audit/scope.hpp"
 #include "common_xml_document_parser.h"
+#include "data_source.h"
+#include "document_elements.h"
+#include "make_error.h"
+#include "message.h"
+#include "nested_exception.h"
 #include "odf_ooxml_export.h"
-#include "pimpl.h"
 #include "safety_policy.h"
+#include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>
 
 namespace df0
 {
+
+namespace detail
+{
+
+inline const std::vector<mime_type>& odfxml_supported_mime_types()
+{
+    static const std::vector<mime_type> value =
+    {
+        mime_type{"application/vnd.oasis.opendocument.text-flat-xml"},
+        mime_type{"application/vnd.oasis.opendocument.spreadsheet-flat-xml"},
+        mime_type{"application/vnd.oasis.opendocument.presentation-flat-xml"},
+        mime_type{"application/vnd.oasis.opendocument.graphics-flat-xml"}
+    };
+
+    return value;
+}
+
+} // namespace detail
 
 /**
  * @brief A parser for flat ODF XML documents.
@@ -201,6 +226,36 @@ attributes::metadata odfxml_parser<safety_level, auditor_type>::extract_metadata
 		}
 	}
 	return metadata;
+}
+
+template <safety_policy safety_level, typename auditor_type>
+continuation odfxml_parser<safety_level, auditor_type>::operator()(
+    message_ptr msg,
+    const message_callbacks& emit_message)
+{
+    audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
+
+    if (!msg->is<data_source>())
+        return emit_message(std::move(msg));
+
+    auto& data = msg->get<data_source>();
+    data.assert_not_encrypted();
+
+    if (!data.has_highest_confidence_mime_type_in(detail::odfxml_supported_mime_types()))
+        return emit_message(std::move(msg));
+
+    audit::entry(auditor(), audit::no_context);
+
+    try
+    {
+        parse(data, xml_parse_mode::PARSE_XML, emit_message);
+    }
+    catch (const std::exception&)
+    {
+        std::throw_with_nested(make_error("ODF Flat XML parsing failed"));
+    }
+
+    return continuation::proceed;
 }
 
 extern template class DF0_ODF_OOXML_EXPORT odfxml_parser<strict, audit::null_auditor>;

@@ -14,6 +14,7 @@
 #include "audit.hpp"
 #include "pipeline/element_base.hpp"
 #include "xml_children.h"
+#include "xml/reader.h"
 #include "zip_reader.h"
 #include "xml_fixer.h"
 #include "xml_root_element.h"
