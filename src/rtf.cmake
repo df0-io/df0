@@ -1,6 +1,6 @@
 add_library(df0_rtf SHARED rtf_parser.cpp)
 
-target_link_libraries(df0_rtf PRIVATE df0_wv2 df0_core)
+target_link_libraries(df0_rtf PRIVATE df0_core)
 
 install(TARGETS df0_rtf EXPORT df0_targets)
 if(MSVC)
