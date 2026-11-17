@@ -513,10 +513,18 @@ dispatch.
 Public header-defined templates own that logic and call into the
 outlined bridge for fixed heavy or third-party operations.
 
-Dependency variant selection inside a true `outlined` `.cpp` is a fixed
-implementation decision. It cannot be driven by a user-provided
-HardwareProfile because arbitrary profiles cannot instantiate non-template
-`.cpp` code.
+Dependency variant selection inside a non-template `outlined` `.cpp` is
+a fixed implementation decision.
+
+However, an `outlined` component may be a class template with a finite
+explicit instantiation set. In that case, the header may provide
+aliases/selectors that choose among the pre-instantiated variants based
+on a `HardwareProfile` or an explicit type.
+
+Arbitrary `HardwareProfile`s cannot create new variants; they may only
+select from the finite set compiled into the library. If arbitrary
+profile-driven instantiation is required, the component must be
+header-defined.
 
 When a component must let the user choose dependency variants by policy
 or HardwareProfile, that component must be a header-defined template or
