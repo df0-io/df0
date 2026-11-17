@@ -711,6 +711,24 @@ propagates the requirement when a header-inline code path actually needs
 it. Without this rule, a single optional dependency can silently become
 mandatory for every consumer.
 
+### [BUILD-EXPLICIT-INSTANTIATION]
+
+**The Rule:** For header-defined templates, public headers may declare
+`extern template class ...;` for default instantiations.
+
+The matching `.cpp` files define only those default instantiations.
+The SDK must not explicitly instantiate other auditor or safety-policy
+variants. Custom instantiations are compiled in the user's translation
+units.
+
+**The Why:** Restricting the library's explicit-instantiation matrix to
+its default audited and default-policy variants keeps the exported
+symbol surface minimal, prevents combinatorial template explosion in
+the shared library, and moves non-default instantiation code generation
+into the user's translation unit where it belongs. This preserves fast
+link times, small binary size, and full host sovereignty over which
+policy variants are actually produced.
+
 ## MEMORY (Allocation & Teardown)
 
 *Context: DF-0 operates a "Zero-Heap Pipeline." During active parsing, standard OS heap allocations (`new`, `malloc`, `std::vector`) are mathematically too slow and cause fragmentation. We achieve deterministic, O(1) performance by routing all memory through a custom bump-allocator (the arena) and strictly managing the OS stack.*

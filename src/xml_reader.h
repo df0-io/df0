@@ -22,7 +22,7 @@
 #include "ranged.h"
 #include "throw_if.h"
 #include "xml_export.h"
-#include <libxml/xmlreader.h>
+#include "xml/libxml2/outlined/reader.hpp"
 
 namespace df0::xml
 {
@@ -126,71 +126,24 @@ public:
 	node_type type() const;
 
 private:
-	mutable not_null<
-		std::unique_ptr<xmlTextReader, void (*)(xmlTextReaderPtr)>,
-		safety_level>
-		m_reader{nullptr, &xmlFreeTextReader};
-
-	mutable checked<
-		std::unique_ptr<xmlChar, void (*)(void*)>,
-		safety_level>
-		m_string_value_buffer{nullptr, xmlFree};
-
-	std::exception_ptr m_callback_exception;
+	mutable df0::xml::libxml2::outlined::reader m_backend;
 
 	bool should_skip() const;
 };
 
-namespace detail
-{
-
-inline int to_libxml_parse_options(reader_blanks blanks_option)
-{
-	int libxml_options = 0; // XML_PARSE_NOBLANKS is a libxml2 constant
-	if (blanks_option == reader_blanks::ignore)
-		libxml_options |= XML_PARSE_NOBLANKS;
-
-	return libxml_options;
-}
-
-class lib_xml2_init_and_cleanup final
-{
-	public:
-		lib_xml2_init_and_cleanup() { xmlInitParser(); }
-		~lib_xml2_init_and_cleanup() { xmlCleanupParser(); }
-};
-
-inline std::unique_ptr<xmlTextReader, decltype(&xmlFreeTextReader)>
-make_xml_text_reader_safely(std::string_view xml, reader_blanks blanks_option)
-{
-	static std::mutex s_xml_parser_init_mutex;
-	static lib_xml2_init_and_cleanup s_init_and_cleanup{};
-	std::lock_guard<std::mutex> xml_parser_init_mutex_lock(s_xml_parser_init_mutex);
-	const int final_options = to_libxml_parse_options(blanks_option) | XML_PARSE_NOERROR | XML_PARSE_NOWARNING;
-	throw_if (xml.size() > static_cast<size_t>(std::numeric_limits<int>::max()), "XML input too large for libxml2");
-	return std::unique_ptr<xmlTextReader, decltype(&xmlFreeTextReader)>(
-		xmlReaderForMemory(xml.data(), static_cast<int>(xml.size()), nullptr, nullptr, final_options),
-		&xmlFreeTextReader);
-}
-
-} // namespace detail
-
 template<safety_policy safety_level>
 reader<safety_level>::reader(std::string_view xml_sv, reader_blanks blanks_option)
-	: m_reader(detail::make_xml_text_reader_safely(xml_sv, blanks_option)) {}
+	: m_backend(xml_sv, blanks_option == reader_blanks::ignore) {}
 
 template<safety_policy safety_level>
 bool reader<safety_level>::read_next() const
 {
 	do
 	{
-		const ranged<-1, 1, int, safety_level> api_result{xmlTextReaderRead(m_reader.get())};
+		const ranged<-1, 1, int, safety_level> api_result{m_backend.read_next()};
 
 		if (api_result == 0) // EOF
 			return false;
-
-		if (api_result == -1 && m_callback_exception)
-			std::rethrow_exception(m_callback_exception);
 
 		throw_if(api_result != 1, "xmlTextReaderRead failed", errors::uninterpretable_data{});
 	}
@@ -207,39 +160,31 @@ bool reader<safety_level>::should_skip() const
 template<safety_policy safety_level>
 std::string_view reader<safety_level>::content() const
 {
-	const xmlChar* val = xmlTextReaderConstValue(m_reader.get());
-	return val ? reinterpret_cast<const char*>(val) : "";
+	return m_backend.content();
 }
 
 template<safety_policy safety_level>
 std::string_view reader<safety_level>::name() const
 {
-	const xmlChar* val = xmlTextReaderConstLocalName(m_reader.get());
-	return val ? reinterpret_cast<const char*>(val) : "";
+	return m_backend.name();
 }
 
 template<safety_policy safety_level>
 std::string_view reader<safety_level>::full_name() const
 {
-	const xmlChar* val = xmlTextReaderConstName(m_reader.get());
-	return val ? reinterpret_cast<const char*>(val) : "";
+	return m_backend.full_name();
 }
 
 template<safety_policy safety_level>
 std::string_view reader<safety_level>::string_value() const
 {
-	// xmlTextReaderReadString returns the content of an element as a single string.
-	// It's the correct streaming equivalent of xmlNodeListGetString.
-	m_string_value_buffer.reset(xmlTextReaderReadString(m_reader.get()));
-	if (!m_string_value_buffer)
-		return "";
-	return (const char*)m_string_value_buffer.get();
+	return m_backend.string_value();
 }
 
 template<safety_policy safety_level>
 bool reader<safety_level>::move_to_first_attribute() const
 {
-	const ranged<-1, 1, int, safety_level> api_result{xmlTextReaderMoveToFirstAttribute(m_reader.get())};
+	const ranged<-1, 1, int, safety_level> api_result{m_backend.move_to_first_attribute()};
 	const ranged<0, 1, int, safety_level> valid_result{api_result};
 	return valid_result == 1;
 }
@@ -247,7 +192,7 @@ bool reader<safety_level>::move_to_first_attribute() const
 template<safety_policy safety_level>
 bool reader<safety_level>::move_to_next_attribute() const
 {
-	const ranged<-1, 1, int, safety_level> api_result{xmlTextReaderMoveToNextAttribute(m_reader.get())};
+	const ranged<-1, 1, int, safety_level> api_result{m_backend.move_to_next_attribute()};
 	const ranged<0, 1, int, safety_level> valid_result{api_result};
 	return valid_result == 1;
 }
@@ -256,14 +201,14 @@ template<safety_policy safety_level>
 void reader<safety_level>::move_to_element() const noexcept(safety_level == relaxed)
 {
 	// This is a cleanup operation. A failure indicates a logic error in an iterator, not a runtime error.
-	const ranged<-1, 1, int, safety_level> api_result{xmlTextReaderMoveToElement(m_reader.get())};
+	const ranged<-1, 1, int, safety_level> api_result{m_backend.move_to_element()};
 	[[maybe_unused]] const ranged<0, 1, int, safety_level> valid_result{api_result};
 }
 
 template<safety_policy safety_level>
 non_negative<int, safety_level> reader<safety_level>::depth() const
 {
-	const at_least<-1, int, safety_level> api_result{xmlTextReaderDepth(m_reader.get())};
+	const at_least<-1, int, safety_level> api_result{m_backend.depth()};
 	const non_negative<int, safety_level> valid_result{api_result};
 	return valid_result;
 }
@@ -271,7 +216,7 @@ non_negative<int, safety_level> reader<safety_level>::depth() const
 template<safety_policy safety_level>
 node_type reader<safety_level>::type() const
 {
-	const ranged<-1, 17, int, safety_level> api_result{xmlTextReaderNodeType(m_reader.get())};
+	const ranged<-1, 17, int, safety_level> api_result{m_backend.node_type()};
 	const ranged<0, 17, int, safety_level> valid_result{api_result};
 	return static_cast<xml::node_type>(valid_result.get());
 }
