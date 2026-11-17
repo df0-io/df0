@@ -400,9 +400,15 @@ auto err2 = memory_pipe();
 
 ### [API-DEPENDENCY-HIDDEN]
 
-**The Rule:** Public headers must never `#include` 3rd-party library headers.
+**The Rule:** Default installed public headers and default umbrella headers must never `#include` 3rd-party library headers.
 
-**The Why:** Including 3rd-party headers in public interfaces pollutes the user's global namespace and forces them to manage transitive dependencies.
+An explicit opt-in `inlined` backend header may include a 3rd-party header only when:
+
+1. That header is not reachable from default public umbrella headers.
+2. The dependency is enabled through an explicit vcpkg feature / CMake component.
+3. The component is not selected by a default `HardwareProfile`.
+
+**The Why:** Including 3rd-party headers in default public interfaces pollutes the user's global namespace and forces them to manage transitive dependencies. A narrow, explicitly opted-in exception permits true transparent proxies for header-only or template-heavy libraries while preserving clean default SDK consumption and dependency-graph isolation.
 
 ### [API-DOCUMENTATION-INLINE]
 
@@ -457,8 +463,6 @@ microarchitectural variants, typically named `inlined` and `outlined`.
 * `outlined` places it in a private `.cpp` using a noinline boundary
   or Fast-PIMPL/opaque storage.
 
-Non-header-only third-party libraries default to `outlined`.
-
 The selected variant is a policy decision governed by
 `[DESIGN-SELECTION-POLICY]`. The SDK must provide a default variant,
 and may use an optional hardware profile or a nested namespace
@@ -469,20 +473,28 @@ wants to use.
 
 For third-party libraries:
 
-* Opaque C-style libraries whose headers contain only declarations,
-  prototypes, and macros default to `outlined`.
+* `outlined` is the default. It keeps the third-party dependency off
+  installed public headers and isolates the CMake/vcpkg graph.
 
-* Header-only or transparent C++ libraries may justify an `inlined`
-  variant only when that variant can be provided without including the
-  third-party header from a public installed SDK header.
+* `inlined` may be provided only as an explicit opt-in variant.
 
-  This generally means:
-  1. reimplementing the small required subset internally, or
-  2. providing an internal/public-safe inline API whose implementation
-     does not place third-party headers in installed public headers.
+* For opaque C-style libraries, `inlined` provides no optimizer value
+  and is omitted.
 
-If the required inline implementation cannot be separated from the
-third-party header, keep the component `outlined` only.
+* For header-only or template-heavy C++ libraries, an `inlined`
+  variant may justify direct third-party header exposure only when:
+
+  1. The variant is explicitly requested through a profile trait such as
+     `allows_transparent_dependencies = true`, or through an explicit
+     CMake feature/component.
+  2. The default public umbrella headers do not include the `inlined`
+     variant.
+  3. The third-party header is included only from the `inlined` header,
+     not from shared/default public headers.
+  4. The component links as `INTERFACE`, per
+     `[BUILD-COMPONENT-DEPENDENCY-VISIBILITY]`.
+
+If those conditions cannot be satisfied, only `outlined` is allowed.
 
 **The Why:** "Always inline" and "always outline" are both wrong
 answers for a universal edge toolkit. An embedded build with tight
