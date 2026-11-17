@@ -1,4 +1,5 @@
-add_library(df0_xlsb SHARED xlsb_parser.cpp)
+add_library(df0_xlsb SHARED
+    xlsb/native/inlined/parser.cpp)
 
 target_link_libraries(df0_xlsb PRIVATE
     df0_core

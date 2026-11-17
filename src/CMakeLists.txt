@@ -101,6 +101,13 @@ install(DIRECTORY xls/
 	PATTERN "*.hpp"
 )
 
+install(DIRECTORY xlsb/
+	DESTINATION include/df0/xlsb
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
 include(GNUInstallDirs)
 
 include(CMakePackageConfigHelpers)
