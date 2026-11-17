@@ -139,6 +139,18 @@ For every such choice, the SDK must:
 3. Never require callers to state this policy merely to obtain a usable
    component.
 
+A selectable choice must be a genuine deployment policy, not an internal
+implementation detail.
+
+Internal subcomponent calls and mechanical wiring must not become template
+parameters merely because a subcomponent has selectable variants. They may
+be selected implicitly by a profile-driven selector.
+
+For example, an `openai::chat` component may select its internal JSON and
+HTTP components through selectors without exposing each as an independent
+template parameter. Only the whole component's profile or explicit concrete
+choice is user-facing.
+
 **The Why:** The SDK author owns the mechanism; the host application
 author owns the deployment context. The host knows its hardware, its
 target customers, its cache budgets, and its dependency constraints. An
@@ -156,6 +168,14 @@ never be a required template parameter on ordinary components, and it
 must never be required by a construction path that the caller cannot
 otherwise satisfy. Concrete backends must remain directly instantiable
 by users who wish to bypass profile selection entirely.
+
+The SDK must provide exactly one SDK-wide default hardware profile.
+
+Every component with profile-selectable variants must compile, work, and
+use a safe default when instantiated with that default profile.
+
+Additional profiles are optional host-provided layers. They must not be
+required to obtain or use the default component.
 
 A HardwareProfile is not a catalog of SDK components. It is a set of
 orthogonal hardware/policy traits.
@@ -483,6 +503,18 @@ microarchitectural variants, typically named `inlined` and `outlined`.
 * `inlined` places the implementation in public headers.
 * `outlined` places it in a private `.cpp` using a noinline boundary
   or Fast-PIMPL/opaque storage.
+
+The SDK must not create `inlined`/`outlined` variants speculatively.
+
+A variant may be introduced only when at least one concrete supported-target
+policy difference exists, such as runtime performance, instruction-cache
+pressure, third-party dependency exposure, build graph isolation, compile
+time, or binary size.
+
+The initial choice may be an engineering estimate, but it is provisional
+until validated by profiling. Default variants must be benchmarked by the
+SDK on representative workloads. User profiling may justify adding or
+changing variants later.
 
 The selected variant is a policy decision governed by
 `[DESIGN-SELECTION-POLICY]`. The SDK must provide a default variant,
