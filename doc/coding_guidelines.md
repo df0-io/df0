@@ -657,10 +657,40 @@ respective backend and variant namespaces. Capability names are simple
 nouns such as `parser`, `reader`, `exporter`, avoiding prefixed
 synonyms such as `parser_like`.
 
+The domain namespace (`df0::<domain>`) may contain only:
+
+1. Domain vocabulary types, such as enums, strong wrappers, and public
+   option/context structs.
+2. The `concepts` sub-namespace.
+3. Public aliases/selectors, such as:
+
+```text
+df0::json::parser<Profile>
+```
+
+Concrete backend implementations must not be declared directly in the
+domain namespace.
+
+DF-0's own internal implementation backend is named `native`.
+
+Examples:
+
+```text
+df0::xml::libxml2::outlined::reader
+df0::xml::native::inlined::reader
+df0::office::crypto::native::inlined::detector
+```
+
 **The Why:** A stable namespace taxonomy gives the physical directory
 tree a semantic anchor, keeps provider concepts discoverable
 independently of their backend, and prevents accidental pollution of
-parent namespaces by concrete implementation details.
+parent namespaces by concrete implementation details. Explicitly
+bounding what may live in the domain root, and reserving `native` for
+DF-0's own implementation backend, prevents ambiguity about where DF-0
+code should live versus wrapped third-party backends. Domain-root
+concrete types (such as a legacy `df0::iwork_parser`) are transitional
+and must migrate to `df0::<domain>::native::<variant>` under an
+appropriate domain-level alias.
 
 ### [BUILD-LAYOUT-UMBRELLAS]
 
