@@ -471,6 +471,29 @@ selection (e.g., `df0::json::boost_json::inlined::parser` versus
 never become a required argument on a component that a caller merely
 wants to use.
 
+A component's microarchitectural variant applies only to that component's
+own implementation. It does not dictate the variant of its dependencies.
+
+An `outlined` component may use an `inlined` dependency when that
+dependency is public-safe and the private `.cpp` can benefit from
+inlining. For example, `df0::openai::outlined::chat` may use
+`df0::json::inlined::serializer` internally without exposing the
+serializer header through the public installed API.
+
+Likewise, an `inlined` component may use an `outlined` opaque C backend.
+
+Dependency variants are selected independently according to
+`[DESIGN-SELECTION-POLICY]`, dependency inlining ROI, and
+`[API-DEPENDENCY-HIDDEN]`. Passing an overall profile must not force
+`outlined -> outlined` or `inlined -> inlined` coupling across every
+capability.
+
+A hardware profile used as a default-selection layer must therefore
+select each capability independently (e.g., `json::serializer ->
+native::inlined`, `http::client -> httplib::outlined`,
+`html::parser -> lexbor::outlined`) rather than apply a uniform
+`inlined` or `outlined` decision across every capability.
+
 For third-party libraries:
 
 * `outlined` is the default. It keeps the third-party dependency off
