@@ -157,6 +157,18 @@ must never be required by a construction path that the caller cannot
 otherwise satisfy. Concrete backends must remain directly instantiable
 by users who wish to bypass profile selection entirely.
 
+A HardwareProfile is not a catalog of SDK components. It is a set of
+orthogonal hardware/policy traits.
+
+Component domains provide their own selectors, typically as defaulted
+aliases such as `df0::json::parser<Profile>`. The selector maps profile
+traits to the most appropriate concrete backend and microarchitectural
+variant.
+
+Adding a component or backend must not require modifying the
+HardwareProfile type. Concrete backend types remain directly
+instantiable.
+
 **The Why:** The host application is sovereign (`[API-HOST-SOVEREIGNTY]`).
 A hardware profile exists to save the host from re-deriving the obvious
 default, not to force the host to learn the SDK's internal enumeration
