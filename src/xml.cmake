@@ -1,6 +1,7 @@
 add_library(df0_xml SHARED
     xml_fixer.cpp
-    xml_reader.cpp
+    xml/reader.cpp
+    xml/libxml2/outlined/reader.cpp
     xml_parser.cpp)
 
 find_package(LibXml2 REQUIRED)

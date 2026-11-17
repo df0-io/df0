@@ -22,7 +22,7 @@
 #include "serialization_message.h" // IWYU pragma: keep
 #include "xml_children.h"
 #include "xml_export.h"
-#include "xml_reader.h"
+#include "xml/reader.h"
 #include <concepts>
 #include <exception>
 #include <string>

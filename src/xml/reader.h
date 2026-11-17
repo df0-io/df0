@@ -10,19 +10,19 @@
 #ifndef DF0_XML_READER_H
 #define DF0_XML_READER_H
 
-#include "safety_policy.h"
+#include "../safety_policy.h"
 #include <exception>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <string_view>
-#include "checked.h"
-#include "error_tags.h"
-#include "not_null.h"
-#include "ranged.h"
-#include "throw_if.h"
+#include "../checked.h"
+#include "../error_tags.h"
+#include "../not_null.h"
+#include "../ranged.h"
+#include "../throw_if.h"
 #include "xml_export.h"
-#include "xml/libxml2/outlined/reader.hpp"
+#include "libxml2/outlined/reader.hpp"
 
 namespace df0::xml
 {
