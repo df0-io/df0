@@ -169,13 +169,20 @@ must never be required by a construction path that the caller cannot
 otherwise satisfy. Concrete backends must remain directly instantiable
 by users who wish to bypass profile selection entirely.
 
-The SDK must provide exactly one SDK-wide default hardware profile.
+The SDK provides a finite set of tested and profiled hardware profiles.
+Exactly one of them is the SDK-wide default profile.
 
-Every component with profile-selectable variants must compile, work, and
-use a safe default when instantiated with that default profile.
+A component that supports profile selection must compile, work, and use
+a safe default when instantiated with that default profile. Explicit
+profile selection is optional.
 
-Additional profiles are optional host-provided layers. They must not be
-required to obtain or use the default component.
+Hosts may provide their own additional hardware profiles. A custom
+profile must satisfy the same trait contract as SDK-provided profiles.
+It may only override trait values; it must never be required to obtain
+or use the default component.
+
+Profile-driven selection must be based on profile traits, never on
+matching a specific concrete profile type.
 
 A HardwareProfile is not a catalog of SDK components. It is a set of
 orthogonal hardware/policy traits.
