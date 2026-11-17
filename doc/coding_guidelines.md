@@ -169,6 +169,15 @@ Adding a component or backend must not require modifying the
 HardwareProfile type. Concrete backend types remain directly
 instantiable.
 
+A HardwareProfile is a compile-time template-layer mechanism.
+
+It may be used only by header-defined template aliases/selectors such as:
+
+    df0::json::parser<Profile>
+
+It cannot select dependencies from inside a non-template outlined `.cpp`
+implementation.
+
 **The Why:** The host application is sovereign (`[API-HOST-SOVEREIGNTY]`).
 A hardware profile exists to save the host from re-deriving the obvious
 default, not to force the host to learn the SDK's internal enumeration
@@ -493,6 +502,25 @@ inlining. For example, `df0::openai::outlined::chat` may use
 serializer header through the public installed API.
 
 Likewise, an `inlined` component may use an `outlined` opaque C backend.
+
+An `outlined` implementation must be a narrow mechanical bridge.
+
+It may be a concrete non-template class or a class with a fixed explicit
+instantiation set. It must not own host-customizable policy such as
+safety levels, auditor types, allocator selection, or hardware-profile
+dispatch.
+
+Public header-defined templates own that logic and call into the
+outlined bridge for fixed heavy or third-party operations.
+
+Dependency variant selection inside a true `outlined` `.cpp` is a fixed
+implementation decision. It cannot be driven by a user-provided
+HardwareProfile because arbitrary profiles cannot instantiate non-template
+`.cpp` code.
+
+When a component must let the user choose dependency variants by policy
+or HardwareProfile, that component must be a header-defined template or
+selector, not an `outlined` `.cpp` component.
 
 Dependency variants are selected independently according to
 `[DESIGN-SELECTION-POLICY]`, dependency inlining ROI, and
