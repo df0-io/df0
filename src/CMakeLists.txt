@@ -66,6 +66,13 @@ install(FILES ${AUDIT_SERIALIZE_HEADERS} DESTINATION include/df0/audit/serialize
 file(GLOB AUDIT_SINK_HEADERS "audit/sink/*.hpp")
 install(FILES ${AUDIT_SINK_HEADERS} DESTINATION include/df0/audit/sink)
 
+install(DIRECTORY archive/
+	DESTINATION include/df0/archive
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
 install(DIRECTORY xml/
 	DESTINATION include/df0/xml
 	FILES_MATCHING

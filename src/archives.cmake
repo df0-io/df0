@@ -1,4 +1,6 @@
-add_library(df0_archives SHARED archives_parser.cpp)
+add_library(df0_archives SHARED
+    archives_parser.cpp
+    archive/libarchive/outlined/reader.cpp)
 
 find_package(LibArchive REQUIRED)
 target_link_libraries(df0_archives PRIVATE LibArchive::LibArchive df0_core)
