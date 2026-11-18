@@ -290,6 +290,58 @@ When flow visibility is useful, emit only a non-sensitive indicator:
 
 **The Why:** The SDK dictates the *mechanism* (emitting type-safe events); the user's host application dictates the *policy*. By receiving raw C++ objects, the user can use zero-cost compile-time templates to route data to an Arena-backed container, serialize it to a JSON logger, or completely optimize it out of existence in Release builds via Dead Code Elimination. Restricting `Audit` from handling crashes ensures it remains decoupled from the low-level `SafetyPolicy`. Banning static logging ensures that all telemetry remains thread-local and lock-free, honoring the core dependency injection architecture. Audit sinks may write to local logs, files, or remote endpoints; raw secrets in audit context are a security and privacy risk independent of storage location.
 
+### [DESIGN-AUDIT-BOUNDARY]
+
+**The Rule:** Audit belongs only at meaningful public, policy, and recovery boundaries.
+
+Valid audit points:
+
+1. Entry into a public component operation, such as a parser, exporter,
+   transformer, or runner method.
+2. Successful completion of a major stage, such as document/page/part
+   completion, after a public operation has emitted its primary result.
+3. Non-fatal fallback decisions, such as undetected charset, missing
+   metadata, malformed header fallback, skipped unreadable record, or
+   optional feature degradation.
+4. Resource acquisition and teardown where visibility is useful, such as
+   model loading/teardown, archive opening, stream creation, or backend
+   initialization.
+5. Normalization and interpretation decisions that materially affect
+   output, such as selected codepage, detected MIME type, fallback
+   encoding, table/list mode, or OCR confidence threshold.
+6. Error paths that recover locally and continue processing, where the
+   error object is emitted separately as pipeline traffic.
+
+Invalid audit points:
+
+1. Mechanical internal helpers.
+2. Pure forwarding wrappers that add no behavior.
+3. Narrow outlined third-party backends where no host policy is available.
+4. Every loop iteration or token/character read.
+5. Ad-hoc debug markers such as "got here", "made it past X", or temporary
+   `std::cerr`/`printf` output.
+
+If a diagnostic proves useful in practice but does not fit one of the
+valid points above, do not keep it as an unexplained local entry. Either
+add it as a new explicitly listed valid scenario in this rule, or remove
+it. Audit instrumentation must never become a fossilized debug log that
+future maintainers cannot justify.
+
+Audit instrumentation must remain zero-cost with a stateless null auditor
+by depending on dead-code elimination. The audit callback must not be
+required to build expensive strings or dynamic state on the happy path.
+
+**The Why:** Without an explicit boundary rule, audit calls drift toward
+two equally bad failure modes: blanket instrumentation that taxes the
+happy path with per-token noise, and unexplained one-off entries that no
+maintainer can later justify or remove. Restricting audit to public,
+policy, and recovery boundaries keeps the signal-to-noise ratio high,
+preserves the deterministic happy path, and forces any new diagnostic to
+be either justified by this rule or removed. Separating placement
+(`[DESIGN-AUDIT-BOUNDARY]`) from mechanism (`[DESIGN-AUDIT-UNIFIED]`) lets
+the transport and secrets policy evolve independently of where telemetry
+is allowed to appear.
+
 ### [DESIGN-SAFETY-POLICY_BASED]
 
 **The Rule:** The SDK must enforce internal API preconditions (e.g., array bounds, null-checks) using a stateless template policy class (`SafetyPolicy`), which must default to a strict configuration.
