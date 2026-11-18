@@ -353,10 +353,19 @@ llama_runner<auditor_type>::llama_runner(
     : with_pimpl<llama_runner<auditor_type>>(config, auditor),
       audit::with_auditor<auditor_type>(auditor)
 {
+    audit::scope audit_scope{this->auditor(), [&]{
+        return
+            "model_path"_v = std::string{config.model_path.string()},
+            "verbose"_v = config.verbose;
+    }};
 }
 
 template<typename auditor_type>
-void llama_runner<auditor_type>::unload() { impl().llama_unload(); }
+void llama_runner<auditor_type>::unload()
+{
+    audit::scope audit_scope{auditor(), audit::no_context};
+    impl().llama_unload();
+}
 
 /*
  * This function runs inference on the given model provided to Llama

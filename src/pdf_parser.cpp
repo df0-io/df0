@@ -710,6 +710,8 @@ void pimpl_impl<pdf_parser<auditor_type>>::parse(const data_source& data, const 
 template<typename auditor_type>
 continuation pdf_parser<auditor_type>::operator()(message_ptr msg, const message_callbacks& emit_message)
 {
+	audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
+
 	if (!msg->is<data_source>())
 		return emit_message(std::move(msg));
 

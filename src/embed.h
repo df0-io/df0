@@ -190,7 +190,13 @@ embed<auditor_type>::embed(
 	: m_api_key(api_key),
 	  m_model(model),
 	  audit::with_auditor<auditor_type>(auditor)
-{}
+{
+	audit::scope audit_scope{this->auditor(), [&]{
+		return
+			"model"_v = model,
+			"has_api_key"_v = !api_key.empty();
+	}};
+}
 
 template<typename auditor_type>
 continuation embed<auditor_type>::operator()(

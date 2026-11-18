@@ -87,7 +87,12 @@ embed<auditor_type>::embed(
     : m_model_runner(std::move(model_runner)),
       m_prefix(std::move(prefix)),
       audit::with_auditor<auditor_type>(auditor)
-{}
+{
+    audit::scope audit_scope{this->auditor(), [&]{
+        return
+            "prefix"_v = m_prefix;
+    }};
+}
 
 template<typename auditor_type>
 continuation embed<auditor_type>::operator()(
