@@ -7,54 +7,98 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_AI_TOKENIZER_H
-#define DF0_AI_TOKENIZER_H
+#ifndef DF0_AI_NATIVE_INLINED_TOKENIZER_HPP
+#define DF0_AI_NATIVE_INLINED_TOKENIZER_HPP
 
 #include "ai_ct2_export.h"
+#include "ai/sentencepiece/outlined/backend.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
 #include "error_tags.h"
 #include "throw_if.h"
 #include "audit/entry.hpp"
 #include "audit/scope.hpp"
+#include "boost_json_wrapper.hpp"
+#include "named.h"
 #include <concepts>
 #include <filesystem>
 #include <fstream>
-#include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-namespace df0::ai::ct2
+namespace df0::ai::native::inlined
 {
 
 namespace detail
 {
 
-class sentencepiece_backend;
-
-using sentencepiece_backend_ptr =
-    std::unique_ptr<sentencepiece_backend, void(*)(sentencepiece_backend*)>;
-
-sentencepiece_backend_ptr make_sentencepiece_backend(
-    const std::filesystem::path& model_path);
-
-std::vector<std::string> sentencepiece_tokenize(
-    const sentencepiece_backend_ptr& backend,
-    const std::string& input);
-
-std::string sentencepiece_detokenize(
-    const sentencepiece_backend_ptr& backend,
-    const std::vector<std::string>& output_tokens);
-
-void load_sentencepiece_vocabulary(
-    const std::filesystem::path& vocab_path,
-    std::unordered_map<std::string, int>& token_to_id);
+inline std::string read_file_content(const std::filesystem::path& path)
+{
+    std::ifstream ifs(path);
+    throw_if(
+        !ifs.is_open(),
+        "Failed to open file",
+        path,
+        errors::program_corrupted{});
+    std::stringstream ss;
+    ss << ifs.rdbuf();
+    return ss.str();
+}
 
 struct tokenizer_config
 {
-    explicit tokenizer_config(const std::filesystem::path& model_data_path);
+    explicit tokenizer_config(const std::filesystem::path& model_data_path)
+    {
+        try
+        {
+            const std::string config_str =
+                read_file_content(model_data_path / "tokenizer_config.json");
+            const auto cfg = df0::detail::boost_json::parse(config_str).as_object();
+
+            tokenizer_class = std::string{cfg.at("tokenizer_class").as_string()};
+
+            if (std::filesystem::exists(model_data_path / "spiece.model"))
+                tokenizer_model_path = model_data_path / "spiece.model";
+
+            if (std::filesystem::exists(model_data_path / "vocabulary.json"))
+                vocab_path = model_data_path / "vocabulary.json";
+            else if (std::filesystem::exists(model_data_path / "shared_vocabulary.txt"))
+                vocab_path = model_data_path / "shared_vocabulary.txt";
+            else
+                throw make_error(
+                    "Could not find vocabulary.json or shared_vocabulary.txt",
+                    model_data_path,
+                    errors::program_corrupted{});
+
+            try
+            {
+                eos_token = std::string{cfg.at("eos_token").as_string()};
+            }
+            catch (...)
+            {}
+
+            try
+            {
+                cls_token = std::string{cfg.at("cls_token").as_string()};
+            }
+            catch (...)
+            {}
+
+            try
+            {
+                sep_token = std::string{cfg.at("sep_token").as_string()};
+            }
+            catch (...)
+            {}
+        }
+        catch (const std::exception&)
+        {
+            std::throw_with_nested(make_error(model_data_path));
+        }
+    }
 
     std::string tokenizer_class;
     std::filesystem::path tokenizer_model_path;
@@ -64,8 +108,45 @@ struct tokenizer_config
     std::optional<std::string> sep_token;
 };
 
+inline void load_vocabulary(
+    const std::filesystem::path& vocab_path,
+    std::unordered_map<std::string, int>& token_to_id)
+{
+    const std::string content = read_file_content(vocab_path);
+    if (vocab_path.extension() == ".json")
+    {
+        // Parse JSON vocabulary from "fast" tokenizers
+        // This is a flat array where the index is the token ID.
+        const auto vocab_array = df0::detail::boost_json::parse(content).as_array();
+        int id = 0;
+        for (std::size_t i = 0; i < vocab_array.size(); ++i)
+            token_to_id[std::string{vocab_array.at(i).as_string()}] = id++;
+    }
+    else // Assuming .txt from "slow" tokenizers
+    {
+        // Parse line-by-line vocabulary where the line number is the token ID.
+        std::istringstream stream{content};
+        std::string line;
+        int id = 0;
+        while (std::getline(stream, line))
+        {
+            token_to_id[line] = id++;
+        }
+    }
+}
+
 } // namespace detail
 
+/**
+ * @brief Tokenizer for T5 and XLM-Roberta style models.
+ *
+ * Loads the model's SentencePiece model, tokenizer config, and vocabulary,
+ * then applies any model-specific special tokens (EOS for T5, CLS/SEP for
+ * XLM-Roberta). The heavy SentencePiece dependency is hidden behind
+ * `df0::ai::sentencepiece::outlined::backend`.
+ *
+ * @tparam auditor_type Injected auditor type for structured telemetry.
+ */
 template<typename auditor_type = audit::null_auditor>
 class DF0_AI_CT2_EXPORT tokenizer
     : private audit::with_auditor<auditor_type>
@@ -97,8 +178,8 @@ public:
 private:
     using audit::with_auditor<auditor_type>::auditor;
 
-    detail::sentencepiece_backend_ptr m_backend;
     detail::tokenizer_config m_tokenizer_config;
+    df0::ai::sentencepiece::outlined::backend m_backend;
     std::unordered_map<std::string, int> m_token_to_id;
 };
 
@@ -110,21 +191,23 @@ tokenizer<auditor_type>::tokenizer(
     const std::filesystem::path& model_data_path,
     audit::auditor_ref<auditor_type> auditor)
     : audit::with_auditor<auditor_type>(auditor),
-      m_tokenizer_config(model_data_path)
+      m_tokenizer_config(model_data_path),
+      m_backend(m_tokenizer_config.tokenizer_model_path)
 {
     throw_if(m_tokenizer_config.tokenizer_class != "T5Tokenizer" &&
                  m_tokenizer_config.tokenizer_class != "XLMRobertaTokenizer",
-             "Unsupported tokenizer class", m_tokenizer_config.tokenizer_class, errors::program_corrupted{});
+             "Unsupported tokenizer class",
+             m_tokenizer_config.tokenizer_class,
+             errors::program_corrupted{});
 
-    m_backend = detail::make_sentencepiece_backend(m_tokenizer_config.tokenizer_model_path);
-    detail::load_sentencepiece_vocabulary(m_tokenizer_config.vocab_path, m_token_to_id);
+    detail::load_vocabulary(m_tokenizer_config.vocab_path, m_token_to_id);
 }
 
 template<typename auditor_type>
 std::vector<std::string> tokenizer<auditor_type>::tokenize(const std::string& input)
 {
     audit::scope audit_scope{this->auditor(), [&]{ return "input"_v = input; }};
-    std::vector<std::string> input_tokens = detail::sentencepiece_tokenize(m_backend, input);
+    std::vector<std::string> input_tokens = m_backend.tokenize(input);
     if (m_tokenizer_config.tokenizer_class == "T5Tokenizer")
     {
         throw_if(!m_tokenizer_config.eos_token, errors::program_corrupted{});
@@ -155,7 +238,11 @@ std::vector<int> tokenizer<auditor_type>::encode(const std::string& input)
     for (const auto& token_str : tokens)
     {
         auto it = m_token_to_id.find(token_str);
-        throw_if(it == m_token_to_id.end(), "Token not found in vocabulary", token_str, errors::uninterpretable_data{});
+        throw_if(
+            it == m_token_to_id.end(),
+            "Token not found in vocabulary",
+            token_str,
+            errors::uninterpretable_data{});
         input_ids.push_back(it->second);
     }
 
@@ -167,12 +254,11 @@ template<typename auditor_type>
 std::string tokenizer<auditor_type>::detokenize(const std::vector<std::string>& output_tokens)
 {
     audit::scope audit_scope{this->auditor(), [&]{ return "output_tokens"_v = output_tokens; }};
-    std::string output = detail::sentencepiece_detokenize(m_backend, output_tokens);
-    return output;
+    return m_backend.detokenize(output_tokens);
 }
 
-extern template class DF0_AI_CT2_EXPORT df0::ai::ct2::tokenizer<df0::audit::null_auditor>;
+extern template class DF0_AI_CT2_EXPORT df0::ai::native::inlined::tokenizer<df0::audit::null_auditor>;
 
-} // namespace df0::ai::ct2
+} // namespace df0::ai::native::inlined
 
-#endif // DF0_AI_TOKENIZER_H
+#endif // DF0_AI_NATIVE_INLINED_TOKENIZER_HPP
