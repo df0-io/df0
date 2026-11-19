@@ -111,6 +111,11 @@ Such callbacks must:
    `df0::expected`, or structured audit events before leaving the
    outlined implementation.
 
+Examples include third-party log callbacks, allocator/deleter hooks mandated
+by C libraries, and other C ABI adapters. They may never be used to route
+raw third-party diagnostics or host-customizable allocator policy directly
+into DF-0 public APIs or `Audit`.
+
 **The Why:** Virtual functions and type-erased pointers (like `std::function`) force the CPU into indirect branch prediction misses, trigger hidden OS heap allocations, and block the compiler's inlining optimizer. By passing domain objects directly into templated pipelines, the compiler perfectly resolves dependencies via Argument-Dependent Lookup (ADL) at compile time. This natively provides zero-cost lazy evaluation without the need for mutable state or type-erasure. Raw C ABI callbacks are an unavoidable interop mechanism for many third-party libraries, but they are not a substitute for static polymorphism in SDK-owned architecture. Quarantining them behind the outlined boundary preserves both clean public headers and the compile-time polymorphism that gives DF-0 its deterministic inlining properties.
 
 ### [DESIGN-MACRO-BAN]
