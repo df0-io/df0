@@ -842,9 +842,31 @@ appropriate domain-level alias.
 
 ### [BUILD-LAYOUT-UMBRELLAS]
 
-**The Rule:** Internal implementations must be highly granular (one class, template, or functor per header file). However, the public API must hide this granular tree by providing Boost-style aggregate "umbrella" headers at the root of each domain (e.g., `src/content_type.hpp` simply includes all necessary internal content type detection headers).
+**The Rule:** Internal implementations must be highly granular (one class, template, or functor per header file). However, the public API must hide this granular tree by providing Boost-style aggregate "umbrella" headers at the root of each public namespace and, where useful, each public subdomain namespace.
 
-**The Why:** Granular internal headers guarantee fast, highly parallelized compile times and clean git commits. Umbrella headers provide excellent developer ergonomics, allowing end-users to consume entire modules with a single, clean `#include` statement without needing to understand our internal file tree.
+An umbrella header must physically mirror the namespace it exports.
+
+Examples:
+
+```text
+src/content_type.hpp
+src/ai.hpp
+src/ai/llama_cpp.hpp
+src/office_formats.hpp
+src/mail.hpp
+```
+
+An umbrella for namespace `df0::ai` must be located at `src/ai.hpp` and must include only public headers from the `src/ai/` subtree or public domain-level aliases.
+
+An umbrella for nested namespace `df0::ai::llama_cpp` must be located at `src/ai/llama_cpp.hpp` and include the public headers from `src/ai/llama_cpp/*`.
+
+It must not be named `src/ai_llama_cpp.hpp`, because underscores would encode namespace hierarchy into a filename, violating `[BUILD-LAYOUT-MAPPING]`.
+
+Feature-gated umbrellas must follow the same mapping. They may be included from a parent domain umbrella or from the SDK-wide root umbrella under explicit `#ifdef` feature guards.
+
+The top-level `src/df0.hpp` is the SDK-wide umbrella. It must include domain-level and feature-level umbrella headers, not individual implementation headers, except where a feature guard mandates a dedicated feature umbrella include.
+
+**The Why:** Granular internal headers guarantee fast, highly parallelized compile times and clean git commits. Umbrella headers provide excellent developer ergonomics, allowing end-users to consume entire modules with a single, clean `#include` statement without needing to understand our internal file tree. Physically mirroring the namespace hierarchy ensures that a user can predict the umbrella include path from the C++ namespace alone, prevents flat namespace-faking filenames, and keeps `df0.hpp` from becoming a hand-maintained catalog of implementation headers.
 
 ### [BUILD-HEADERS-RELATIVE_INCLUDES]
 
