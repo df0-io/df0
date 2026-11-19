@@ -1118,7 +1118,7 @@ SDK business logic must not directly use `throw`, `try`, or `catch`. It must pus
 
 **The Why:** A zero-copy parser operating on raw byte spans and using custom Arena memory is mathematically fast, but structurally dangerous. The C++ compiler cannot statically verify lifetime bounds across injected Arenas. We must mandate dynamic instrumentation to mathematically prove the pipeline is safe from memory and concurrency defects.
 
-### [TEST-STATIC-ANALYSIS]
+### [TEST-ANALYSIS-STATIC]
 
 **The Rule:** The Continuous Integration (CI) pipeline must enforce automated static analysis as a strict gating mechanism on all code contributions. The analysis must be configured to statically detect lifetime/borrowing violations, enforce modern C++ idioms, and flag dead code or excessive cyclomatic complexity. The configuration profiles dictating these checks must be explicitly version-controlled alongside the codebase. Tooling choices (e.g., `clang-tidy`, `cppcheck`) may evolve, but the automated enforcement gate must remain absolute.
 
@@ -1136,7 +1136,7 @@ SDK business logic must not directly use `throw`, `try`, or `catch`. It must pus
 
 **The Why:** Wall-clock time fluctuates wildly in shared cloud CI environments, causing flaky tests. Instruction counting is mathematically deterministic. Comparing against hardcoded constants ensures performance tests act exactly like functional unit tests, preventing O(N2) regressions without false positives.
 
-### [TEST-HOSTILE-FUZZING]
+### [TEST-FUZZING-HOSTILE]
 
 **The Rule:** The CI pipeline must integrate continuous fuzzing (e.g., `libFuzzer`, `AFL++`) targeting all public parser entry points that consume untrusted payloads. Fuzz targets must run with Memory and Undefined Behavior sanitizers enabled.
 
