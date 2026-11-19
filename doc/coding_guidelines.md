@@ -86,9 +86,32 @@
 
 ### [DESIGN-DISPATCH-STATIC]
 
-**The Rule:** The SDK must strictly ban dynamic dispatch (`virtual` functions, raw function pointers, and type-erased wrappers like `std::function`). Polymorphic components (parsers, exporters) must be composed using Static Polymorphism (C++20 Concepts and Templates). Heterogeneous data must use tagged unions (e.g., `std::variant`).
+**The Rule:** The SDK must strictly ban dynamic dispatch for SDK-owned
+polymorphic components and public interfaces:
 
-**The Why:** Virtual functions and type-erased pointers (like `std::function`) force the CPU into indirect branch prediction misses, trigger hidden OS heap allocations, and block the compiler's inlining optimizer. By passing domain objects directly into templated pipelines, the compiler perfectly resolves dependencies via Argument-Dependent Lookup (ADL) at compile time. This natively provides zero-cost lazy evaluation without the need for mutable state or type-erasure.
+* `virtual` functions.
+* Raw function pointers used as composition or policy hooks.
+* Type-erased wrappers such as `std::function`.
+
+Polymorphic components (parsers, exporters) must be composed using Static
+Polymorphism (C++20 Concepts and Templates). Heterogeneous data must use
+tagged unions (e.g., `std::variant`).
+
+**Exception:** A private, non-template `outlined` implementation `.cpp`
+may use raw C function pointers and `void*` userdata when required to
+adapt to a third-party C ABI that mandates callbacks.
+
+Such callbacks must:
+
+1. Remain only inside the `outlined` `.cpp` quarantine.
+2. Never appear in installed public headers.
+3. Never become exported class methods or public constructor parameters.
+4. Never be used to compose DF-0-owned components or policies.
+5. Be translated at the DF-0 boundary into typed values, error codes,
+   `df0::expected`, or structured audit events before leaving the
+   outlined implementation.
+
+**The Why:** Virtual functions and type-erased pointers (like `std::function`) force the CPU into indirect branch prediction misses, trigger hidden OS heap allocations, and block the compiler's inlining optimizer. By passing domain objects directly into templated pipelines, the compiler perfectly resolves dependencies via Argument-Dependent Lookup (ADL) at compile time. This natively provides zero-cost lazy evaluation without the need for mutable state or type-erasure. Raw C ABI callbacks are an unavoidable interop mechanism for many third-party libraries, but they are not a substitute for static polymorphism in SDK-owned architecture. Quarantining them behind the outlined boundary preserves both clean public headers and the compile-time polymorphism that gives DF-0 its deterministic inlining properties.
 
 ### [DESIGN-MACRO-BAN]
 
