@@ -69,14 +69,14 @@ namespace df0::detail::boost_json
 class object::impl
 {
 public:
-    boost::json::object value;
+    boost::json::object storage;
     mutable std::vector<std::unique_ptr<value>> cache;
 };
 
 class array::impl
 {
 public:
-    boost::json::array value;
+    boost::json::array storage;
     mutable std::vector<std::unique_ptr<value>> cache;
 };
 
@@ -111,7 +111,7 @@ object& object::operator=(const object& other)
 {
     if (this != &other)
     {
-        m_impl->value = other.m_impl->value;
+        m_impl->storage = other.m_impl->storage;
         m_impl->cache.clear();
     }
     return *this;
@@ -128,12 +128,12 @@ object& object::operator=(object&&) noexcept
 
 bool object::contains(std::string_view key) const
 {
-    return m_impl->value.contains(key);
+    return m_impl->storage.contains(key);
 }
 
 value& object::operator[](std::string_view key)
 {
-    boost::json::value& ref = m_impl->value[key];
+    boost::json::value& ref = m_impl->storage[key];
     auto v = std::make_unique<value>();
     v->m_impl->pointer = &ref;
     m_impl->cache.push_back(std::move(v));
@@ -142,7 +142,7 @@ value& object::operator[](std::string_view key)
 
 const value& object::at(std::string_view key) const
 {
-    const boost::json::value& ref = m_impl->value.at(key);
+    const boost::json::value& ref = m_impl->storage.at(key);
     auto v = std::make_unique<value>();
     v->m_impl->pointer = const_cast<boost::json::value*>(&ref);
     m_impl->cache.push_back(std::move(v));
@@ -166,7 +166,7 @@ array& array::operator=(const array& other)
 {
     if (this != &other)
     {
-        m_impl->value = other.m_impl->value;
+        m_impl->storage = other.m_impl->storage;
         m_impl->cache.clear();
     }
     return *this;
@@ -183,17 +183,17 @@ array& array::operator=(array&&) noexcept
 
 void array::push_back(value v)
 {
-    m_impl->value.push_back(std::move(v.m_impl->ref()));
+    m_impl->storage.push_back(std::move(v.m_impl->ref()));
 }
 
 std::size_t array::size() const
 {
-    return m_impl->value.size();
+    return m_impl->storage.size();
 }
 
 value& array::operator[](std::size_t index)
 {
-    boost::json::value& ref = m_impl->value[index];
+    boost::json::value& ref = m_impl->storage[index];
     auto v = std::make_unique<value>();
     v->m_impl->pointer = &ref;
     m_impl->cache.push_back(std::move(v));
@@ -202,7 +202,7 @@ value& array::operator[](std::size_t index)
 
 const value& array::at(std::size_t index) const
 {
-    const boost::json::value& ref = m_impl->value.at(index);
+    const boost::json::value& ref = m_impl->storage.at(index);
     auto v = std::make_unique<value>();
     v->m_impl->pointer = const_cast<boost::json::value*>(&ref);
     m_impl->cache.push_back(std::move(v));
@@ -282,12 +282,12 @@ value::value(const char* s) : m_impl(std::make_unique<impl>())
 
 value::value(object o) : m_impl(std::make_unique<impl>())
 {
-    m_impl->storage = std::move(o.m_impl->value);
+    m_impl->storage = std::move(o.m_impl->storage);
 }
 
 value::value(array a) : m_impl(std::make_unique<impl>())
 {
-    m_impl->storage = std::move(a.m_impl->value);
+    m_impl->storage = std::move(a.m_impl->storage);
 }
 
 bool value::is_object() const noexcept { return m_impl->ref().is_object(); }
