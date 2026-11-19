@@ -884,7 +884,7 @@ propagates the requirement when a header-inline code path actually needs
 it. Without this rule, a single optional dependency can silently become
 mandatory for every consumer.
 
-### [BUILD-EXPLICIT-INSTANTIATION]
+### [BUILD-INSTANTIATION-EXPLICIT]
 
 **The Rule:** For header-defined templates, public headers may declare
 `extern template class ...;` for default instantiations.
