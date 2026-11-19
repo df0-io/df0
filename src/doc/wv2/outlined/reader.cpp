@@ -19,7 +19,7 @@
 #include "throw_if.h"
 
 #include "audit/auditor_ref.hpp"
-#include "detail/ustring_conversions.h"
+#include "unicode_conversion.h"
 
 #include "wv2/src/fields.h"
 #include "wv2/src/handlers.h"
@@ -50,6 +50,25 @@ namespace
 {
 
 using namespace wvWare;
+
+inline std::string ustring_to_string(const UString& s)
+{
+    const UChar* src = s.data();
+    int length = s.length();
+    std::string r;
+    int index = 0;
+
+    while (index < length)
+    {
+        unsigned int ch = src[index++].unicode();
+        if (utf16_unichar_has_4_bytes(ch) && index < length)
+            ch = (ch << 16) + src[index++].unicode();
+        if (ch != 0)
+            r += unichar_to_utf8(ch);
+    }
+
+    return r;
+}
 
 std::mutex& parser_factory_mutex()
 {
