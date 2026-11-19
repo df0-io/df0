@@ -24,7 +24,7 @@
 #include "../../../error_tags.h"
 #include "../../../throw_if.h"
 
-namespace df0::ai::llama_cpp::outlined
+namespace df0
 {
 
 namespace
@@ -120,23 +120,16 @@ struct call_guard
 
 } // namespace
 
-} // namespace df0::ai::llama_cpp::outlined
-
-namespace df0
-{
-
 template <>
 struct pimpl_impl<ai::llama_cpp::outlined::backend>
     : pimpl_impl_base
 {
-    using outlined = ai::llama_cpp::outlined;
-
     std::recursive_mutex model_mutex;
-    outlined::global_guard guard;
+    global_guard guard;
     ai::model_inference_config config;
-    outlined::model_handle model{nullptr};
-    outlined::context_handle ctx{nullptr};
-    outlined::sampler_handle sampler{nullptr};
+    model_handle model{nullptr};
+    context_handle ctx{nullptr};
+    sampler_handle sampler{nullptr};
     const llama_vocab* vocab = nullptr;
 
     explicit pimpl_impl(const ai::model_inference_config& cfg)
@@ -316,7 +309,7 @@ struct pimpl_impl<ai::llama_cpp::outlined::backend>
 
     std::string process(const std::string& user_input)
     {
-        outlined::call_guard ok;
+        call_guard ok;
         std::lock_guard<std::recursive_mutex> lock(model_mutex);
         ensure_model_loaded();
         reset();
@@ -330,7 +323,7 @@ struct pimpl_impl<ai::llama_cpp::outlined::backend>
 
     std::vector<double> embed(const std::string& input)
     {
-        outlined::call_guard ok;
+        call_guard ok;
         std::lock_guard<std::recursive_mutex> lock(model_mutex);
         ensure_model_loaded();
         reset();

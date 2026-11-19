@@ -30,9 +30,9 @@
 #include "local_ai_ct2_detect_sentiment.h"
 #endif
 #ifdef DF0_LLAMA
-#include "llama_runner.h"
+#include "ai/llama_cpp/inlined/runner.hpp"
 #include "model_inference_config.h"
-#include "llama_models.h"
+#include "ai/llama_cpp/models.hpp"
 #include "local_ai_llama_runner_factory.h"
 #include "local_ai_llama_find.h"
 #include "local_ai_llama_summarize.h"

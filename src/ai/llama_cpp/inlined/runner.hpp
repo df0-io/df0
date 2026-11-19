@@ -54,7 +54,6 @@ public:
 private:
     using df0::audit::with_auditor<auditor_type>::auditor;
 
-    model_inference_config m_config;
     df0::ai::llama_cpp::outlined::backend m_backend;
 };
 
@@ -67,7 +66,6 @@ runner<auditor_type>::runner(
     const model_inference_config& config,
     df0::audit::auditor_ref<auditor_type> auditor)
     : df0::audit::with_auditor<auditor_type>(auditor),
-      m_config(config),
       m_backend(config)
 {
     df0::audit::scope audit_scope{

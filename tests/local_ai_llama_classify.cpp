@@ -17,7 +17,7 @@ int main(int argc, char *argv[]) {
   try {
     std::stringstream out_stream;
     df0::ai::model_inference_config config;
-    config.model_path = df0::ai::llama::granite_model_path();
+    config.model_path = df0::ai::llama_cpp::granite_model_path();
     config.max_tokens = df0::ai::token_limit{256};
     config.n_ctx = df0::ai::context_size{4096};
     config.n_threads = df0::ai::thread_count{4};

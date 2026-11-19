@@ -7,16 +7,29 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_AI_LLAMA_MODELS_H
-#define DF0_AI_LLAMA_MODELS_H
-#include "ai_llama_export.h"
-#include <filesystem>
-#include <string_view>
+#include "models.hpp"
 
-namespace df0::ai::llama {
-inline constexpr std::string_view granite_relative_path =
-    "granite-4-1b-q8-0/granite-4.0-1b-Q8_0.gguf";
+#include "resource_path.h"
 
-DF0_AI_LLAMA_EXPORT std::filesystem::path granite_model_path();
-} // namespace df0::ai::llama
-#endif
+#include <exception>
+#include <stdexcept>
+
+namespace df0::ai::llama_cpp
+{
+
+std::filesystem::path granite_model_path()
+{
+    try
+    {
+        return resource_path(std::string(granite_relative_path));
+    }
+    catch (const std::exception&)
+    {
+        std::throw_with_nested(std::runtime_error(
+            "Granite model not found. Rebuild vcpkg with feature "
+            "'local-ai-model-granite' to use the default Granite model, "
+            "or supply your own GGUF model_path in model_inference_config."));
+    }
+}
+
+} // namespace df0::ai::llama_cpp
