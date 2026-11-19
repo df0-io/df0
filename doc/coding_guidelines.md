@@ -183,6 +183,40 @@ preserves both deterministic defaults and host sovereignty. This rule
 operationalizes `[DESIGN-POLICY-MECHANISM_FIRST]` and `[API-HOST-SOVEREIGNTY]`
 across memory, build, dependency, and microarchitecture decisions.
 
+### [DESIGN-FACADE-BOUNDARY]
+
+**The Rule:** A header-defined public template facade is justified only when
+it owns at least one of:
+
+1. Host-customizable template policy that cannot be expressed by the
+   outlined backend, such as `auditor_type`, `safety_level`, `Allocator`,
+   or a hardware profile selector.
+
+2. Non-trivial domain/pipeline logic beyond forwarding, such as tokenizer
+   orchestration, message sequencing, metadata assembly, or validation.
+
+3. Audit/telemetry behavior that depends on the host-chosen auditor.
+
+A facade must not be created only to forward to a single concrete backend
+call.
+
+A facade must not expose internal subcomponent types as independent
+template parameters. If subcomponent choice is genuine deployment policy,
+bundle it into an optional profile/context and select it implicitly.
+
+For host allocator policy across an outlined boundary, either keep the
+component header-defined, provide a finite explicit instantiation set
+selected by a profile, or pass a narrow non-owning callback interface
+required by the backend. Do not type-erase allocator or auditor policy
+merely to force arbitrary templates through a non-template `.cpp`
+bridge.
+
+**The Why:** Without a facade rule, the SDK produces either pointless
+forwarding wrappers or monolithic outlined components that cannot accept
+host policies. Restricting facades to true policy/behavior ownership keeps
+the boundary mechanical, preserves static polymorphism, and prevents
+combinatorial template explosion.
+
 ### [DESIGN-HARDWARE-PROFILE-OPTIONAL]
 
 **The Rule:** A hardware profile may only be used as an optional
@@ -364,6 +398,40 @@ be either justified by this rule or removed. Separating placement
 (`[DESIGN-AUDIT-BOUNDARY]`) from mechanism (`[DESIGN-AUDIT-UNIFIED]`) lets
 the transport and secrets policy evolve independently of where telemetry
 is allowed to appear.
+
+### [DESIGN-THIRD-PARTY-LOGGING]
+
+**The Rule:** Raw third-party log output must never be forwarded directly
+into the DF-0 `Audit` mechanism.
+
+Outlined third-party backends must suppress or ignore third-party log
+callbacks by default. Such callbacks may be used only as private C ABI
+adapters inside the outlined `.cpp` quarantine, as allowed by
+`[DESIGN-DISPATCH-STATIC]`.
+
+DF-0 components must not use `stderr_redirection` or equivalent helpers to
+capture a third-party library's raw stderr/log output and forward it into
+`Audit`. Such output is still raw third-party text, even when passed through
+a generic redirection helper. It must be either suppressed inside the private
+outlined `.cpp` or translated into a typed DF-0 error/status before it may
+appear at the public facade.
+
+If a third-party message affects DF-0 behavior, the outlined backend must
+translate that condition into a typed DF-0 error, status, or structured
+exception. The public header-defined facade may then audit that typed event
+according to `[DESIGN-AUDIT-BOUNDARY]`.
+
+The original third-party text and severity level must remain private to
+the backend and must not become part of the public API or application
+telemetry contract. Verbose third-party logging may be enabled only
+through private, build-time, or locally scoped diagnostic switches.
+
+**The Why:** Third-party log text is unstable, library-specific, and
+untyped. Wiring it into `Audit` would couple host telemetry to third-party
+internals, make null-auditor dead-code elimination impossible, and create
+an ABI/logging policy leak from an outlined backend. Translating
+meaningful conditions into DF-0 typed events keeps both the public API and
+the audit stream deterministic, filterable, and version-independent.
 
 ### [DESIGN-SAFETY-POLICY_BASED]
 
