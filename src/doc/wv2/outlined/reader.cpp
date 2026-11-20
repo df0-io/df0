@@ -327,10 +327,6 @@ public:
         m_sink->on_field_end();
     }
 
-    void endOfDocument() override
-    {
-    }
-
 private:
     reader::event_sink* m_sink;
     const wvWare::Parser* m_parser;
@@ -449,9 +445,11 @@ private:
 class wv2_ole_stream_reader_adapter final : public wvWare::OLEStreamReader
 {
 public:
-    explicit wv2_ole_stream_reader_adapter(
+    wv2_ole_stream_reader_adapter(
+        wvWare::OLEStorage* storage,
         std::unique_ptr<ole_stream_reader> reader)
-        : m_reader(std::move(reader))
+        : wvWare::OLEStreamReader(storage),
+          m_reader(std::move(reader))
     {}
 
     bool isValid() const override { return m_reader->isValid(); }
@@ -464,64 +462,11 @@ public:
     }
 
     wvWare::U8 readU8() override { return m_reader->readU8(); }
-    bool readU8(wvWare::U8& data) override
-    {
-        uint8_t v = 0;
-        if (!m_reader->readU8(v))
-            return false;
-        data = v;
-        return true;
-    }
-
     wvWare::S8 readS8() override { return m_reader->readS8(); }
-    bool readS8(wvWare::S8& data) override
-    {
-        int8_t v = 0;
-        if (!m_reader->readS8(v))
-            return false;
-        data = static_cast<wvWare::S8>(v);
-        return true;
-    }
-
     wvWare::U16 readU16() override { return m_reader->readU16(); }
-    bool readU16(wvWare::U16& data) override
-    {
-        uint16_t v = 0;
-        if (!m_reader->readU16(v))
-            return false;
-        data = v;
-        return true;
-    }
-
     wvWare::S16 readS16() override { return m_reader->readS16(); }
-    bool readS16(wvWare::S16& data) override
-    {
-        int16_t v = 0;
-        if (!m_reader->readS16(v))
-            return false;
-        data = static_cast<wvWare::S16>(v);
-        return true;
-    }
-
     wvWare::U32 readU32() override { return m_reader->readU32(); }
-    bool readU32(wvWare::U32& data) override
-    {
-        uint32_t v = 0;
-        if (!m_reader->readU32(v))
-            return false;
-        data = v;
-        return true;
-    }
-
     wvWare::S32 readS32() override { return m_reader->readS32(); }
-    bool readS32(wvWare::S32& data) override
-    {
-        int32_t v = 0;
-        if (!m_reader->readS32(v))
-            return false;
-        data = static_cast<wvWare::S32>(v);
-        return true;
-    }
 
     bool read(wvWare::U8* buffer, size_t length) override
     {
@@ -538,7 +483,7 @@ wvWare::OLEStreamReader* wv2_ole_storage_adapter::createStreamReader(
     auto raw_reader = m_storage.createStreamReader(stream_path);
     if (!raw_reader)
         return nullptr;
-    return new wv2_ole_stream_reader_adapter(std::move(raw_reader));
+    return new wv2_ole_stream_reader_adapter(this, std::move(raw_reader));
 }
 
 } // anonymous namespace
