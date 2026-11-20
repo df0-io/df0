@@ -11,7 +11,7 @@
 #define DF0_JSON_BOOST_JSON_OUTLINED_VALUE_HPP
 
 #include "../../../pimpl.h"
-#include "../../../core_export.h"
+#include "core_export.h"
 
 #include <cstddef>
 #include <cstdint>
