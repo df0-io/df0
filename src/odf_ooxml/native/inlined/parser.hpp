@@ -886,8 +886,8 @@ continuation parser<safety_level, auditor_type>::operator()(message_ptr msg, con
 } // namespace df0::odf_ooxml::native::inlined
 
 extern template class DF0_ODF_OOXML_EXPORT
-	df0::odf_ooxml::native::inlined::parser<strict, audit::null_auditor>;
+	df0::odf_ooxml::native::inlined::parser<df0::strict, df0::audit::null_auditor>;
 extern template class DF0_ODF_OOXML_EXPORT
-	df0::odf_ooxml::native::inlined::parser<relaxed, audit::null_auditor>;
+	df0::odf_ooxml::native::inlined::parser<df0::relaxed, df0::audit::null_auditor>;
 
 #endif // DF0_ODF_OOXML_NATIVE_INLINED_PARSER_HPP

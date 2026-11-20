@@ -12,8 +12,8 @@
 namespace df0::odf_ooxml::native::inlined
 {
 
-template class DF0_ODF_OOXML_EXPORT parser<strict, audit::null_auditor>;
-template class DF0_ODF_OOXML_EXPORT parser<relaxed, audit::null_auditor>;
+template class parser<strict, audit::null_auditor>;
+template class parser<relaxed, audit::null_auditor>;
 
 } // namespace df0::odf_ooxml::native::inlined
 /**************************************************************************/
