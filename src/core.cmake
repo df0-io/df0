@@ -5,7 +5,7 @@ add_library(df0_core SHARED
     error.cpp
     boost_datetime_wrapper.cpp
     boost_dll_wrapper.cpp
-    boost_json_wrapper.cpp
+    json/boost_json/outlined/value.cpp
     boost_demangle_wrapper.cpp)
 
 target_compile_features(df0_core PUBLIC cxx_std_20)

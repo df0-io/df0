@@ -87,6 +87,13 @@ install(DIRECTORY office/
 	PATTERN "*.hpp"
 )
 
+install(DIRECTORY json/
+	DESTINATION include/df0/json
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
 install(DIRECTORY doc/
 	DESTINATION include/df0/doc
 	FILES_MATCHING

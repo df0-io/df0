@@ -1,5 +1,17 @@
-#ifndef DF0_BOOST_JSON_WRAPPER_HPP
-#define DF0_BOOST_JSON_WRAPPER_HPP
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
+#ifndef DF0_JSON_BOOST_JSON_OUTLINED_VALUE_HPP
+#define DF0_JSON_BOOST_JSON_OUTLINED_VALUE_HPP
+
+#include "../../../pimpl.h"
+#include "../../../core_export.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -7,14 +19,14 @@
 #include <string>
 #include <string_view>
 
-namespace df0::detail::boost_json
+namespace df0::json::boost_json::outlined
 {
 
 class value;
 class object;
 class array;
 
-class object
+class DF0_CORE_EXPORT object : public with_pimpl<object>
 {
 public:
     object();
@@ -31,11 +43,10 @@ public:
 
 private:
     friend class value;
-    class impl;
-    std::unique_ptr<impl> m_impl;
+    using with_pimpl<object>::impl;
 };
 
-class array
+class DF0_CORE_EXPORT array : public with_pimpl<array>
 {
 public:
     array();
@@ -54,11 +65,10 @@ public:
 
 private:
     friend class value;
-    class impl;
-    std::unique_ptr<impl> m_impl;
+    using with_pimpl<array>::impl;
 };
 
-class value
+class DF0_CORE_EXPORT value : public with_pimpl<value>
 {
 public:
     value();
@@ -104,13 +114,12 @@ private:
     friend value parse(std::string_view text);
     friend std::string serialize(const value& v);
 
-    class impl;
-    std::unique_ptr<impl> m_impl;
+    using with_pimpl<value>::impl;
 };
 
-value parse(std::string_view text);
-std::string serialize(const value& v);
+DF0_CORE_EXPORT value parse(std::string_view text);
+DF0_CORE_EXPORT std::string serialize(const value& v);
 
-} // namespace df0::detail::boost_json
+} // namespace df0::json::boost_json::outlined
 
-#endif
+#endif // DF0_JSON_BOOST_JSON_OUTLINED_VALUE_HPP
