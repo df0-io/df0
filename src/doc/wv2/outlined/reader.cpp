@@ -29,6 +29,7 @@
 #include "wv2/src/parser.h"
 #include "wv2/src/parser9x.h"
 #include "wv2/src/parserfactory.h"
+#include "wv2/src/plcftool.h"
 #include "wv2/src/ustring.h"
 #include "wv2/src/word97_generated.h"
 
