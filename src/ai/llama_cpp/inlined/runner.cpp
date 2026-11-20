@@ -12,7 +12,6 @@
 namespace df0::ai::llama_cpp::inlined
 {
 
-template class DF0_AI_LLAMA_EXPORT
-    runner<df0::audit::null_auditor>;
+template class runner<df0::audit::null_auditor>;
 
 } // namespace df0::ai::llama_cpp::inlined

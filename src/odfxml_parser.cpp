@@ -12,7 +12,7 @@
 namespace df0
 {
 
-template class DF0_ODF_OOXML_EXPORT odfxml_parser<strict, audit::null_auditor>;
-template class DF0_ODF_OOXML_EXPORT odfxml_parser<relaxed, audit::null_auditor>;
+template class odfxml_parser<strict, audit::null_auditor>;
+template class odfxml_parser<relaxed, audit::null_auditor>;
 
 } // namespace df0

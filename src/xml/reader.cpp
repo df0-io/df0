@@ -12,7 +12,7 @@
 namespace df0::xml
 {
 
-template class DF0_XML_EXPORT reader<strict>;
-template class DF0_XML_EXPORT reader<relaxed>;
+template class reader<strict>;
+template class reader<relaxed>;
 
 }
