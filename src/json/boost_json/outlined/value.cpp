@@ -25,7 +25,7 @@ struct pimpl_impl<df0::json::boost_json::outlined::object>
     : pimpl_impl_base
 {
     boost::json::object storage;
-    std::vector<std::unique_ptr<df0::json::boost_json::outlined::value>> cache;
+    mutable std::vector<std::unique_ptr<df0::json::boost_json::outlined::value>> cache;
 };
 
 template <>
@@ -33,7 +33,7 @@ struct pimpl_impl<df0::json::boost_json::outlined::array>
     : pimpl_impl_base
 {
     boost::json::array storage;
-    std::vector<std::unique_ptr<df0::json::boost_json::outlined::value>> cache;
+    mutable std::vector<std::unique_ptr<df0::json::boost_json::outlined::value>> cache;
 };
 
 template <>
@@ -43,8 +43,8 @@ struct pimpl_impl<df0::json::boost_json::outlined::value>
     boost::json::value storage;
     boost::json::value* pointer = &storage;
 
-    std::vector<std::unique_ptr<df0::json::boost_json::outlined::object>> object_cache;
-    std::vector<std::unique_ptr<df0::json::boost_json::outlined::array>> array_cache;
+    mutable std::vector<std::unique_ptr<df0::json::boost_json::outlined::object>> object_cache;
+    mutable std::vector<std::unique_ptr<df0::json::boost_json::outlined::array>> array_cache;
 
     boost::json::value& ref()
     {
