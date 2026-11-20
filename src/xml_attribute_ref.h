@@ -11,7 +11,7 @@
 #define DF0_XML_ATTRIBUTE_REF_H
 
 #include "safety_policy.h"
-#include "xml_reader.h"
+#include "xml/reader.h"
 #include <functional>
 #include <string_view>
 #include <optional>
