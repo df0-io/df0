@@ -40,7 +40,7 @@ struct stream_client_data
     char buffer[buffer_size];
 };
 
-la_ssize_t archive_read_callback(archive* a, void* client_data, const void** buffer)
+la_ssize_t archive_read_callback(struct archive* a, void* client_data, const void** buffer)
 {
     auto* data = static_cast<stream_client_data*>(client_data);
     *buffer = data->buffer;
@@ -57,7 +57,7 @@ la_ssize_t archive_read_callback(archive* a, void* client_data, const void** buf
     return static_cast<la_ssize_t>(data->input->gcount());
 }
 
-int archive_close_callback(archive* /*archive*/, void* /*client_data*/)
+int archive_close_callback(struct archive* /*archive*/, void* /*client_data*/)
 {
     return ARCHIVE_OK;
 }
@@ -174,7 +174,7 @@ public:
     }
 
 private:
-    archive* m_archive{nullptr};
+    struct archive* m_archive{nullptr};
     stream_client_data m_stream;
 };
 
