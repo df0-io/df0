@@ -12,6 +12,6 @@
 namespace df0::ai::ct2
 {
 
-template class DF0_AI_CT2_EXPORT runner<df0::audit::null_auditor>;
+template class runner<df0::audit::null_auditor>;
 
 } // namespace df0::ai::ct2

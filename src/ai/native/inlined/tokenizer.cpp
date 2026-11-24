@@ -12,6 +12,6 @@
 namespace df0::ai::native::inlined
 {
 
-template class DF0_AI_CT2_EXPORT df0::ai::native::inlined::tokenizer<df0::audit::null_auditor>;
+template class df0::ai::native::inlined::tokenizer<df0::audit::null_auditor>;
 
 } // namespace df0::ai::native::inlined

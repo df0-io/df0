@@ -14,7 +14,7 @@ namespace df0
 namespace ai
 {
 
-template class DF0_AI_EXPORT df0::ai::embed<df0::audit::null_auditor>;
+template class df0::ai::embed<df0::audit::null_auditor>;
 
 } // namespace ai
 } // namespace df0

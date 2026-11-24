@@ -9,5 +9,5 @@
 
 #include "local_ai_embed.h"
 
-template class DF0_LOCAL_AI_EXPORT df0::ai::local::passage::embedder<df0::audit::null_auditor>;
-template class DF0_LOCAL_AI_EXPORT df0::ai::local::query::embedder<df0::audit::null_auditor>;
+template class df0::ai::local::passage::embedder<df0::audit::null_auditor>;
+template class df0::ai::local::query::embedder<df0::audit::null_auditor>;

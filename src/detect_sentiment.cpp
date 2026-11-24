@@ -14,7 +14,7 @@ namespace df0
 namespace openai
 {
 
-template class DF0_OPENAI_EXPORT detect_sentiment<df0::audit::null_auditor>;
+template class detect_sentiment<df0::audit::null_auditor>;
 
 } // namespace openai
 } // namespace df0

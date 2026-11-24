@@ -504,6 +504,6 @@ continuation ocr_parser<auditor_type>::operator()(
         return emit_message(std::move(msg));
 }
 
-template class DF0_OCR_EXPORT ocr_parser<df0::audit::null_auditor>;
+template class ocr_parser<df0::audit::null_auditor>;
 
 } // namespace df0

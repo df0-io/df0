@@ -14,7 +14,7 @@ namespace df0
 namespace openai
 {
 
-template class DF0_OPENAI_EXPORT df0::openai::text_to_speech<df0::audit::null_auditor>;
+template class df0::openai::text_to_speech<df0::audit::null_auditor>;
 
 } // namespace openai
 } // namespace df0

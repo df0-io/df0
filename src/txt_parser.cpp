@@ -12,6 +12,6 @@
 namespace df0
 {
 
-template class DF0_PLAIN_TEXT_EXPORT txt_parser<df0::audit::null_auditor>;
+template class txt_parser<df0::audit::null_auditor>;
 
 } // namespace df0

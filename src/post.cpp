@@ -14,7 +14,7 @@ namespace df0
 namespace http
 {
 
-template class DF0_HTTP_EXPORT df0::http::post<df0::audit::null_auditor>;
+template class df0::http::post<df0::audit::null_auditor>;
 
 } // namespace http
 } // namespace df0

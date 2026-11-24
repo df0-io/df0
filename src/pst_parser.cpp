@@ -582,6 +582,6 @@ continuation pst_parser<auditor_type>::operator()(
     return continuation::proceed;
 }
 
-template class DF0_MAIL_EXPORT pst_parser<df0::audit::null_auditor>;
+template class pst_parser<df0::audit::null_auditor>;
 
 } // namespace df0

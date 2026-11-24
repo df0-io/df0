@@ -12,6 +12,6 @@
 namespace df0
 {
 
-template class DF0_HTML_EXPORT html_exporter<df0::audit::null_auditor>;
+template class html_exporter<df0::audit::null_auditor>;
 
 } // namespace df0

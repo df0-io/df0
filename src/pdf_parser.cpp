@@ -732,6 +732,6 @@ continuation pdf_parser<auditor_type>::operator()(message_ptr msg, const message
 	return continuation::proceed;
 }
 
-template class DF0_PDF_EXPORT pdf_parser<df0::audit::null_auditor>;
+template class pdf_parser<df0::audit::null_auditor>;
 
 } // namespace df0

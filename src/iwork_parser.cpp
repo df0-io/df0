@@ -38,6 +38,6 @@
 namespace df0
 {
 
-template class DF0_IWORK_EXPORT iwork_parser<df0::audit::null_auditor>;
+template class iwork_parser<df0::audit::null_auditor>;
 
 } // namespace df0

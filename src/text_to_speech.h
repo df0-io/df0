@@ -10,13 +10,14 @@
 #ifndef DF0_OPENAI_TEXT_TO_SPEECH_H
 #define DF0_OPENAI_TEXT_TO_SPEECH_H
 
-#include "pipeline/element_base.hpp"
+#include "pipeline/input_element.hpp"
+#include "pipeline/output_element.hpp"
 #include "openai_export.h"
 #include "message.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
 #include "data_source.h"
-#include "boost_json_wrapper.hpp"
+#include "json/value.hpp"
 #include "document_elements.h"
 #include "error_tags.h"
 #include "post.h"
@@ -130,7 +131,7 @@ std::string prepare_query(
 	audit::scope audit_scope{auditor, [&]{
 		return "input"_v = input, "model"_v = model, "voice"_v = voice;
 	}};
-	using namespace df0::detail::boost_json;
+	using namespace df0::json;
 
 	object query = {
 		{"model", model_to_string(model)},
@@ -138,7 +139,7 @@ std::string prepare_query(
 		{"voice", voice_to_string(voice)}
 	};
 
-	return df0::detail::boost_json::serialize(query);
+	return df0::json::serialize(query);
 }
 
 template<typename auditor_type>

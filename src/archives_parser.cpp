@@ -12,6 +12,6 @@
 namespace df0
 {
 
-template class DF0_ARCHIVES_EXPORT archives_parser<df0::audit::null_auditor>;
+template class archives_parser<df0::audit::null_auditor>;
 
 } // namespace df0

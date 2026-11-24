@@ -18,7 +18,7 @@
 #include "throw_if.h"
 #include "audit/entry.hpp"
 #include "audit/scope.hpp"
-#include "boost_json_wrapper.hpp"
+#include "json/value.hpp"
 #include "named.h"
 #include <concepts>
 #include <filesystem>
@@ -56,7 +56,7 @@ struct tokenizer_config
         {
             const std::string config_str =
                 read_file_content(model_data_path / "tokenizer_config.json");
-            const auto cfg = df0::detail::boost_json::parse(config_str).as_object();
+            const auto cfg = df0::json::parse(config_str).as_object();
 
             tokenizer_class = std::string{cfg.at("tokenizer_class").as_string()};
 
@@ -117,7 +117,7 @@ inline void load_vocabulary(
     {
         // Parse JSON vocabulary from "fast" tokenizers
         // This is a flat array where the index is the token ID.
-        const auto vocab_array = df0::detail::boost_json::parse(content).as_array();
+        const auto vocab_array = df0::json::parse(content).as_array();
         int id = 0;
         for (std::size_t i = 0; i < vocab_array.size(); ++i)
             token_to_id[std::string{vocab_array.at(i).as_string()}] = id++;

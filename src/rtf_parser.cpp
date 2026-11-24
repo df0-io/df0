@@ -12,6 +12,6 @@
 namespace df0
 {
 
-template class DF0_RTF_EXPORT rtf_parser<df0::audit::null_auditor>;
+template class rtf_parser<df0::audit::null_auditor>;
 
 } // namespace df0

@@ -606,6 +606,6 @@ attributes::metadata metaData(
 
 } // anonymous namespace
 
-template class DF0_MAIL_EXPORT eml_parser<df0::audit::null_auditor>;
+template class eml_parser<df0::audit::null_auditor>;
 
 } // namespace df0

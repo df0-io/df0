@@ -12,6 +12,6 @@
 namespace df0
 {
 
-template class DF0_OLE_OFFICE_FORMATS_EXPORT ppt_parser<df0::audit::null_auditor>;
+template class ppt_parser<df0::audit::null_auditor>;
 
 } // namespace df0

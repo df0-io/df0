@@ -12,6 +12,6 @@
 namespace df0::xlsb::native::inlined
 {
 
-template class DF0_XLSB_EXPORT parser<df0::audit::null_auditor>;
+template class parser<df0::audit::null_auditor>;
 
 } // namespace df0::xlsb::native::inlined
