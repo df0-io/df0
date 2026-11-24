@@ -11,6 +11,7 @@
 
 #include <boost/json.hpp>
 
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -68,6 +69,15 @@ object::object()
     : with_pimpl<object>()
 {}
 
+object::object(std::initializer_list<std::pair<std::string_view, value>> items)
+    : with_pimpl<object>()
+{
+    for (const auto& item : items)
+        impl().storage.emplace(
+            boost::json::string_view(item.first.data(), item.first.size()),
+            item.second.impl().ref());
+}
+
 object::~object() = default;
 
 object::object(const object& other)
@@ -122,6 +132,13 @@ const value& object::at(std::string_view key) const
 array::array()
     : with_pimpl<array>()
 {}
+
+array::array(std::initializer_list<value> items)
+    : with_pimpl<array>()
+{
+    for (const auto& item : items)
+        impl().storage.push_back(boost::json::value(item.impl().ref()));
+}
 
 array::~array() = default;
 

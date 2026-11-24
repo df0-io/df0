@@ -15,9 +15,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace df0::json::boost_json::outlined
 {
@@ -30,6 +32,7 @@ class DF0_CORE_EXPORT object : public with_pimpl<object>
 {
 public:
     object();
+    object(std::initializer_list<std::pair<std::string_view, value>> items);
     ~object();
 
     object(const object&);
@@ -50,6 +53,7 @@ class DF0_CORE_EXPORT array : public with_pimpl<array>
 {
 public:
     array();
+    array(std::initializer_list<value> items);
     ~array();
 
     array(const array&);

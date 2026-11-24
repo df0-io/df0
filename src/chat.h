@@ -23,7 +23,7 @@
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "serialization_enum.h" // IWYU pragma: keep
-#include "boost_json_wrapper.hpp"
+#include "json/value.hpp"
 #include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>
 #include <sstream>
@@ -134,7 +134,7 @@ std::string prepare_query(
 			"temperature"_v = temperature,
 			"image_detail"_v = image_detail;
 	}};
-	using namespace df0::detail::boost_json;
+	using namespace df0::json;
 
 	value user_content = user_msg;
 	if (user_msg_type != detail::user_msg_type::text)
@@ -176,7 +176,7 @@ std::string prepare_query(
 		{"temperature", effective_temperature}
 	};
 
-	return df0::detail::boost_json::serialize(query);
+	return df0::json::serialize(query);
 }
 
 template<typename auditor_type>
@@ -213,7 +213,7 @@ std::string parse_response(
 	audit::scope audit_scope{auditor, [&]{ return "response"_v = response; }};
 	try
 	{
-		auto response_val = df0::detail::boost_json::parse(response);
+		auto response_val = df0::json::parse(response);
 		return response_val.as_object()
 			.at("choices").as_array()
 			.at(0).as_object()
