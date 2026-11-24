@@ -27,7 +27,7 @@
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
 #include "serialization_enum.h" // IWYU pragma: keep
-#include "boost_json_wrapper.hpp"
+#include "json/value.hpp"
 #include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>
 #include <sstream>
@@ -73,14 +73,14 @@ std::string prepare_query(
 	audit::scope audit_scope{auditor, [&]{
 		return "input"_v = input, "model"_v = model;
 	}};
-	using namespace df0::detail::boost_json;
+	using namespace df0::json;
 
 	object query = {
 		{"model", model_to_string(model)},
 		{"input", input}
 	};
 
-	return df0::detail::boost_json::serialize(query);
+	return df0::json::serialize(query);
 }
 
 template<typename auditor_type>
@@ -116,7 +116,7 @@ std::vector<double> parse_response(
 	audit::scope audit_scope{auditor, [&]{ return "response"_v = response; }};
 	try
 	{
-		auto response_val = df0::detail::boost_json::parse(response);
+		auto response_val = df0::json::parse(response);
 		const auto& embedding_array = response_val.as_object()
 			.at("data").as_array()
 			.at(0).as_object()
