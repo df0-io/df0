@@ -10,7 +10,8 @@
 #ifndef DF0_OPENAI_CHAT_H
 #define DF0_OPENAI_CHAT_H
 
-#include "pipeline/element_base.hpp"
+#include "pipeline/input_element.hpp"
+#include "pipeline/output_element.hpp"
 #include "openai_export.h"
 #include "base64.h"
 #include "data_source.h"
