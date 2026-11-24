@@ -20,6 +20,7 @@
 #include "audit/with_auditor.hpp"
 #include "binary_reader.h"
 #include "charset_converter.h"
+#include "convert_chrono.h"
 #include "data_source.h"
 #include "document_elements.h"
 #include "error_tags.h"
