@@ -547,7 +547,7 @@ public:
         std::vector<comment> comments;
         try
         {
-            parse_comments(parser.get(), comments, sink);
+            parse_comments(parser.data(), comments, sink);
         }
         catch (const std::exception&)
         {
@@ -563,7 +563,7 @@ public:
 
         text_handler th{
             sink,
-            parser.get()
+            parser.data()
         };
         parser->setTextHandler(&th);
 
