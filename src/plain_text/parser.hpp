@@ -10,13 +10,13 @@
 #ifndef DF0_PLAIN_TEXT_PARSER_HPP
 #define DF0_PLAIN_TEXT_PARSER_HPP
 
-#include "../txt_parser.h"
+#include "native/inlined/parser.hpp"
 
 namespace df0::plain_text
 {
 
 template<typename auditor_type = df0::audit::null_auditor>
-using parser = ::df0::txt_parser<auditor_type>;
+using parser = native::inlined::parser<auditor_type>;
 
 } // namespace df0::plain_text
 
