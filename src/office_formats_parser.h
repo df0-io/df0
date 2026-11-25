@@ -16,7 +16,7 @@
 #include "iwork_parser.h"
 #include "odfxml_parser.h"
 #include "pdf_parser.h"
-#include "xls_parser.h"
+#include "xls/parser.hpp"
 #include "xlsb_parser.h"
 #include "odf_ooxml_parser.h"
 #include "pipeline/composition.hpp"
@@ -45,7 +45,7 @@ using office_formats_parser_base = pipeline::composition_wrapper<
     html_parser<auditor_type>,
     doc::parser<auditor_type>,
     pdf_parser<auditor_type>,
-    xls_parser<auditor_type>,
+    xls::parser<auditor_type>,
     xlsb_parser<auditor_type>,
     iwork_parser<auditor_type>,
     ppt_parser<auditor_type>,
