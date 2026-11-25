@@ -84,7 +84,7 @@ std::string prepare_query(
 }
 
 template<typename auditor_type>
-std::string post_request(
+std::string post_embedding_request(
 	const std::string& query,
 	const std::string& api_key,
 	audit::auditor_ref<auditor_type> auditor)
@@ -109,7 +109,7 @@ std::string post_request(
 }
 
 template<typename auditor_type>
-std::vector<double> parse_response(
+std::vector<double> parse_embedding_response(
 	const std::string& response,
 	audit::auditor_ref<auditor_type> auditor)
 {
@@ -211,8 +211,8 @@ continuation embed<auditor_type>::operator()(
 	std::string data_str = data.string();
 	auto auditor_ref = this->auditor();
 	std::vector<double> embedding_vector =
-		detail::parse_response(
-			detail::post_request(
+		detail::parse_embedding_response(
+			detail::post_embedding_request(
 				detail::prepare_query(data_str, m_model, auditor_ref),
 				m_api_key,
 				auditor_ref),

@@ -143,7 +143,7 @@ std::string prepare_query(
 }
 
 template<typename auditor_type>
-std::string post_request(
+std::string post_speech_request(
 	const std::string& query,
 	const std::string& api_key,
 	audit::auditor_ref<auditor_type> auditor)
@@ -197,7 +197,7 @@ continuation text_to_speech<auditor_type>::operator()(
 	std::string data_str = data.string();
 	auto auditor_ref = this->auditor();
 	std::string content =
-		detail::post_request<auditor_type>(
+		detail::post_speech_request<auditor_type>(
 			detail::prepare_query<auditor_type>(data_str, m_model, m_voice, auditor_ref),
 			m_api_key,
 			auditor_ref);
