@@ -12,10 +12,10 @@
 #define DF0_OFFICE_FORMATS_PARSER_H
 
 #include "doc/parser.hpp"
-#include "html_parser.h"
-#include "iwork_parser.h"
-#include "odfxml_parser.h"
-#include "pdf_parser.h"
+#include "html/parser.hpp"
+#include "iwork/parser.hpp"
+#include "odfxml/parser.hpp"
+#include "pdf/parser.hpp"
 #include "xls/parser.hpp"
 #include "xlsb/parser.hpp"
 #include "odf_ooxml/parser.hpp"
@@ -23,7 +23,7 @@
 #include "ppt/parser.hpp"
 #include "rtf/parser.hpp"
 #include "plain_text/parser.hpp"
-#include "xml_parser.h"
+#include "xml/parser.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
 #include <concepts>
