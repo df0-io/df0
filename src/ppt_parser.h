@@ -45,6 +45,19 @@ namespace df0
 
 class ole_storage;
 
+namespace ppt::detail
+{
+
+inline const std::vector<mime_type> supported_mime_types =
+{
+	mime_type{"application/vnd.ms-powerpoint"},
+	mime_type{"application/vnd.ms-powerpoint.presentation.macroenabled.12"},
+	mime_type{"application/vnd.ms-powerpoint.template.macroenabled.12"},
+	mime_type{"application/vnd.ms-powerpoint.slideshow.macroenabled.12"}
+};
+
+} // namespace df0::ppt::detail
+
 template<typename auditor_type = audit::null_auditor>
 class DF0_OLE_OFFICE_FORMATS_EXPORT ppt_parser
     : public pipeline::transformer_element<ppt_parser<auditor_type>>,
@@ -453,14 +466,6 @@ attributes::metadata metaData(
 		return meta;
 }
 
-inline const std::vector<mime_type> supported_mime_types =
-{
-	mime_type{"application/vnd.ms-powerpoint"},
-	mime_type{"application/vnd.ms-powerpoint.presentation.macroenabled.12"},
-	mime_type{"application/vnd.ms-powerpoint.template.macroenabled.12"},
-	mime_type{"application/vnd.ms-powerpoint.slideshow.macroenabled.12"}
-};
-
 } // anonymous namespace
 
 template<typename auditor_type>
@@ -482,7 +487,7 @@ continuation ppt_parser<auditor_type>::operator()(
 	auto& data = msg->get<data_source>();
 	data.assert_not_encrypted();
 
-	if (!data.has_highest_confidence_mime_type_in(supported_mime_types))
+	if (!data.has_highest_confidence_mime_type_in(ppt::detail::supported_mime_types))
 		return emit_message(std::move(msg));
 
 	try

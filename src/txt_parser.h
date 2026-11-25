@@ -33,6 +33,51 @@ namespace df0
 struct parse_paragraphs { bool v; };
 struct parse_lines { bool v; };
 
+namespace plain_text::detail
+{
+
+inline const std::vector<mime_type> supported_mime_types =
+{
+    mime_type{"text/x-asm"},
+    mime_type{"text/asp"},
+    mime_type{"text/aspdotnet"},
+    mime_type{"text/x-basic"},
+    mime_type{"text/x-bat"},
+    mime_type{"text/x-c"},
+    mime_type{"text/x-cmake"},
+    mime_type{"text/x-csharp"},
+    mime_type{"text/css"},
+    mime_type{"text/csv"},
+    mime_type{"text/x-d"},
+    mime_type{"text/x-fortran"},
+    mime_type{"text/x-fsharp"},
+    mime_type{"text/x-go"},
+    mime_type{"text/x-c++hdr"},
+    mime_type{"text/html"},
+    mime_type{"text/x-java-source"},
+    mime_type{"application/javascript"},
+    mime_type{"text/javascript"},
+    mime_type{"application/json"},
+    mime_type{"text/x-jsp"},
+    mime_type{"text/x-lua"},
+    mime_type{"text/markdown"},
+    mime_type{"text/x-pascal"},
+    mime_type{"application/x-httpd-php"},
+    mime_type{"text/x-perl"},
+    mime_type{"text/x-python"},
+    mime_type{"text/x-rsrc"},
+    mime_type{"application/rss+xml"},
+    mime_type{"application/x-sh"},
+    mime_type{"application/x-tcl"},
+    mime_type{"text/plain"},
+    mime_type{"text/x-vbdotnet"},
+    mime_type{"text/x-vbscript"},
+    mime_type{"application/xml"},
+    mime_type{"text/yaml"}
+};
+
+} // namespace df0::plain_text::detail
+
 namespace detail
 {
 
@@ -74,46 +119,6 @@ std::string sequences_of_printable_characters(
 	result += printable_field;
 	return result;
 }
-
-inline const std::vector<mime_type> supported_mime_types =
-{
-    mime_type{"text/x-asm"},
-    mime_type{"text/asp"},
-    mime_type{"text/aspdotnet"},
-    mime_type{"text/x-basic"},
-    mime_type{"text/x-bat"},
-    mime_type{"text/x-c"},
-    mime_type{"text/x-cmake"},
-    mime_type{"text/x-csharp"},
-    mime_type{"text/css"},
-    mime_type{"text/csv"},
-    mime_type{"text/x-d"},
-    mime_type{"text/x-fortran"},
-    mime_type{"text/x-fsharp"},
-    mime_type{"text/x-go"},
-    mime_type{"text/x-c++hdr"},
-    mime_type{"text/html"},
-    mime_type{"text/x-java-source"},
-    mime_type{"application/javascript"},
-    mime_type{"text/javascript"},
-    mime_type{"application/json"},
-    mime_type{"text/x-jsp"},
-    mime_type{"text/x-lua"},
-    mime_type{"text/markdown"},
-    mime_type{"text/x-pascal"},
-    mime_type{"application/x-httpd-php"},
-    mime_type{"text/x-perl"},
-    mime_type{"text/x-python"},
-    mime_type{"text/x-rsrc"},
-    mime_type{"application/rss+xml"},
-    mime_type{"application/x-sh"},
-    mime_type{"application/x-tcl"},
-    mime_type{"text/plain"},
-    mime_type{"text/x-vbdotnet"},
-    mime_type{"text/x-vbscript"},
-    mime_type{"application/xml"},
-    mime_type{"text/yaml"}
-};
 
 } // namespace detail
 
@@ -326,7 +331,7 @@ continuation txt_parser<auditor_type>::operator()(message_ptr msg, const message
   auto& data = msg->get<data_source>();
   data.assert_not_encrypted();
 
-  if (!data.has_highest_confidence_mime_type_in(detail::supported_mime_types))
+  if (!data.has_highest_confidence_mime_type_in(plain_text::detail::supported_mime_types))
     return emit_message(std::move(msg));
 
   try

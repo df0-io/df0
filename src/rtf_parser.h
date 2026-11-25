@@ -48,6 +48,18 @@
 namespace df0
 {
 
+namespace rtf::detail
+{
+
+inline const std::vector<mime_type> supported_mime_types =
+{
+	mime_type{"application/rtf"},
+	mime_type{"text/rtf"},
+	mime_type{"text/richtext"}
+};
+
+} // namespace df0::rtf::detail
+
 template<typename auditor_type = audit::null_auditor>
 class DF0_RTF_EXPORT rtf_parser
     : public pipeline::transformer_element<rtf_parser<auditor_type>>,
@@ -896,13 +908,6 @@ attributes::metadata extract_rtf_metadata(
 	return meta;
 }
 
-inline const std::vector<mime_type> supported_mime_types =
-{
-	mime_type{"application/rtf"},
-	mime_type{"text/rtf"},
-	mime_type{"text/richtext"}
-};
-
 } // anonymous namespace
 
 template<typename auditor_type>
@@ -924,7 +929,7 @@ continuation rtf_parser<auditor_type>::operator()(
 	auto& data = msg->get<data_source>();
 	data.assert_not_encrypted();
 
-	if (!data.has_highest_confidence_mime_type_in(supported_mime_types))
+	if (!data.has_highest_confidence_mime_type_in(rtf::detail::supported_mime_types))
 		return emit_message(std::move(msg));
 
 	try

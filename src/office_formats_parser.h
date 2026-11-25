@@ -20,9 +20,9 @@
 #include "xlsb/parser.hpp"
 #include "odf_ooxml/parser.hpp"
 #include "pipeline/composition.hpp"
-#include "ppt_parser.h"
-#include "rtf_parser.h"
-#include "txt_parser.h"
+#include "ppt/parser.hpp"
+#include "rtf/parser.hpp"
+#include "plain_text/parser.hpp"
 #include "xml_parser.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
@@ -48,12 +48,12 @@ using office_formats_parser_base = pipeline::composition_wrapper<
     xls::parser<auditor_type>,
     xlsb::parser<auditor_type>,
     iwork_parser<auditor_type>,
-    ppt_parser<auditor_type>,
-    rtf_parser<auditor_type>,
+    ppt::parser<auditor_type>,
+    rtf::parser<auditor_type>,
     odf_ooxml::parser<safety_level, auditor_type>,
     odfxml_parser<safety_level, auditor_type>,
     xml_parser<safety_level, auditor_type>,
-    txt_parser<auditor_type>>;
+    plain_text::parser<auditor_type>>;
 
 } // namespace detail
 
