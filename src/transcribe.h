@@ -11,6 +11,8 @@
 #define DF0_TRANSCRIBE_H
 
 #include "pipeline/element_base.hpp"
+#include "pipeline/input_element.hpp"
+#include "pipeline/output_element.hpp"
 #include "openai_export.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
@@ -119,7 +121,7 @@ continuation transcribe<auditor_type>::operator()(
 		return emit_message(std::move(msg));
 	const data_source& data = msg->get<data_source>();
 	std::shared_ptr<std::istream> in_stream = data.istream();
-	auto response_stream = std::make_shared<std::ostringstream>();
+	std::ostringstream response_stream;
 	try
 	{
 		auto auditor_ref = this->auditor();
@@ -143,7 +145,7 @@ continuation transcribe<auditor_type>::operator()(
 	}
     auto cont = emit_message(document::document{});
     if (cont == continuation::stop) return cont;
-    cont = emit_message(document::text{response_stream->str()});
+    cont = emit_message(document::text{response_stream.str()});
     if (cont == continuation::stop) return cont;
     return emit_message(document::close_document{});
 }
