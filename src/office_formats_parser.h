@@ -42,17 +42,17 @@ namespace detail
 template <safety_policy safety_level, typename auditor_type>
 using office_formats_parser_base = pipeline::composition_wrapper<
     office_formats_parser<safety_level, auditor_type>,
-    html_parser<auditor_type>,
+    html::parser<auditor_type>,
     doc::parser<auditor_type>,
-    pdf_parser<auditor_type>,
+    pdf::parser<auditor_type>,
     xls::parser<auditor_type>,
     xlsb::parser<auditor_type>,
-    iwork_parser<auditor_type>,
+    iwork::parser<auditor_type>,
     ppt::parser<auditor_type>,
     rtf::parser<auditor_type>,
     odf_ooxml::parser<safety_level, auditor_type>,
-    odfxml_parser<safety_level, auditor_type>,
-    xml_parser<safety_level, auditor_type>,
+    odfxml::parser<safety_level, auditor_type>,
+    xml::parser<safety_level, auditor_type>,
     plain_text::parser<auditor_type>>;
 
 } // namespace detail
