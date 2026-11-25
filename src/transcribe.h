@@ -124,7 +124,7 @@ continuation transcribe<auditor_type>::operator()(
 	{
 		auto auditor_ref = this->auditor();
 
-		in_stream | http::post<auditor_type>(
+		*in_stream | http::post<auditor_type>(
 			"https://api.openai.com/v1/audio/transcriptions",
 			std::map<std::string, std::string>{
 				{"model", detail::model_to_string(m_model)},
