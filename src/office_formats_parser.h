@@ -11,7 +11,7 @@
 #ifndef DF0_OFFICE_FORMATS_PARSER_H
 #define DF0_OFFICE_FORMATS_PARSER_H
 
-#include "doc_parser.h"
+#include "doc/parser.hpp"
 #include "html_parser.h"
 #include "iwork_parser.h"
 #include "odfxml_parser.h"
@@ -43,7 +43,7 @@ template <safety_policy safety_level, typename auditor_type>
 using office_formats_parser_base = pipeline::composition_wrapper<
     office_formats_parser<safety_level, auditor_type>,
     html_parser<auditor_type>,
-    doc_parser<auditor_type>,
+    doc::parser<auditor_type>,
     pdf_parser<auditor_type>,
     xls_parser<auditor_type>,
     xlsb_parser<auditor_type>,
