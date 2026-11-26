@@ -7,8 +7,8 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_ODFXML_PARSER_H
-#define DF0_ODFXML_PARSER_H
+#ifndef DF0_ODFXML_NATIVE_INLINED_PARSER_HPP
+#define DF0_ODFXML_NATIVE_INLINED_PARSER_HPP
 
 #include "audit.hpp"
 #include "audit/entry.hpp"
@@ -27,7 +27,7 @@
 namespace df0
 {
 
-namespace detail
+namespace odfxml::detail
 {
 
 inline const std::vector<mime_type>& odfxml_supported_mime_types()
@@ -43,7 +43,10 @@ inline const std::vector<mime_type>& odfxml_supported_mime_types()
     return value;
 }
 
-} // namespace detail
+} // namespace odfxml::detail
+
+namespace odfxml::native::inlined
+{
 
 /**
  * @brief A parser for flat ODF XML documents.
@@ -52,9 +55,9 @@ inline const std::vector<mime_type>& odfxml_supported_mime_types()
  */
 template <safety_policy safety_level = default_safety_level,
           typename auditor_type = audit::null_auditor>
-class DF0_ODF_OOXML_EXPORT odfxml_parser
+class DF0_ODF_OOXML_EXPORT parser
     : public common_xml_document_parser<safety_level, auditor_type>,
-      public pipeline::transformer_element<odfxml_parser<safety_level, auditor_type>>
+      public pipeline::transformer_element<parser<safety_level, auditor_type>>
 {
 	private:
 		using base_type = common_xml_document_parser<safety_level, auditor_type>;
@@ -67,7 +70,7 @@ class DF0_ODF_OOXML_EXPORT odfxml_parser
 		using base_type::set_blanks;
 		using base_type::disableText;
 		using base_type::blanks;
-		using scoped_context_stack_push = base_type::scoped_context_stack_push;
+		using scoped_context_stack_push = typename base_type::scoped_context_stack_push;
 
 		void parse(const data_source& data, xml_parse_mode mode, const message_callbacks& emit_message);
 		attributes::metadata extract_metadata(std::string_view xml_content) const;
@@ -98,11 +101,11 @@ class DF0_ODF_OOXML_EXPORT odfxml_parser
 		 * @tparam stateless_auditor_type Injected auditor type selected by this overload.
 		 */
 		template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-		odfxml_parser()
-			: odfxml_parser(audit::auditor_ref<stateless_auditor_type>{})
+		parser()
+			: parser(audit::auditor_ref<stateless_auditor_type>{})
 		{}
 
-		explicit odfxml_parser(audit::auditor_ref<auditor_type> auditor);
+		explicit parser(audit::auditor_ref<auditor_type> auditor);
 		/**
 		 * @brief Processes a message in the parsing chain.
 		 * @return The continuation status.
@@ -111,10 +114,10 @@ class DF0_ODF_OOXML_EXPORT odfxml_parser
 };
 
 // Deduction guide for CTAD
-odfxml_parser() -> odfxml_parser<default_safety_level, audit::null_auditor>;
+parser() -> parser<default_safety_level, audit::null_auditor>;
 
 template <safety_policy safety_level, typename auditor_type>
-odfxml_parser<safety_level, auditor_type>::odfxml_parser(audit::auditor_ref<auditor_type> auditor)
+parser<safety_level, auditor_type>::parser(audit::auditor_ref<auditor_type> auditor)
 	: common_xml_document_parser<safety_level, auditor_type>(auditor)
 {
 	registerODFOOXMLCommandHandler("body", [this](xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip_reader* zipfile, std::string& text, bool& children_processed, std::string& level_suffix, bool first_on_level)
@@ -132,7 +135,7 @@ odfxml_parser<safety_level, auditor_type>::odfxml_parser(audit::auditor_ref<audi
 }
 
 template <safety_policy safety_level, typename auditor_type>
-void odfxml_parser<safety_level, auditor_type>::onODFBody(
+void parser<safety_level, auditor_type>::onODFBody(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
 	const zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
@@ -150,7 +153,7 @@ void odfxml_parser<safety_level, auditor_type>::onODFBody(
 }
 
 template <safety_policy safety_level, typename auditor_type>
-void odfxml_parser<safety_level, auditor_type>::onODFObject(
+void parser<safety_level, auditor_type>::onODFObject(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
 	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
@@ -162,7 +165,7 @@ void odfxml_parser<safety_level, auditor_type>::onODFObject(
 }
 
 template <safety_policy safety_level, typename auditor_type>
-void odfxml_parser<safety_level, auditor_type>::onODFBinaryData(
+void parser<safety_level, auditor_type>::onODFBinaryData(
 	xml::node_ref<safety_level>&, xml_parse_mode,
 	const zip_reader*, std::string&,
 	bool& children_processed, std::string&, bool)
@@ -172,7 +175,7 @@ void odfxml_parser<safety_level, auditor_type>::onODFBinaryData(
 }
 
 template <safety_policy safety_level, typename auditor_type>
-void odfxml_parser<safety_level, auditor_type>::parse(
+void parser<safety_level, auditor_type>::parse(
 	const data_source& data, xml_parse_mode mode, const message_callbacks& emit_message)
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
@@ -204,7 +207,7 @@ void odfxml_parser<safety_level, auditor_type>::parse(
 }
 
 template <safety_policy safety_level, typename auditor_type>
-attributes::metadata odfxml_parser<safety_level, auditor_type>::extract_metadata(std::string_view xml_content) const
+attributes::metadata parser<safety_level, auditor_type>::extract_metadata(std::string_view xml_content) const
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	attributes::metadata metadata;
@@ -229,7 +232,7 @@ attributes::metadata odfxml_parser<safety_level, auditor_type>::extract_metadata
 }
 
 template <safety_policy safety_level, typename auditor_type>
-continuation odfxml_parser<safety_level, auditor_type>::operator()(
+continuation parser<safety_level, auditor_type>::operator()(
     message_ptr msg,
     const message_callbacks& emit_message)
 {
@@ -241,7 +244,7 @@ continuation odfxml_parser<safety_level, auditor_type>::operator()(
     auto& data = msg->get<data_source>();
     data.assert_not_encrypted();
 
-    if (!data.has_highest_confidence_mime_type_in(detail::odfxml_supported_mime_types()))
+    if (!data.has_highest_confidence_mime_type_in(odfxml::detail::odfxml_supported_mime_types()))
         return emit_message(std::move(msg));
 
     audit::entry(auditor(), audit::no_context);
@@ -258,9 +261,11 @@ continuation odfxml_parser<safety_level, auditor_type>::operator()(
     return continuation::proceed;
 }
 
-extern template class DF0_ODF_OOXML_EXPORT odfxml_parser<strict, audit::null_auditor>;
-extern template class DF0_ODF_OOXML_EXPORT odfxml_parser<relaxed, audit::null_auditor>;
+extern template class DF0_ODF_OOXML_EXPORT parser<strict, audit::null_auditor>;
+extern template class DF0_ODF_OOXML_EXPORT parser<relaxed, audit::null_auditor>;
+
+} // namespace odfxml::native::inlined
 
 } // namespace df0
 
-#endif
+#endif // DF0_ODFXML_NATIVE_INLINED_PARSER_HPP

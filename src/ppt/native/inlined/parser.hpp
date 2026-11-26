@@ -7,8 +7,8 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_PPT_PARSER_H
-#define DF0_PPT_PARSER_H
+#ifndef DF0_PPT_NATIVE_INLINED_PARSER_HPP
+#define DF0_PPT_NATIVE_INLINED_PARSER_HPP
 
 #include "ole_office_formats_export.h"
 #include "pipeline/element_base.hpp"
@@ -58,9 +58,17 @@ inline const std::vector<mime_type> supported_mime_types =
 
 } // namespace df0::ppt::detail
 
+namespace ppt::native::inlined
+{
+
+/**
+ * @brief Parses legacy PPT (PowerPoint Binary) documents.
+ *
+ * @tparam auditor_type Injected auditor type.
+ */
 template<typename auditor_type = audit::null_auditor>
-class DF0_OLE_OFFICE_FORMATS_EXPORT ppt_parser
-    : public pipeline::transformer_element<ppt_parser<auditor_type>>,
+class DF0_OLE_OFFICE_FORMATS_EXPORT parser
+    : public pipeline::transformer_element<parser<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
 public:
@@ -73,11 +81,11 @@ public:
 	 * @tparam stateless_auditor_type Injected auditor type selected by this overload.
 	 */
 	template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-	ppt_parser()
-		: ppt_parser(audit::auditor_ref<stateless_auditor_type>{})
+	parser()
+		: parser(audit::auditor_ref<stateless_auditor_type>{})
 	{}
 
-	explicit ppt_parser(audit::auditor_ref<auditor_type> auditor);
+	explicit parser(audit::auditor_ref<auditor_type> auditor);
 
 	continuation operator()(message_ptr msg, const message_callbacks& emit_message);
 
@@ -86,7 +94,7 @@ private:
 };
 
 // Deduction guide for CTAD
-ppt_parser() -> ppt_parser<audit::null_auditor>;
+parser() -> parser<audit::null_auditor>;
 
 namespace
 {
@@ -469,13 +477,13 @@ attributes::metadata metaData(
 } // anonymous namespace
 
 template<typename auditor_type>
-ppt_parser<auditor_type>::ppt_parser(audit::auditor_ref<auditor_type> auditor)
+parser<auditor_type>::parser(audit::auditor_ref<auditor_type> auditor)
 	: audit::with_auditor<auditor_type>(auditor)
 {
 }
 
 template<typename auditor_type>
-continuation ppt_parser<auditor_type>::operator()(
+continuation parser<auditor_type>::operator()(
 	message_ptr msg,
 	const message_callbacks& emit_message)
 {
@@ -501,8 +509,10 @@ continuation ppt_parser<auditor_type>::operator()(
 	return continuation::proceed;
 }
 
-extern template class DF0_OLE_OFFICE_FORMATS_EXPORT ppt_parser<df0::audit::null_auditor>;
+extern template class DF0_OLE_OFFICE_FORMATS_EXPORT parser<df0::audit::null_auditor>;
+
+} // namespace ppt::native::inlined
 
 } // namespace df0
 
-#endif
+#endif // DF0_PPT_NATIVE_INLINED_PARSER_HPP

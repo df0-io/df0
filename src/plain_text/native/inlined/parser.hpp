@@ -7,8 +7,8 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_TXT_PARSER_H
-#define DF0_TXT_PARSER_H
+#ifndef DF0_PLAIN_TEXT_NATIVE_INLINED_PARSER_HPP
+#define DF0_PLAIN_TEXT_NATIVE_INLINED_PARSER_HPP
 
 #include "pipeline/element_base.hpp"
 #include "plain_text_export.h"
@@ -76,11 +76,6 @@ inline const std::vector<mime_type> supported_mime_types =
     mime_type{"text/yaml"}
 };
 
-} // namespace df0::plain_text::detail
-
-namespace detail
-{
-
 template<typename auditor_type = audit::null_auditor>
 std::string sequences_of_printable_characters(
 	const std::string& text,
@@ -120,15 +115,23 @@ std::string sequences_of_printable_characters(
 	return result;
 }
 
-} // namespace detail
+} // namespace plain_text::detail
 
+namespace plain_text::native::inlined
+{
+
+/**
+ * @brief Parses plain-text documents into DF-0 document messages.
+ *
+ * @tparam auditor_type Injected auditor type.
+ */
 template<typename auditor_type = audit::null_auditor>
-class DF0_PLAIN_TEXT_EXPORT txt_parser
-    : public pipeline::transformer_element<txt_parser<auditor_type>>,
+class DF0_PLAIN_TEXT_EXPORT parser
+    : public pipeline::transformer_element<parser<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
 public:
-	explicit txt_parser(audit::auditor_ref<auditor_type> auditor);
+	explicit parser(audit::auditor_ref<auditor_type> auditor);
 
 	/**
 	 * @brief Constructs the component with the default stateless auditing policy.
@@ -139,32 +142,32 @@ public:
 	 * @tparam stateless_auditor_type Injected auditor type selected by this overload.
 	 */
 	template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-	txt_parser()
-		: txt_parser(
+	parser()
+		: parser(
 		      parse_paragraphs{true},
 		      parse_lines{true},
 		      audit::auditor_ref<stateless_auditor_type>{})
 	{}
 
 	template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-	txt_parser(parse_paragraphs parse_paragraphs_arg)
-		: txt_parser(
+	parser(parse_paragraphs parse_paragraphs_arg)
+		: parser(
 		      parse_paragraphs_arg,
 		      parse_lines{true},
 		      audit::auditor_ref<stateless_auditor_type>{})
 	{}
 
 	template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-	txt_parser(
+	parser(
 		parse_paragraphs parse_paragraphs_arg,
 		parse_lines parse_lines_arg)
-		: txt_parser(
+		: parser(
 		      parse_paragraphs_arg,
 		      parse_lines_arg,
 		      audit::auditor_ref<stateless_auditor_type>{})
 	{}
 
-	explicit txt_parser(
+	explicit parser(
 		parse_paragraphs parse_paragraphs_arg,
 		parse_lines parse_lines_arg,
 		audit::auditor_ref<auditor_type> auditor);
@@ -181,17 +184,17 @@ private:
 };
 
 // Deduction guides for CTAD
-txt_parser() -> txt_parser<audit::null_auditor>;
-txt_parser(parse_paragraphs) -> txt_parser<audit::null_auditor>;
-txt_parser(parse_paragraphs, parse_lines) -> txt_parser<audit::null_auditor>;
+parser() -> parser<audit::null_auditor>;
+parser(parse_paragraphs) -> parser<audit::null_auditor>;
+parser(parse_paragraphs, parse_lines) -> parser<audit::null_auditor>;
 
 template<typename auditor_type>
-txt_parser<auditor_type>::txt_parser(audit::auditor_ref<auditor_type> auditor)
-	: txt_parser(parse_paragraphs{true}, parse_lines{true}, auditor)
+parser<auditor_type>::parser(audit::auditor_ref<auditor_type> auditor)
+	: parser(parse_paragraphs{true}, parse_lines{true}, auditor)
 {}
 
 template<typename auditor_type>
-txt_parser<auditor_type>::txt_parser(
+parser<auditor_type>::parser(
 	parse_paragraphs parse_paragraphs_arg,
 	parse_lines parse_lines_arg,
 	audit::auditor_ref<auditor_type> auditor)
@@ -201,7 +204,7 @@ txt_parser<auditor_type>::txt_parser(
 {}
 
 template<typename auditor_type>
-void txt_parser<auditor_type>::parse(const data_source& data, const message_callbacks& emit_message)
+void parser<auditor_type>::parse(const data_source& data, const message_callbacks& emit_message)
 {
 	audit::scope parse_audit_scope{auditor(), [&]{ return "data"_v = data; }};
 	std::string text;
@@ -215,7 +218,7 @@ void txt_parser<auditor_type>::parse(const data_source& data, const message_call
 		{
 			emit_message(make_error_ptr("Could not detect charset"));
 			encoding = "ASCII"; // Assume ASCII as a fallback
-			content = detail::sequences_of_printable_characters(
+			content = plain_text::detail::sequences_of_printable_characters(
 				content, 4, '\n', auditor()); // Extract printable sequences
 		}
 		else
@@ -321,7 +324,7 @@ void txt_parser<auditor_type>::parse(const data_source& data, const message_call
 }
 
 template<typename auditor_type>
-continuation txt_parser<auditor_type>::operator()(message_ptr msg, const message_callbacks& emit_message)
+continuation parser<auditor_type>::operator()(message_ptr msg, const message_callbacks& emit_message)
 {
   audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
 
@@ -345,8 +348,10 @@ continuation txt_parser<auditor_type>::operator()(message_ptr msg, const message
   return continuation::proceed;
 }
 
-extern template class DF0_PLAIN_TEXT_EXPORT txt_parser<df0::audit::null_auditor>;
+extern template class DF0_PLAIN_TEXT_EXPORT parser<df0::audit::null_auditor>;
+
+} // namespace plain_text::native::inlined
 
 } // namespace df0
 
-#endif
+#endif // DF0_PLAIN_TEXT_NATIVE_INLINED_PARSER_HPP

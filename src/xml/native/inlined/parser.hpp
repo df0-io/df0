@@ -7,8 +7,8 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_XML_PARSER_H
-#define DF0_XML_PARSER_H
+#ifndef DF0_XML_NATIVE_INLINED_PARSER_HPP
+#define DF0_XML_NATIVE_INLINED_PARSER_HPP
 
 #include "safety_policy.h"
 #include "audit.hpp"
@@ -73,13 +73,19 @@ void parse_xml_data_into_messages(
 
 } // namespace xml::detail
 
+namespace xml::native::inlined
+{
+
 /**
  * @brief A parser for generic XML documents.
  * @tparam safety_level The safety policy to use.
+ * @tparam auditor_type The injected auditor type.
  */
 template <safety_policy safety_level = default_safety_level,
           typename auditor_type = audit::null_auditor>
-class DF0_XML_EXPORT xml_parser : public pipeline::transformer_element<xml_parser<safety_level, auditor_type>>, private audit::with_auditor<auditor_type>
+class DF0_XML_EXPORT parser
+    : public pipeline::transformer_element<parser<safety_level, auditor_type>>,
+      private audit::with_auditor<auditor_type>
 {
     using audit::with_auditor<auditor_type>::auditor;
 public:
@@ -92,11 +98,11 @@ public:
 	 * @tparam stateless_auditor_type Injected auditor type selected by this overload.
 	 */
 	template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-	xml_parser()
-		: xml_parser(audit::auditor_ref<stateless_auditor_type>{})
+	parser()
+		: parser(audit::auditor_ref<stateless_auditor_type>{})
 	{}
 
-	explicit xml_parser(audit::auditor_ref<auditor_type> auditor);
+	explicit parser(audit::auditor_ref<auditor_type> auditor);
 
 	/**
 	 * @brief Processes a message in the parsing chain.
@@ -106,13 +112,13 @@ public:
 };
 
 template <safety_policy safety_level, typename auditor_type>
-xml_parser<safety_level, auditor_type>::xml_parser(
+parser<safety_level, auditor_type>::parser(
 	audit::auditor_ref<auditor_type> auditor)
 	: audit::with_auditor<auditor_type>(auditor)
 {}
 
 template <safety_policy safety_level, typename auditor_type>
-continuation xml_parser<safety_level, auditor_type>::operator()(
+continuation parser<safety_level, auditor_type>::operator()(
 	message_ptr msg,
 	const message_callbacks& emit_message)
 {
@@ -142,9 +148,11 @@ continuation xml_parser<safety_level, auditor_type>::operator()(
 	return continuation::proceed;
 }
 
-extern template class DF0_XML_EXPORT xml_parser<strict, audit::null_auditor>;
-extern template class DF0_XML_EXPORT xml_parser<relaxed, audit::null_auditor>;
+extern template class DF0_XML_EXPORT parser<strict, audit::null_auditor>;
+extern template class DF0_XML_EXPORT parser<relaxed, audit::null_auditor>;
+
+} // namespace xml::native::inlined
 
 } // namespace df0
 
-#endif // DF0_XML_PARSER_H
+#endif // DF0_XML_NATIVE_INLINED_PARSER_HPP
