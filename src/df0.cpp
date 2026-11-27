@@ -27,18 +27,10 @@
 #include <functional>
 #include <memory>
 #include <fstream>
-#include "analyze_data.h"
-#include "classify.h"
+#include "openai.hpp"
 #include "content_type.h"
 #include "csv_exporter.h"
 #include "archives_parser.h"
-#include "detect_sentiment.h"
-#include "embed.h"
-
-
-#include "extract_entities.h"
-#include "extract_keywords.h"
-#include "find.h"
 #include "html_exporter.h"
 #include "language.h"
 #include "audit.hpp"
@@ -54,10 +46,6 @@
 #include "post.h"
 #include "resource_path.h"
 #include "standard_filter.h"
-#include "summarize.h"
-#include "text_to_speech.h"
-#include "transcribe.h"
-#include "translate_to.h"
 #include "version.h"
 #include "pipeline/chain_expression.hpp"
 #include "pipeline/input_element.hpp"
