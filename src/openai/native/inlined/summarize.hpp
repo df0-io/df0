@@ -7,23 +7,24 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_OPENAI_TRANSLATE_TO_H
-#define DF0_OPENAI_TRANSLATE_TO_H
+#ifndef DF0_OPENAI_NATIVE_INLINED_SUMMARIZE_HPP
+#define DF0_OPENAI_NATIVE_INLINED_SUMMARIZE_HPP
 
-#include "chat.h"
+#include "chat.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/scope.hpp"
 #include "named.h"
 #include <concepts>
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
+using df0::openai::model;
+using df0::openai::image_detail;
+
 template<typename auditor_type = audit::null_auditor>
-class DF0_OPENAI_EXPORT translate_to
-    : public pipeline::transformer_element<translate_to<auditor_type>>,
+class DF0_OPENAI_EXPORT summarize
+    : public pipeline::transformer_element<summarize<auditor_type>>,
       public chat<auditor_type>
 {
 public:
@@ -36,18 +37,16 @@ public:
 	 * @tparam stateless_auditor_type Injected auditor type selected by this overload.
 	 */
 	template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-	translate_to(
-		const std::string& language,
+	summarize(
 		const std::string& api_key,
 		model model = model::gpt_5,
 		float temperature = 0.0f,
 		image_detail image_detail = image_detail::automatic)
-		: translate_to(language, api_key, model, temperature, image_detail,
-		               audit::auditor_ref<stateless_auditor_type>{})
+		: summarize(api_key, model, temperature, image_detail,
+		            audit::auditor_ref<stateless_auditor_type>{})
 	{}
 
-	explicit translate_to(
-		const std::string& language,
+	explicit summarize(
 		const std::string& api_key,
 		model model,
 		float temperature,
@@ -56,32 +55,29 @@ public:
 };
 
 // Deduction guide for CTAD
-translate_to(const std::string&, const std::string&, model, float, image_detail) -> translate_to<audit::null_auditor>;
+summarize(const std::string&, model, float, image_detail) -> summarize<audit::null_auditor>;
 
 template<typename auditor_type>
-translate_to<auditor_type>::translate_to(
-	const std::string& language,
+summarize<auditor_type>::summarize(
 	const std::string& api_key,
 	model model,
 	float temperature,
 	image_detail image_detail,
 	audit::auditor_ref<auditor_type> auditor)
 	: chat<auditor_type>(
-		"Your task is to translate every message to " + language + " language.",
+		"Your task is to summarize every message",
 		api_key, model, temperature, image_detail, auditor)
 {
 	audit::scope audit_scope{this->auditor(), [&]{
 		return
-			"language"_v = language,
 			"model"_v = model,
 			"temperature"_v = temperature,
 			"image_detail"_v = image_detail;
 	}};
 }
 
-extern template class DF0_OPENAI_EXPORT translate_to<df0::audit::null_auditor>;
+extern template class DF0_OPENAI_EXPORT summarize<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined
 
-#endif //DF0_OPENAI_TRANSLATE_TO_H
+#endif //DF0_OPENAI_NATIVE_INLINED_SUMMARIZE_HPP

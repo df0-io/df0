@@ -7,14 +7,18 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "detect_sentiment.h"
+#ifndef DF0_OPENAI_FIND_HPP
+#define DF0_OPENAI_FIND_HPP
 
-namespace df0
+#include "audit/auditor_ref.hpp"
+#include "native/inlined/find.hpp"
+
+namespace df0::openai
 {
-namespace openai
-{
 
-template class detect_sentiment<df0::audit::null_auditor>;
+template<typename auditor_type = audit::null_auditor>
+using find = native::inlined::find<auditor_type>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai
+
+#endif // DF0_OPENAI_FIND_HPP

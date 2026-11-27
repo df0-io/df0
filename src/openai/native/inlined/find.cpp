@@ -7,14 +7,11 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "find.h"
+#include "find.hpp"
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
 template class find<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined

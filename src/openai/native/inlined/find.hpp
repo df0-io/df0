@@ -7,43 +7,24 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_OPENAI_CLASSIFY_H
-#define DF0_OPENAI_CLASSIFY_H
+#ifndef DF0_OPENAI_NATIVE_INLINED_FIND_HPP
+#define DF0_OPENAI_NATIVE_INLINED_FIND_HPP
 
-#include "chat.h"
-#include <concepts>
-#include <set>
-#include <sstream>
-#include <string>
+#include "chat.hpp"
+#include "audit/auditor_ref.hpp"
 #include "audit/scope.hpp"
 #include "named.h"
-#include "serialization_enum.h" // IWYU pragma: keep
+#include <concepts>
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
-namespace detail
-{
-inline std::string join(const std::set<std::string>& values)
-{
-    std::ostringstream result;
-    bool first = true;
-    for (const auto& value : values)
-    {
-        if (!first)
-            result << ", ";
-        first = false;
-        result << value;
-    }
-    return result.str();
-}
-} // namespace detail
+using df0::openai::model;
+using df0::openai::image_detail;
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_OPENAI_EXPORT classify
-    : public pipeline::transformer_element<classify<auditor_type>>,
+class DF0_OPENAI_EXPORT find
+    : public pipeline::transformer_element<find<auditor_type>>,
       public chat<auditor_type>
 {
 public:
@@ -56,18 +37,18 @@ public:
 	 * @tparam stateless_auditor_type Injected auditor type selected by this overload.
 	 */
 	template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-	classify(
-		const std::set<std::string>& categories,
+	find(
+		const std::string& what,
 		const std::string& api_key,
 		model model = model::gpt_5,
-		float temperature = 0,
+		float temperature = 0.0f,
 		image_detail image_detail = image_detail::automatic)
-		: classify(categories, api_key, model, temperature, image_detail,
-		           audit::auditor_ref<stateless_auditor_type>{})
+		: find(what, api_key, model, temperature, image_detail,
+		       audit::auditor_ref<stateless_auditor_type>{})
 	{}
 
-	explicit classify(
-		const std::set<std::string>& categories,
+	explicit find(
+		const std::string& what,
 		const std::string& api_key,
 		model model,
 		float temperature,
@@ -76,33 +57,34 @@ public:
 };
 
 // Deduction guide for CTAD
-classify(const std::set<std::string>&, const std::string&, model, float, image_detail) -> classify<audit::null_auditor>;
+find(const std::string&, const std::string&, model, float, image_detail) -> find<audit::null_auditor>;
 
 template<typename auditor_type>
-classify<auditor_type>::classify(
-	const std::set<std::string>& categories,
+find<auditor_type>::find(
+	const std::string& what,
 	const std::string& api_key,
 	model model,
 	float temperature,
 	image_detail image_detail,
 	audit::auditor_ref<auditor_type> auditor)
 	: chat<auditor_type>(
-		"Your task is to classify every message to one of the following categories: " + df0::openai::detail::join(categories)
-			+ ". Answer with the category name only, exactly as it was written.",
+		"Your task is to find all occurrences of \"" + what + "\" in the provided text or image.\n\n"
+		"1. On the first line, write only the total count of occurrences found. If none are found, write 0.\n"
+		"2. On each subsequent line, provide a brief, one-sentence description of where each occurrence is located. For example: 'A red car is parked near the building on the left.' or 'The word \"processing\" appears in the first paragraph.'\n\n"
+		"Do not describe the entire image or text. Focus only on the location of what you were asked to find.",
 		api_key, model, temperature, image_detail, auditor)
 {
 	audit::scope audit_scope{this->auditor(), [&]{
 		return
-			"categories"_v = categories,
+			"what"_v = what,
 			"model"_v = model,
 			"temperature"_v = temperature,
 			"image_detail"_v = image_detail;
 	}};
 }
 
-extern template class DF0_OPENAI_EXPORT classify<df0::audit::null_auditor>;
+extern template class DF0_OPENAI_EXPORT find<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined
 
-#endif //DF0_OPENAI_CLASSIFY_H
+#endif //DF0_OPENAI_NATIVE_INLINED_FIND_HPP

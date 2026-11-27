@@ -7,14 +7,18 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "extract_keywords.h"
+#ifndef DF0_OPENAI_EXTRACT_ENTITIES_HPP
+#define DF0_OPENAI_EXTRACT_ENTITIES_HPP
 
-namespace df0
+#include "audit/auditor_ref.hpp"
+#include "native/inlined/extract_entities.hpp"
+
+namespace df0::openai
 {
-namespace openai
-{
 
-template class extract_keywords<df0::audit::null_auditor>;
+template<typename auditor_type = audit::null_auditor>
+using extract_entities = native::inlined::extract_entities<auditor_type>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai
+
+#endif // DF0_OPENAI_EXTRACT_ENTITIES_HPP

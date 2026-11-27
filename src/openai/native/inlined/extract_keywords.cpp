@@ -7,14 +7,11 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "summarize.h"
+#include "extract_keywords.hpp"
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
-template class summarize<df0::audit::null_auditor>;
+template class extract_keywords<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined

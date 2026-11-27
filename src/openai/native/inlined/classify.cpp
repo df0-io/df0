@@ -7,14 +7,11 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "extract_entities.h"
+#include "classify.hpp"
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
-template class extract_entities<df0::audit::null_auditor>;
+template class classify<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined

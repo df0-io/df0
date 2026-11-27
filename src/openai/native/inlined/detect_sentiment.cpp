@@ -7,14 +7,11 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "translate_to.h"
+#include "detect_sentiment.hpp"
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
-template class translate_to<df0::audit::null_auditor>;
+template class detect_sentiment<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined
