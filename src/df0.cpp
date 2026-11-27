@@ -30,7 +30,7 @@
 #include "openai.hpp"
 #include "content_type.h"
 #include "csv_exporter.h"
-#include "archives_parser.h"
+#include "archive/parser.hpp"
 #include "html_exporter.h"
 #include "language.h"
 #include "audit.hpp"
@@ -611,7 +611,7 @@ int run_with_auditor(
 
 		auto local_prefix =
 			content_type::detector{}
-			| archives_parser<configured_auditor>{
+			| archive::parser<configured_auditor>{
 				auditor}
 			| office_formats_parser<df0::safety_policy::strict, configured_auditor>{
 				auditor}
