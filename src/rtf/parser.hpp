@@ -10,13 +10,13 @@
 #ifndef DF0_RTF_PARSER_HPP
 #define DF0_RTF_PARSER_HPP
 
-#include "../rtf_parser.h"
+#include "native/inlined/parser.hpp"
 
 namespace df0::rtf
 {
 
-template<typename auditor_type = df0::audit::null_auditor>
-using parser = ::df0::rtf_parser<auditor_type>;
+template<typename auditor_type = audit::null_auditor>
+using parser = native::inlined::parser<auditor_type>;
 
 } // namespace df0::rtf
 
