@@ -7,14 +7,11 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "transcribe.h"
+#include "transcribe.hpp"
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
-template class df0::openai::transcribe<df0::audit::null_auditor>;
+template class transcribe<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined

@@ -7,14 +7,18 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "chat.h"
+#ifndef DF0_OPENAI_CHAT_HPP
+#define DF0_OPENAI_CHAT_HPP
 
-namespace df0
+#include "model.hpp"
+#include "native/inlined/chat.hpp"
+
+namespace df0::openai
 {
-namespace openai
-{
 
-template class chat<df0::audit::null_auditor>;
+template<typename auditor_type = audit::null_auditor>
+using chat = native::inlined::chat<auditor_type>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai
+
+#endif // DF0_OPENAI_CHAT_HPP

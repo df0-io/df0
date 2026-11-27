@@ -7,9 +7,10 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_OPENAI_EMBED_H
-#define DF0_OPENAI_EMBED_H
+#ifndef DF0_OPENAI_NATIVE_INLINED_EMBED_HPP
+#define DF0_OPENAI_NATIVE_INLINED_EMBED_HPP
 
+#include "openai/embed_model.hpp"
 #include "pipeline/element_base.hpp"
 #include "openai_export.h"
 #include "message.h"
@@ -35,32 +36,20 @@
 #include <string>
 #include <vector>
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
-enum class embed_model
-{
-	/// text-embedding-3-small: A new third generation embedding model, is OpenAI recommended default for most use cases.
-	text_embedding_3_small,
-	/// text-embedding-3-large: A larger and more powerful third generation embedding model, is OpenAI best performing embedding model.
-	text_embedding_3_large,
-	/// text-embedding-ada-002: Older generation of OpenAI's embedding model.
-	text_embedding_ada_002,
-};
-
-namespace detail
+namespace detail::embed
 {
 
-inline std::string model_to_string(openai::embed_model model)
+inline std::string model_to_string(openai::embed_model m)
 {
-	switch (model)
+	switch (m)
 	{
 		case openai::embed_model::text_embedding_3_small: return "text-embedding-3-small";
 		case openai::embed_model::text_embedding_3_large: return "text-embedding-3-large";
 		case openai::embed_model::text_embedding_ada_002: return "text-embedding-ada-002";
-		default: throw make_error("Unknown model", model, errors::program_logic{});
+		default: throw make_error("Unknown model", m, errors::program_logic{});
 	}
 }
 
@@ -135,7 +124,7 @@ std::vector<double> parse_embedding_response(
 	}
 }
 
-} // namespace detail
+} // namespace detail::embed
 
 template<typename auditor_type = audit::null_auditor>
 class DF0_OPENAI_EXPORT embed
@@ -211,18 +200,17 @@ continuation embed<auditor_type>::operator()(
 	std::string data_str = data.string();
 	auto auditor_ref = this->auditor();
 	std::vector<double> embedding_vector =
-		detail::parse_embedding_response(
-			detail::post_embedding_request(
-				detail::prepare_query(data_str, m_model, auditor_ref),
+		detail::embed::parse_embedding_response(
+			detail::embed::post_embedding_request(
+				detail::embed::prepare_query(data_str, m_model, auditor_ref),
 				m_api_key,
 				auditor_ref),
 			auditor_ref);
 	return emit_message(ai::embedding{std::move(embedding_vector)});
 }
 
-extern template class DF0_OPENAI_EXPORT embed<df0::audit::null_auditor>;
+extern template class embed<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined
 
-#endif //DF0_OPENAI_EMBED_H
+#endif // DF0_OPENAI_NATIVE_INLINED_EMBED_HPP

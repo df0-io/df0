@@ -7,9 +7,10 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_TRANSCRIBE_H
-#define DF0_TRANSCRIBE_H
+#ifndef DF0_OPENAI_NATIVE_INLINED_TRANSCRIBE_HPP
+#define DF0_OPENAI_NATIVE_INLINED_TRANSCRIBE_HPP
 
+#include "openai/transcribe_model.hpp"
 #include "pipeline/element_base.hpp"
 #include "pipeline/input_element.hpp"
 #include "pipeline/output_element.hpp"
@@ -28,15 +29,24 @@
 #include <sstream>
 #include <string>
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
-enum class transcribe_model
+namespace detail::transcribe
 {
-	gpt_4o_transcribe, gpt_4o_mini_transcribe, whisper_1
-};
+
+inline std::string model_to_string(openai::transcribe_model m)
+{
+	switch (m)
+	{
+		case openai::transcribe_model::gpt_4o_transcribe: return "gpt-4o-transcribe";
+		case openai::transcribe_model::gpt_4o_mini_transcribe: return "gpt-4o-mini-transcribe";
+		case openai::transcribe_model::whisper_1: return "whisper-1";
+		default: return "?";
+	}
+}
+
+} // namespace detail::transcribe
 
 template<typename auditor_type = audit::null_auditor>
 class DF0_OPENAI_EXPORT transcribe
@@ -83,22 +93,6 @@ private:
 // Deduction guide for CTAD
 transcribe(const std::string&, transcribe_model) -> transcribe<audit::null_auditor>;
 
-namespace detail
-{
-
-inline std::string model_to_string(openai::transcribe_model model)
-{
-	switch (model)
-	{
-		case openai::transcribe_model::gpt_4o_transcribe: return "gpt-4o-transcribe";
-		case openai::transcribe_model::gpt_4o_mini_transcribe: return "gpt-4o-mini-transcribe";
-		case openai::transcribe_model::whisper_1: return "whisper-1";
-		default: return "?";
-	}
-}
-
-} // namespace detail
-
 template<typename auditor_type>
 transcribe<auditor_type>::transcribe(
 	const std::string& api_key,
@@ -129,7 +123,7 @@ continuation transcribe<auditor_type>::operator()(
 		*in_stream | http::post<auditor_type>(
 			"https://api.openai.com/v1/audio/transcriptions",
 			std::map<std::string, std::string>{
-				{"model", detail::model_to_string(m_model)},
+				{"model", detail::transcribe::model_to_string(m_model)},
 				{"response_format", "text"}
 			},
 			"file",
@@ -150,9 +144,8 @@ continuation transcribe<auditor_type>::operator()(
     return emit_message(document::close_document{});
 }
 
-extern template class DF0_OPENAI_EXPORT df0::openai::transcribe<df0::audit::null_auditor>;
+extern template class transcribe<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined
 
-#endif //DF0_OPENAI_TRANSCRIBE_H
+#endif // DF0_OPENAI_NATIVE_INLINED_TRANSCRIBE_HPP

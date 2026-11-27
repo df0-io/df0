@@ -7,9 +7,10 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_OPENAI_TEXT_TO_SPEECH_H
-#define DF0_OPENAI_TEXT_TO_SPEECH_H
+#ifndef DF0_OPENAI_NATIVE_INLINED_TEXT_TO_SPEECH_HPP
+#define DF0_OPENAI_NATIVE_INLINED_TEXT_TO_SPEECH_HPP
 
+#include "openai/text_to_speech_model.hpp"
 #include "pipeline/input_element.hpp"
 #include "pipeline/output_element.hpp"
 #include "openai_export.h"
@@ -29,76 +30,15 @@
 #include <sstream>
 #include <string>
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
-enum class text_to_speech_model
-{
-	gpt_4o_mini_tts, tts_1, tts_1_hd
-};
-
-enum class text_to_speech_voice
-{
-	alloy, echo, fable, onyx, nova, shimmer
-};
-
-template<typename auditor_type = audit::null_auditor>
-class DF0_OPENAI_EXPORT text_to_speech
-    : public pipeline::transformer_element<text_to_speech<auditor_type>>,
-      private audit::with_auditor<auditor_type>
-{
-public:
-	/**
-	 * @brief Constructs the component with the default stateless auditing policy.
-	 *
-	 * This overload is available only when the configured auditor is stateless
-	 * and therefore default-constructible.
-	 *
-	 * @tparam stateless_auditor_type Injected auditor type selected by this overload.
-	 */
-	template<audit::stateless_auditor stateless_auditor_type = auditor_type>
-	text_to_speech(
-		const std::string& api_key,
-		text_to_speech_model model = text_to_speech_model::gpt_4o_mini_tts,
-		text_to_speech_voice voice = text_to_speech_voice::alloy)
-		: text_to_speech(api_key, model, voice,
-		                 audit::auditor_ref<stateless_auditor_type>{})
-	{}
-
-	text_to_speech(
-		const std::string& api_key,
-		text_to_speech_model model,
-		text_to_speech_voice voice,
-		audit::auditor_ref<auditor_type> auditor);
-
-	/**
-	* @brief Executes transform operation for given node data.
-	* @see df0::message_ptr, df0::message_callbacks
-	* @param msg
-	* @param emit_message
-	**/
-	continuation operator()(message_ptr msg, const message_callbacks& emit_message);
-
-protected:
-	using audit::with_auditor<auditor_type>::auditor;
-
-private:
-	std::string m_api_key;
-	text_to_speech_model m_model;
-	text_to_speech_voice m_voice;
-};
-
-// Deduction guide for CTAD
-text_to_speech(const std::string&, text_to_speech_model, text_to_speech_voice) -> text_to_speech<audit::null_auditor>;
-
-namespace detail
+namespace detail::text_to_speech
 {
 
-inline std::string model_to_string(openai::text_to_speech_model model)
+inline std::string model_to_string(openai::text_to_speech_model m)
 {
-	switch (model)
+	switch (m)
 	{
 		case openai::text_to_speech_model::gpt_4o_mini_tts: return "gpt-4o-mini-tts";
 		case openai::text_to_speech_model::tts_1: return "tts-1";
@@ -107,9 +47,9 @@ inline std::string model_to_string(openai::text_to_speech_model model)
 	}
 }
 
-inline std::string voice_to_string(openai::text_to_speech_voice voice)
+inline std::string voice_to_string(openai::text_to_speech_voice v)
 {
-	switch (voice)
+	switch (v)
 	{
 		case openai::text_to_speech_voice::alloy: return "alloy";
 		case openai::text_to_speech_voice::echo: return "echo";
@@ -167,7 +107,56 @@ std::string post_speech_request(
 	return response_stream.str();
 }
 
-} // namespace detail
+} // namespace detail::text_to_speech
+
+template<typename auditor_type = audit::null_auditor>
+class DF0_OPENAI_EXPORT text_to_speech
+    : public pipeline::transformer_element<text_to_speech<auditor_type>>,
+      private audit::with_auditor<auditor_type>
+{
+public:
+	/**
+	 * @brief Constructs the component with the default stateless auditing policy.
+	 *
+	 * This overload is available only when the configured auditor is stateless
+	 * and therefore default-constructible.
+	 *
+	 * @tparam stateless_auditor_type Injected auditor type selected by this overload.
+	 */
+	template<audit::stateless_auditor stateless_auditor_type = auditor_type>
+	text_to_speech(
+		const std::string& api_key,
+		text_to_speech_model model = text_to_speech_model::gpt_4o_mini_tts,
+		text_to_speech_voice voice = text_to_speech_voice::alloy)
+		: text_to_speech(api_key, model, voice,
+		                 audit::auditor_ref<stateless_auditor_type>{})
+	{}
+
+	text_to_speech(
+		const std::string& api_key,
+		text_to_speech_model model,
+		text_to_speech_voice voice,
+		audit::auditor_ref<auditor_type> auditor);
+
+	/**
+	* @brief Executes transform operation for given node data.
+	* @see df0::message_ptr, df0::message_callbacks
+	* @param msg
+	* @param emit_message
+	**/
+	continuation operator()(message_ptr msg, const message_callbacks& emit_message);
+
+protected:
+	using audit::with_auditor<auditor_type>::auditor;
+
+private:
+	std::string m_api_key;
+	text_to_speech_model m_model;
+	text_to_speech_voice m_voice;
+};
+
+// Deduction guide for CTAD
+text_to_speech(const std::string&, text_to_speech_model, text_to_speech_voice) -> text_to_speech<audit::null_auditor>;
 
 template<typename auditor_type>
 text_to_speech<auditor_type>::text_to_speech(
@@ -197,16 +186,15 @@ continuation text_to_speech<auditor_type>::operator()(
 	std::string data_str = data.string();
 	auto auditor_ref = this->auditor();
 	std::string content =
-		detail::post_speech_request<auditor_type>(
-			detail::prepare_query<auditor_type>(data_str, m_model, m_voice, auditor_ref),
+		detail::text_to_speech::post_speech_request(
+			detail::text_to_speech::prepare_query(data_str, m_model, m_voice, auditor_ref),
 			m_api_key,
 			auditor_ref);
 	return emit_message(data_source{content});
 }
 
-extern template class DF0_OPENAI_EXPORT df0::openai::text_to_speech<df0::audit::null_auditor>;
+extern template class text_to_speech<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined
 
-#endif //DF0_OPENAI_TEXT_TO_SPEECH_H
+#endif // DF0_OPENAI_NATIVE_INLINED_TEXT_TO_SPEECH_HPP

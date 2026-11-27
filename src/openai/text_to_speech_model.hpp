@@ -7,14 +7,22 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "analyze_data.h"
+#ifndef DF0_OPENAI_TEXT_TO_SPEECH_MODEL_HPP
+#define DF0_OPENAI_TEXT_TO_SPEECH_MODEL_HPP
 
-namespace df0
+namespace df0::openai
 {
-namespace openai
+
+enum class text_to_speech_model
 {
+	gpt_4o_mini_tts, tts_1, tts_1_hd
+};
 
-template class analyze_data<df0::audit::null_auditor>;
+enum class text_to_speech_voice
+{
+	alloy, echo, fable, onyx, nova, shimmer
+};
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai
+
+#endif // DF0_OPENAI_TEXT_TO_SPEECH_MODEL_HPP

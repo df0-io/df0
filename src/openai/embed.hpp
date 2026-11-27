@@ -7,14 +7,18 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "text_to_speech.h"
+#ifndef DF0_OPENAI_EMBED_HPP
+#define DF0_OPENAI_EMBED_HPP
 
-namespace df0
+#include "embed_model.hpp"
+#include "native/inlined/embed.hpp"
+
+namespace df0::openai
 {
-namespace openai
-{
 
-template class df0::openai::text_to_speech<df0::audit::null_auditor>;
+template<typename auditor_type = audit::null_auditor>
+using embed = native::inlined::embed<auditor_type>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai
+
+#endif // DF0_OPENAI_EMBED_HPP

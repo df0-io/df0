@@ -7,19 +7,18 @@
 /*                                                                        */
 /**************************************************************************/
 
-#ifndef DF0_OPENAI_ANALYZE_DATA_H
-#define DF0_OPENAI_ANALYZE_DATA_H
+#ifndef DF0_OPENAI_NATIVE_INLINED_ANALYZE_DATA_HPP
+#define DF0_OPENAI_NATIVE_INLINED_ANALYZE_DATA_HPP
 
-#include "chat.h"
+#include "openai/model.hpp"
+#include "openai/native/inlined/chat.hpp"
 #include <concepts>
 #include <string>
 #include "audit/scope.hpp"
 #include "named.h"
 #include "serialization_enum.h" // IWYU pragma: keep
 
-namespace df0
-{
-namespace openai
+namespace df0::openai::native::inlined
 {
 
 template<typename auditor_type = audit::null_auditor>
@@ -76,9 +75,8 @@ analyze_data<auditor_type>::analyze_data(
 	}};
 }
 
-extern template class DF0_OPENAI_EXPORT analyze_data<df0::audit::null_auditor>;
+extern template class analyze_data<df0::audit::null_auditor>;
 
-} // namespace openai
-} // namespace df0
+} // namespace df0::openai::native::inlined
 
-#endif //DF0_OPENAI_ANALYZE_DATA_H
+#endif // DF0_OPENAI_NATIVE_INLINED_ANALYZE_DATA_HPP
