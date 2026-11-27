@@ -1,4 +1,4 @@
-add_library(df0_pdf SHARED pdf_parser.cpp)
+add_library(df0_pdf SHARED pdf/native/inlined/parser.cpp)
 
 find_library(pdfium pdfium)
 find_package(Leptonica)

@@ -1,7 +1,7 @@
 add_library(df0_odf_ooxml SHARED
     common_xml_document_parser.cpp
     odf_ooxml/native/inlined/parser.cpp
-    odfxml_parser.cpp)
+    odfxml/native/inlined/parser.cpp)
 
 target_link_libraries(df0_odf_ooxml PRIVATE
     df0_xml

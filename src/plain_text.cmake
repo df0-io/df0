@@ -1,4 +1,4 @@
-add_library(df0_plain_text SHARED txt_parser.cpp)
+add_library(df0_plain_text SHARED plain_text/native/inlined/parser.cpp)
 
 find_library(charsetdetect charsetdetect REQUIRED)
 target_link_libraries(df0_plain_text PRIVATE ${charsetdetect} df0_core)

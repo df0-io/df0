@@ -1,4 +1,4 @@
-add_library(df0_iwork SHARED iwork_parser.cpp)
+add_library(df0_iwork SHARED iwork/native/inlined/parser.cpp)
 
 target_link_libraries(df0_iwork PRIVATE df0_core)
 

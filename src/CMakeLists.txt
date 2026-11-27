@@ -129,6 +129,90 @@ install(DIRECTORY xlsb/
 	PATTERN "*.hpp"
 )
 
+install(DIRECTORY html/
+	DESTINATION include/df0/html
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY pdf/
+	DESTINATION include/df0/pdf
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY ocr/
+	DESTINATION include/df0/ocr
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY eml/
+	DESTINATION include/df0/eml
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY pst/
+	DESTINATION include/df0/pst
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY http/
+	DESTINATION include/df0/http
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY rtf/
+	DESTINATION include/df0/rtf
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY plain_text/
+	DESTINATION include/df0/plain_text
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY iwork/
+	DESTINATION include/df0/iwork
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY odfxml/
+	DESTINATION include/df0/odfxml
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY ppt/
+	DESTINATION include/df0/ppt
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
+install(DIRECTORY openai/
+	DESTINATION include/df0/openai
+	FILES_MATCHING
+	PATTERN "*.h"
+	PATTERN "*.hpp"
+)
+
 include(GNUInstallDirs)
 
 include(CMakePackageConfigHelpers)

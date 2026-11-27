@@ -1,4 +1,4 @@
-add_library(df0_html SHARED html_parser.cpp html_writer.cpp html_exporter.cpp)
+add_library(df0_html SHARED html/native/inlined/parser.cpp html_writer.cpp html_exporter.cpp)
 
 find_library(charsetdetect charsetdetect REQUIRED)
 find_library(lexbor lexbor REQUIRED)

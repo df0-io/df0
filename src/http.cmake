@@ -1,6 +1,6 @@
 add_library(df0_http SHARED
     http_server.cpp
-    post.cpp
+    http/native/outlined/post.cpp
     ssl_certificate.cpp
     http_listener.cpp
 )

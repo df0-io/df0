@@ -1,5 +1,5 @@
 add_library(df0_archives SHARED
-    archives_parser.cpp
+    archive/native/inlined/parser.cpp
     archive/libarchive/outlined/reader.cpp)
 
 find_package(LibArchive REQUIRED)

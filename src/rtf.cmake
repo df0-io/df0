@@ -1,4 +1,4 @@
-add_library(df0_rtf SHARED rtf_parser.cpp)
+add_library(df0_rtf SHARED rtf/native/inlined/parser.cpp)
 
 target_link_libraries(df0_rtf PRIVATE df0_core)
 
