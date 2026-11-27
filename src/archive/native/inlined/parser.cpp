@@ -7,11 +7,11 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "archive/native/inlined/parser.hpp"
+#include "parser.hpp"
 
 namespace df0::archive::native::inlined
 {
 
-template class DF0_ARCHIVES_EXPORT parser<df0::audit::null_auditor>;
+template class parser<df0::audit::null_auditor>;
 
 } // namespace df0::archive::native::inlined
