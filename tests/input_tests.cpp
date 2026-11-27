@@ -170,7 +170,7 @@ TEST(Input, unseekable_stream_ptr_ref)
     std::ostringstream output_stream{};
     unseekable_stream_ptr stream_ptr{std::make_shared<std::ifstream>("1.doc", std::ios_base::binary)};
     stream_ptr | content_type::by_signature::detector{} |
-        doc_parser{} | plain_text_exporter{} | output_stream;
+        doc::parser{} | plain_text_exporter{} | output_stream;
     ASSERT_EQ(output_stream.str(), read_test_file("1.doc.out"));
 }
 
