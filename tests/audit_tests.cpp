@@ -12,7 +12,7 @@
 #include "named.h"
 #include "source_location.h"
 #include "stringification.h"
-#include "xml_parser.h"
+#include "xml/parser.hpp"
 
 #include "gmock/gmock.h"
 #include "audit/detail/filter_rules.hpp"
@@ -175,8 +175,8 @@ TEST(AuditScope, RecordsEnterAndExit)
 
 TEST(AuditConstructor, DefaultConstructionConstraints)
 {
-    static_assert(std::is_default_constructible_v<xml_parser<strict, audit::null_auditor>>);
-    static_assert(!std::is_default_constructible_v<xml_parser<strict, non_empty_auditor>>);
+    static_assert(std::is_default_constructible_v<xml::parser<strict, audit::null_auditor>>);
+    static_assert(!std::is_default_constructible_v<xml::parser<strict, non_empty_auditor>>);
 
     static_assert(std::is_default_constructible_v<metadata_exporter<audit::null_auditor>>);
     static_assert(!std::is_default_constructible_v<metadata_exporter<non_empty_auditor>>);

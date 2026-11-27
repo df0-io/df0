@@ -20,7 +20,7 @@
 #include "gtest/gtest.h"
 #include <string_view>
 #include <tuple>
-#include "archives_parser.h"
+#include "archive/parser.hpp"
 #include <fstream>
 #include "html_exporter.h"
 #include "language.h"
@@ -134,7 +134,7 @@ protected:
         try {
             std::forward<ChainStart>(chain_start_obj) |
                 content_type::detector{} |
-                archives_parser{} |
+                archive::parser{} |
                 office_formats_parser{} | mail_parser{} | ocr_parser{ocr_langs} |
                 plain_text_exporter() |
                 output_stream;
