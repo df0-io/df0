@@ -1,5 +1,4 @@
 add_library(df0_openai SHARED
-    analyze_data.cpp
     openai/native/inlined/chat.cpp
     openai/native/inlined/classify.cpp
     openai/native/inlined/detect_sentiment.cpp

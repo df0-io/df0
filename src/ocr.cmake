@@ -1,4 +1,4 @@
-add_library(df0_ocr SHARED ocr/native/outlined/parser.cpp)
+add_library(df0_ocr SHARED ocr_parser.cpp)
 
 if(MSVC)
     set_property(TARGET df0_ocr PROPERTY
