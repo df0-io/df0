@@ -4,11 +4,13 @@ add_library(df0_ole_office_formats SHARED
     ppt/native/inlined/parser.cpp
     xls/native/inlined/parser.cpp)
 
-target_link_libraries(df0_ole_office_formats PRIVATE
-    df0_wv2
-    df0_core
-    df0_ole_utils
-    df0_audit)
+target_link_libraries(df0_ole_office_formats
+    PUBLIC
+        df0_audit
+    PRIVATE
+        df0_wv2
+        df0_core
+        df0_ole_utils)
 
 install(TARGETS df0_ole_office_formats EXPORT df0_targets)
 if(MSVC)
