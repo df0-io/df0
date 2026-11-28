@@ -31,6 +31,7 @@
 #include "throw_if.h"
 #include <concepts>
 #include <cstdint>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <math.h>
@@ -151,7 +152,7 @@ void parseRecord(
 			if (text_len * 2 > reader.size() - reader.tell())
 			{
 				text_len = (reader.size() - reader.tell()) / 2;
-				non_fatal_error_handler(make_error_ptr("Read past EOF"));
+				non_fatal_error_handler(DF0_MAKE_ERROR_PTR("Read past EOF"));
 			}
 			for (int i = 0; i < text_len; i++)
 			{
@@ -188,7 +189,7 @@ void parseRecord(
 			unsigned long len = rec_len;
 			if (reader.tell() + len > reader.size())
 			{
-				non_fatal_error_handler(make_error_ptr("Read past EOF"));
+				non_fatal_error_handler(DF0_MAKE_ERROR_PTR("Read past EOF"));
 				len = reader.size() - reader.tell();
 			}
 			reader.seek(len, SEEK_CUR);
@@ -206,7 +207,7 @@ void parseRecord(
 			unsigned long len = rec_len;
 			if (reader.tell() + len > reader.size())
 			{
-				non_fatal_error_handler(make_error_ptr("Read past EOF"));
+				non_fatal_error_handler(DF0_MAKE_ERROR_PTR("Read past EOF"));
 				len = reader.size() - reader.tell();
 			}
 			reader.seek(len, SEEK_CUR);
@@ -233,7 +234,7 @@ void parseRecord(
 			if (text_len > reader.size() - reader.tell())
 			{
 				text_len = reader.size() - reader.tell();
-				non_fatal_error_handler(make_error_ptr("Read past EOF"));
+				non_fatal_error_handler(DF0_MAKE_ERROR_PTR("Read past EOF"));
 			}
 			for (int i = 0; i < text_len; i++)
 			{
@@ -271,12 +272,12 @@ void parseRecord(
 			unsigned long len = rec_len;
 			if (reader.tell() + len > reader.size())
 			{
-				non_fatal_error_handler(make_error_ptr("Read past EOF"));
+				non_fatal_error_handler(DF0_MAKE_ERROR_PTR("Read past EOF"));
 				len = reader.size() - reader.tell();
 			}
 			reader.seek(len, SEEK_CUR);
 	}
-	throw_if (!reader.isValid(), reader.getLastError());
+	DF0_THROW_IF (!reader.isValid(), reader.getLastError());
 }
 
 inline bool oleEof(ole_stream_reader& reader)
@@ -294,7 +295,7 @@ void parseOldPPT(
 {
 	audit::scope audit_scope{auditor, audit::no_context};
 	std::vector<unsigned char> content(reader.size());
-	throw_if (!reader.read(&*content.begin(), reader.size()));	//this stream should only contain text
+	DF0_THROW_IF (!reader.read(&*content.begin(), reader.size()));	//this stream should only contain text
 	text = std::string(content.begin(), content.end());
 	try
 	{
@@ -306,7 +307,7 @@ void parseOldPPT(
 	}
 	catch (const std::exception&)
 	{
-		non_fatal_error_handler(errors::make_nested_ptr(std::current_exception(), make_error("Error converting text")));
+		non_fatal_error_handler(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error converting text")));
 	}
 	//new lines problem?
 	for (size_t i = 0; i < text.length(); ++i)
@@ -353,7 +354,7 @@ void parsePPT(
 		}
 		catch (const std::exception& e)
 		{
-			std::throw_with_nested(make_error(rec_type, rec_len));
+			std::throw_with_nested(DF0_MAKE_ERROR(rec_type, rec_len));
 		}
 	}
 }
@@ -373,7 +374,7 @@ void assertFileIsNotEncrypted(
 			{
 				//this is very easy way to detect if file is encrypted: just to check if EncryptedSummary stream exist.
 				//This stream is obligatory in encrypted files and prohibited in non-encrypted files.
-				throw make_error(errors::file_encrypted{});
+				throw DF0_MAKE_ERROR(errors::file_encrypted{});
 			}
 		}
 	}
@@ -395,7 +396,7 @@ void parse(
 	try
 	{
 		std::unique_ptr<ole_storage> storage = std::make_unique<ole_storage>(data.span());
-		throw_if (!storage->isValid(), "Error opening stream as OLE container");
+		DF0_THROW_IF (!storage->isValid(), "Error opening stream as OLE container");
 		assertFileIsNotEncrypted(*storage, auditor);
 		emit_message(document::document
 			{
@@ -419,7 +420,7 @@ void parse(
 				if (dirs[i] == "Text_Content")
 				{
 					auto reader = storage->createStreamReader("Text_Content");
-					throw_if (!reader, storage->getLastError(), std::make_pair("stream_path", "Text_Content"));
+					DF0_THROW_IF (!reader, storage->getLastError(), std::make_pair("stream_path", "Text_Content"));
 					parseOldPPT(*storage, *reader, text, [emit_message](std::exception_ptr e) { emit_message(std::move(e)); }, auditor);
 					emit_message(document::text{.text = text});
 					return;
@@ -427,7 +428,7 @@ void parse(
 			}
 		}
 		auto reader = storage->createStreamReader("PowerPoint Document");
-		throw_if (!reader, storage->getLastError(), std::make_pair("stream_path", "PowerPoint Document"));
+		DF0_THROW_IF (!reader, storage->getLastError(), std::make_pair("stream_path", "PowerPoint Document"));
 		parsePPT(*reader, text, [emit_message](std::exception_ptr e) { emit_message(std::move(e)); }, auditor);
 		emit_message(document::text{.text = text});
 		emit_message(document::close_document{});
@@ -435,7 +436,7 @@ void parse(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error("Error parsing PPT document"));
+		std::throw_with_nested(DF0_MAKE_ERROR("Error parsing PPT document"));
 	}
 }
 
@@ -504,7 +505,7 @@ continuation parser<auditor_type>::operator()(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error("PPT parsing failed"));
+		std::throw_with_nested(DF0_MAKE_ERROR("PPT parsing failed"));
 	}
 	return continuation::proceed;
 }

@@ -27,6 +27,7 @@
 #include "make_error.h"
 #include "nested_exception.h"
 #include <concepts>
+#include <exception>
 #include <sstream>
 #include <string>
 
@@ -102,7 +103,7 @@ std::string post_speech_request(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error(query));
+		std::throw_with_nested(DF0_MAKE_ERROR(query));
 	}
 	return response_stream.str();
 }

@@ -16,6 +16,7 @@
 #include "audit/with_auditor.hpp"
 #include <algorithm>
 #include <concepts>
+#include <exception>
 #include <filesystem>
 #include <istream>
 #include <map>
@@ -33,6 +34,7 @@
 #include "serialization_data_source.h" // IWYU pragma: keep
 #include "serialization_filesystem.h" // IWYU pragma: keep
 #include "serialization_message.h" // IWYU pragma: keep
+#include "make_error.h"
 #include "throw_if.h"
 
 namespace df0
@@ -224,7 +226,7 @@ try
 		const std::string proto_end("://");
 		auto proto_it = std::search(url_str.begin(), url_str.end(), proto_end.begin(), proto_end.end());
 		if (proto_it == url_str.end())
-			throw make_error("Invalid URL: " + url_str, errors::program_logic{});
+			throw DF0_MAKE_ERROR("Invalid URL: " + url_str, errors::program_logic{});
 		std::string protocol = {url_str.begin(), proto_it};
 		std::string::const_iterator host_start = proto_it + proto_end.length();
 
@@ -243,7 +245,7 @@ try
 			try {
 				port = std::stoi(port_str);
 			} catch (const std::exception& e) {
-				throw make_error("Invalid port in URL: " + url_str, errors::program_logic{});
+				throw DF0_MAKE_ERROR("Invalid port in URL: " + url_str, errors::program_logic{});
 			}
 		} else {
 			host = host_and_port_str;
@@ -254,7 +256,7 @@ try
 	auto parsed_url = parse_url(m_url);
 
 	if (parsed_url.protocol != "https" && parsed_url.protocol != "http")
-		throw make_error("Unsupported protocol", parsed_url.protocol, errors::program_logic{});
+		throw DF0_MAKE_ERROR("Unsupported protocol", parsed_url.protocol, errors::program_logic{});
 
 	http::detail::http_client client{
 		parsed_url.host,
@@ -310,9 +312,9 @@ try
 	}
 
 	if (!res)
-		throw make_error("HTTP request failed", errors::network_failure{});
+		throw DF0_MAKE_ERROR("HTTP request failed", errors::network_failure{});
 
-	throw_if(
+	DF0_THROW_IF(
 		res->status < 200 || res->status > 299,
 		"Server returned an error status code",
 		res->status,
@@ -326,7 +328,7 @@ try
 }
 catch (const std::exception&)
 {
-	std::throw_with_nested(make_error(m_url));
+	std::throw_with_nested(DF0_MAKE_ERROR(m_url));
 }
 
 extern template class DF0_HTTP_EXPORT post<df0::audit::null_auditor>;

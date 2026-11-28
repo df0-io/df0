@@ -24,6 +24,7 @@
 #include "message_counters.h"
 #include "archive/libarchive/outlined/reader.hpp"
 #include <concepts>
+#include <exception>
 #include <filesystem>
 #include <vector>
 
@@ -154,16 +155,16 @@ continuation parser<auditor_type>::operator()(message_ptr msg, const message_cal
                 emit_message(
                     errors::make_nested_ptr(
                         std::current_exception(),
-                        make_error("Failed to process archive entry", entry_name)));
+                        DF0_MAKE_ERROR("Failed to process archive entry", entry_name)));
             }
         }
 
         if (counters.all_failed())
-            throw make_error("No entries were successfully processed", errors::uninterpretable_data{});
+            throw DF0_MAKE_ERROR("No entries were successfully processed", errors::uninterpretable_data{});
     }
     catch (const std::exception&)
     {
-        std::throw_with_nested(make_error("Error processing archive"));
+        std::throw_with_nested(DF0_MAKE_ERROR("Error processing archive"));
     }
     return continuation::proceed;
 }

@@ -28,6 +28,7 @@
 #include "json/value.hpp"
 #include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>
+#include <exception>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -59,7 +60,7 @@ inline std::string model_to_string(openai::model m)
 		case openai::model::o3_mini: return "o3-mini";
 		case openai::model::o4_mini: return "o4-mini";
 		case openai::model::o4_mini_deep_research: return "o4-mini-deep-research";
-		default: throw make_error("Unexpected model value", m, errors::program_logic{});
+		default: throw DF0_MAKE_ERROR("Unexpected model value", m, errors::program_logic{});
 	}
 }
 
@@ -70,7 +71,7 @@ inline std::string image_detail_to_string(openai::image_detail d)
 		case openai::image_detail::low: return "low";
 		case openai::image_detail::high: return "high";
 		case openai::image_detail::automatic: return "auto";
-		default: throw make_error("Unexpected image detail value", d, errors::program_logic{});
+		default: throw DF0_MAKE_ERROR("Unexpected image detail value", d, errors::program_logic{});
 	}
 }
 
@@ -158,7 +159,7 @@ std::string post_request(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error(query));
+		std::throw_with_nested(DF0_MAKE_ERROR(query));
 	}
 	return response_stream.str();
 }
@@ -181,7 +182,7 @@ std::string parse_response(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error(response));
+		std::throw_with_nested(DF0_MAKE_ERROR(response));
 	}
 }
 
@@ -301,7 +302,7 @@ continuation chat<auditor_type>::operator()(
 	}
 	else
 	{
-		throw make_error(
+		throw DF0_MAKE_ERROR(
 			"Unsupported MIME type for OpenAI Chat",
 			data.highest_confidence_mime_type()->v,
 			errors::program_logic{});

@@ -38,6 +38,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -235,7 +236,7 @@ std::string parser<auditor_type>::getStandardDateFormat(int xf_index)
     static standard_date_formats formats;
     if (static_cast<size_t>(xf_index) >= m_context_stack.top().m_xf_records.size())
     {
-        emit_message(make_error_ptr("Incorrect format code", xf_index));
+        emit_message(DF0_MAKE_ERROR_PTR("Incorrect format code", xf_index));
         return "";
     }
     int num_format_id = m_context_stack.top().m_xf_records[xf_index].num_format_id;
@@ -352,7 +353,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
     // warning TODO: Add support for record 0x0004 (in BIFF2).
     if (src_end - *src < 2)
     {
-        emit_message(make_error_ptr("Unexpected end of buffer."));
+        emit_message(DF0_MAKE_ERROR_PTR("Unexpected end of buffer."));
         *src = src_end;
         return "";
     }
@@ -361,7 +362,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
     record_pos += 2;
     if (src_end - *src < 1)
     {
-        emit_message(make_error_ptr("Unexpected end of buffer."));
+        emit_message(DF0_MAKE_ERROR_PTR("Unexpected end of buffer."));
         *src = src_end;
         return "";
     }
@@ -379,7 +380,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
         audit::scope audit_scope{auditor(), audit::no_context};
         if (src_end - *src < 2)
         {
-            emit_message(make_error_ptr("Unexpected end of buffer."));
+            emit_message(DF0_MAKE_ERROR_PTR("Unexpected end of buffer."));
             *src = src_end;
             return "";
         }
@@ -392,7 +393,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
         audit::scope audit_scope{auditor(), audit::no_context};
         if (src_end - *src < 4)
         {
-            emit_message(make_error_ptr("Unexpected end of buffer."));
+            emit_message(DF0_MAKE_ERROR_PTR("Unexpected end of buffer."));
             *src = src_end;
             return "";
         }
@@ -408,7 +409,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
     {
         if (s >= src_end)
         {
-            emit_message(make_error_ptr("Unexpected end of buffer."));
+            emit_message(DF0_MAKE_ERROR_PTR("Unexpected end of buffer."));
             *src = src_end;
             return dest;
         }
@@ -425,7 +426,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
             // from 8‑bit characters to 16‑bit characters and vice versa.
             if (s >= src_end)
             {
-                emit_message(make_error_ptr("Unexpected end of buffer."));
+                emit_message(DF0_MAKE_ERROR_PTR("Unexpected end of buffer."));
                 *src = src_end;
                 return dest;
             }
@@ -444,7 +445,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
         {
             if (src_end - *src < 2)
             {
-                emit_message(make_error_ptr("Unexpected end of buffer."));
+                emit_message(DF0_MAKE_ERROR_PTR("Unexpected end of buffer."));
                 *src = src_end;
                 return dest;
             }
@@ -458,7 +459,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
                 s += 2;
                 if (src_end - *src < 2)
                 {
-                    emit_message(make_error_ptr("Unexpected end of buffer."));
+                    emit_message(DF0_MAKE_ERROR_PTR("Unexpected end of buffer."));
                     *src = src_end;
                     return dest;
                 }
@@ -471,7 +472,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
         {
             if (s >= src_end)
             {
-                emit_message(make_error_ptr("Unexpected end of buffer."));
+                emit_message(DF0_MAKE_ERROR_PTR("Unexpected end of buffer."));
                 *src = src_end;
                 return dest;
             }
@@ -499,7 +500,7 @@ void parser<auditor_type>::parseSharedStringTable(const std::vector<unsigned cha
     audit::scope audit_scope{auditor(), [&]{ return "sst_size"_v = sst_buf.size(); }};
     if (sst_buf.size() < 8)
     {
-        emit_message(make_error_ptr("Error while parsing shared string table. Buffer must contain at least 8 bytes.", sst_buf.size()));
+        emit_message(DF0_MAKE_ERROR_PTR("Error while parsing shared string table. Buffer must contain at least 8 bytes.", sst_buf.size()));
         return;
     }
     int sst_size = getS32LittleEndian(sst_buf.begin() + 4);
@@ -546,7 +547,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 4)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_BLANK must be 4 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_BLANK must be 4 bytes in length", rec.size()));
                 break;
             }
             int row = getU16LittleEndian(rec.begin());
@@ -606,24 +607,24 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
             {
                 uint16_t encryption_type = getU16LittleEndian(rec.begin());
                 if (encryption_type == 0x0000)
-                    throw make_error(errors::file_encrypted{}, "XOR obfuscation encryption");
+                    throw DF0_MAKE_ERROR(errors::file_encrypted{}, "XOR obfuscation encryption");
                 else if (encryption_type == 0x0001 && rec.size() >= 4)
                 {
                     uint16_t header_type = getU16LittleEndian(rec.begin() + 2);
                     if (header_type == 0x0001)
-                        throw make_error(errors::file_encrypted{}, "RC4 encryption");
+                        throw DF0_MAKE_ERROR(errors::file_encrypted{}, "RC4 encryption");
                     else if (header_type == 0x0002 || header_type == 0x0003)
-                        throw make_error(errors::file_encrypted{}, "RC4 CryptoAPI encryption");
-                    throw make_error(errors::file_encrypted{}, "unknown RC4 encryption");
+                        throw DF0_MAKE_ERROR(errors::file_encrypted{}, "RC4 CryptoAPI encryption");
+                    throw DF0_MAKE_ERROR(errors::file_encrypted{}, "unknown RC4 encryption");
                 }
             }
-            throw make_error(errors::file_encrypted{});
+            throw DF0_MAKE_ERROR(errors::file_encrypted{});
         }
         case XLS_FORMAT:
         {
             if (rec.size() < 2)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_FORMAT must be 2 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_FORMAT must be 2 bytes in length", rec.size()));
                 break;
             }
             int num_format_id = getU16LittleEndian(rec.begin());
@@ -634,7 +635,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 14)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_FORMULA must be 14 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_FORMULA must be 14 bytes in length", rec.size()));
                 break;
             }
             m_context_stack.top().m_last_string_formula_row = -1;
@@ -666,7 +667,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 9)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_INTEGER_CELL must be 9 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_INTEGER_CELL must be 9 bytes in length", rec.size()));
                 break;
             }
             int row = getU16LittleEndian(rec.begin());
@@ -679,7 +680,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 6)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_LABEL and XLS_RSTRING must be at least 6 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_LABEL and XLS_RSTRING must be at least 6 bytes in length", rec.size()));
                 break;
             }
             m_context_stack.top().m_last_string_formula_row = -1;
@@ -697,7 +698,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 8)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_LABEL_SST must be at least 8 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_LABEL_SST must be at least 8 bytes in length", rec.size()));
                 break;
             }
             m_context_stack.top().m_last_string_formula_row = -1;
@@ -706,7 +707,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
             int sst_index = getU16LittleEndian(rec.begin() + 6);
             if (sst_index >= m_context_stack.top().m_shared_string_table.size() || sst_index < 0)
             {
-                emit_message(make_error_ptr("Incorrect SST index.", sst_index, m_context_stack.top().m_shared_string_table.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Incorrect SST index.", sst_index, m_context_stack.top().m_shared_string_table.size()));
                 return;
             }
             else
@@ -717,7 +718,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 4)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_MULBLANK must be at least 4 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_MULBLANK must be at least 4 bytes in length", rec.size()));
                 break;
             }
             int row = getU16LittleEndian(rec.begin());
@@ -731,7 +732,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 4)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_MULRK must be at least 4 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_MULRK must be at least 4 bytes in length", rec.size()));
                 break;
             }
             m_context_stack.top().m_last_string_formula_row = -1;
@@ -741,7 +742,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
             int min_size = 4 + 6 * (end_col - start_col + 1);
             if (rec.size() < min_size)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_MULRK has its minimum size.", min_size, rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_MULRK has its minimum size.", min_size, rec.size()));
                 break;
             }
             for (int offset = 4, col = start_col; col <= end_col; offset += 6, col++)
@@ -758,7 +759,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 14)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_NUMBER (or record of number 0x03, 0x103, 0x303) must be at least 14 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_NUMBER (or record of number 0x03, 0x103, 0x303) must be at least 14 bytes in length", rec.size()));
                 break;
             }
             m_context_stack.top().m_last_string_formula_row = -1;
@@ -771,7 +772,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 10)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_RK must be at least 10 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_RK must be at least 10 bytes in length", rec.size()));
                 break;
             }
             m_context_stack.top().m_last_string_formula_row = -1;
@@ -795,7 +796,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             std::vector<unsigned char>::const_iterator src = rec.begin();
             if (m_context_stack.top().m_last_string_formula_row < 0) {
-                emit_message(make_error_ptr("String record without preceeding string formula."));
+                emit_message(DF0_MAKE_ERROR_PTR("String record without preceeding string formula."));
                 break;
             }
             std::vector<size_t> sizes;
@@ -810,7 +811,7 @@ void parser<auditor_type>::processRecord(int rec_type, const std::vector<unsigne
         {
             if (rec.size() < 4)
             {
-                emit_message(make_error_ptr("Record is too short. XLS_XF (or record of number 0x43) must be at least 4 bytes in length", rec.size()));
+                emit_message(DF0_MAKE_ERROR_PTR("Record is too short. XLS_XF (or record of number 0x43) must be at least 4 bytes in length", rec.size()));
                 break;
             }
             xf_record xf_record;
@@ -842,9 +843,9 @@ void parser<auditor_type>::parseXLS(ole_stream_reader& reader, std::string& text
     bool read_status = true;
     while (read_status)
     {
-        throw_if (oleEof(reader), "BOF record not found", errors::uninterpretable_data{});
+        DF0_THROW_IF (oleEof(reader), "BOF record not found", errors::uninterpretable_data{});
         uint16_t rec_type, rec_len;
-        throw_if (!reader.readU16(rec_type) || !reader.readU16(rec_len), reader.getLastError());
+        DF0_THROW_IF (!reader.readU16(rec_type) || !reader.readU16(rec_len), reader.getLastError());
         audit::entry(auditor(), [&]{
             return "rec_type"_v = rec_type, "rec_len"_v = rec_len;
         });
@@ -866,7 +867,7 @@ void parser<auditor_type>::parseXLS(ole_stream_reader& reader, std::string& text
                     case BOF_BIFF_5_AND_8:
                     {
                         uint16_t biff_ver, data_type;
-                        throw_if (!reader.readU16(biff_ver) || !reader.readU16(data_type), reader.getLastError());
+                        DF0_THROW_IF (!reader.readU16(biff_ver) || !reader.readU16(data_type), reader.getLastError());
                         audit::entry(auditor(), [&]{
                             return "biff_ver"_v = biff_ver, "data_type"_v = data_type;
                         });
@@ -941,29 +942,29 @@ void parser<auditor_type>::parseXLS(ole_stream_reader& reader, std::string& text
                 break;
             }
             else
-                throw_if (rec_len != 8 && rec_len != 16, "Invalid BOF record size", rec_len, errors::uninterpretable_data{});
+                DF0_THROW_IF (rec_len != 8 && rec_len != 16, "Invalid BOF record size", rec_len, errors::uninterpretable_data{});
         }
         else
         {
             rec.resize(126);
-            throw_if (!reader.read(&*rec.begin(), 126), reader.getLastError());
+            DF0_THROW_IF (!reader.read(&*rec.begin(), 126), reader.getLastError());
         }
     }
-    throw_if (oleEof(reader), "BOF record not found", errors::uninterpretable_data{});
+    DF0_THROW_IF (oleEof(reader), "BOF record not found", errors::uninterpretable_data{});
     bool eof_rec_found = false;
     while (read_status)
     {
         uint16_t rec_type;
         try
         {
-            throw_if (!reader.readU16(rec_type), reader.getLastError());
+            DF0_THROW_IF (!reader.readU16(rec_type), reader.getLastError());
         }
         catch (const std::exception&)
         {
             if (text.length() == 0)
                 std::throw_with_nested(make_error("Type of record could not be read"));
             else
-                emit_message(errors::make_nested_ptr(std::current_exception(), make_error("Type of record could not be read")));
+                emit_message(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Type of record could not be read")));
             break;
         }
         if (oleEof(reader))
@@ -974,14 +975,14 @@ void parser<auditor_type>::parseXLS(ole_stream_reader& reader, std::string& text
         uint16_t rec_len;
         try
         {
-            throw_if (!reader.readU16(rec_len), reader.getLastError());
+            DF0_THROW_IF (!reader.readU16(rec_len), reader.getLastError());
         }
         catch (const std::exception&)
         {
             if (text.length() == 0)
                 std::throw_with_nested(make_error("Length of record could not be read"));
             else
-                emit_message(errors::make_nested_ptr(std::current_exception(), make_error("Length of record could not be read")));
+                emit_message(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Length of record could not be read")));
             break;
         }
         if (rec_len > 0)
@@ -989,7 +990,7 @@ void parser<auditor_type>::parseXLS(ole_stream_reader& reader, std::string& text
             rec.resize(rec_len);
             read_status = reader.read(&*rec.begin(), rec_len);
             if (!read_status)
-                emit_message(make_error_ptr("Error while reading next record", reader.getLastError()));
+                emit_message(DF0_MAKE_ERROR_PTR("Error while reading next record", reader.getLastError()));
         }
         else
             rec.clear();
@@ -1010,7 +1011,7 @@ template<typename auditor_type>
 void parser<auditor_type>::parse(const data_source& data, const message_callbacks& emit_message)
 {
     auto storage = std::make_unique<ole_storage>(data.span());
-    throw_if (!storage->isValid(), storage->getLastError());
+    DF0_THROW_IF (!storage->isValid(), storage->getLastError());
     emit_message(document::document
         {
             .metadata = [this, emit_message, &storage]()
@@ -1045,14 +1046,14 @@ std::string parser<auditor_type>::parse(ole_storage& storage, const message_call
         else
         {
             auto book_reader = storage.createStreamReader("Book");
-            throw_if (book_reader == nullptr, storage.getLastError());
+            DF0_THROW_IF (book_reader == nullptr, storage.getLastError());
             parseXLS(*book_reader, text);
         }
         return text;
     }
     catch (const std::exception& e)
     {
-        std::throw_with_nested(make_error("Error processing XLS OLE storage"));
+        std::throw_with_nested(DF0_MAKE_ERROR("Error processing XLS OLE storage"));
     }
 }
 

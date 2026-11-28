@@ -16,11 +16,13 @@
 #include "audit/with_auditor.hpp"
 #include "error_tags.h"
 #include "throw_if.h"
+#include "make_error.h"
 #include "audit/entry.hpp"
 #include "audit/scope.hpp"
 #include "json/value.hpp"
 #include "named.h"
 #include <concepts>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -38,7 +40,7 @@ namespace detail
 inline std::string read_file_content(const std::filesystem::path& path)
 {
     std::ifstream ifs(path);
-    throw_if(
+    DF0_THROW_IF(
         !ifs.is_open(),
         "Failed to open file",
         path,
@@ -68,7 +70,7 @@ struct tokenizer_config
             else if (std::filesystem::exists(model_data_path / "shared_vocabulary.txt"))
                 vocab_path = model_data_path / "shared_vocabulary.txt";
             else
-                throw make_error(
+                throw DF0_MAKE_ERROR(
                     "Could not find vocabulary.json or shared_vocabulary.txt",
                     model_data_path,
                     errors::program_corrupted{});
@@ -96,7 +98,7 @@ struct tokenizer_config
         }
         catch (const std::exception&)
         {
-            std::throw_with_nested(make_error(model_data_path));
+            std::throw_with_nested(DF0_MAKE_ERROR(model_data_path));
         }
     }
 
@@ -194,7 +196,7 @@ tokenizer<auditor_type>::tokenizer(
       m_tokenizer_config(model_data_path),
       m_backend(m_tokenizer_config.tokenizer_model_path)
 {
-    throw_if(m_tokenizer_config.tokenizer_class != "T5Tokenizer" &&
+    DF0_THROW_IF(m_tokenizer_config.tokenizer_class != "T5Tokenizer" &&
                  m_tokenizer_config.tokenizer_class != "XLMRobertaTokenizer",
              "Unsupported tokenizer class",
              m_tokenizer_config.tokenizer_class,
@@ -210,14 +212,14 @@ std::vector<std::string> tokenizer<auditor_type>::tokenize(const std::string& in
     std::vector<std::string> input_tokens = m_backend.tokenize(input);
     if (m_tokenizer_config.tokenizer_class == "T5Tokenizer")
     {
-        throw_if(!m_tokenizer_config.eos_token, errors::program_corrupted{});
+        DF0_THROW_IF(!m_tokenizer_config.eos_token, errors::program_corrupted{});
         input_tokens.push_back(*m_tokenizer_config.eos_token);
     }
     else if (m_tokenizer_config.tokenizer_class == "XLMRobertaTokenizer")
     {
-        throw_if(!m_tokenizer_config.cls_token, errors::program_corrupted{});
+        DF0_THROW_IF(!m_tokenizer_config.cls_token, errors::program_corrupted{});
         input_tokens.insert(input_tokens.begin(), *m_tokenizer_config.cls_token);
-        throw_if(!m_tokenizer_config.sep_token, errors::program_corrupted{});
+        DF0_THROW_IF(!m_tokenizer_config.sep_token, errors::program_corrupted{});
         input_tokens.push_back(*m_tokenizer_config.sep_token);
     }
     audit::entry(this->auditor(), [&]{ return "input_tokens"_v = input_tokens; });
@@ -238,7 +240,7 @@ std::vector<int> tokenizer<auditor_type>::encode(const std::string& input)
     for (const auto& token_str : tokens)
     {
         auto it = m_token_to_id.find(token_str);
-        throw_if(
+        DF0_THROW_IF(
             it == m_token_to_id.end(),
             "Token not found in vocabulary",
             token_str,

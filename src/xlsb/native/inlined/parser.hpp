@@ -41,6 +41,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <functional>
 #include <map>
 #include <sstream>
@@ -291,9 +292,9 @@ private:
                       int read_now = 0;
                       // We are reading raw binary data, so we do not want readChunk to add a null terminator.
                       if (!m_zipfile->readChunk(m_file_name, (char*)dest.data(), dest.size(), read_now, false))
-                          throw make_error("Failed to read chunk from zip", m_file_name, errors::uninterpretable_data{});
+                          throw DF0_MAKE_ERROR("Failed to read chunk from zip", m_file_name, errors::uninterpretable_data{});
 
-                      throw_if(static_cast<size_t>(read_now) != dest.size(),
+                      DF0_THROW_IF(static_cast<size_t>(read_now) != dest.size(),
                                "Unexpected EOF reading from zip chunk", m_file_name,
                                errors::uninterpretable_data{});
 
@@ -339,7 +340,7 @@ private:
                 std::vector<std::byte> record_bytes(record_size);
                 m_stream_reader.read(record_bytes);
                 return binary::reader([bytes = std::move(record_bytes), pos = 0](std::span<std::byte> dest) mutable {
-                    throw_if(pos + dest.size() > bytes.size(), "Reading past record boundary", errors::uninterpretable_data{});
+                    DF0_THROW_IF(pos + dest.size() > bytes.size(), "Reading past record boundary", errors::uninterpretable_data{});
                     std::memcpy(dest.data(), bytes.data() + pos, dest.size());
                     pos += dest.size();
                 });
@@ -548,7 +549,7 @@ private:
                     parseColumn(record_reader, text);
                     uint32_t str_index = record_reader.read_little_endian<uint32_t>();
                     if (str_index >= content().m_shared_strings.size())
-                        emit_message(make_error_ptr("Detected reference to string that does not exist", str_index, content().m_shared_strings.size()));
+                        emit_message(DF0_MAKE_ERROR_PTR("Detected reference to string that does not exist", str_index, content().m_shared_strings.size()));
                     else
                         text += content().m_shared_strings[str_index];
                 }
@@ -638,7 +639,7 @@ private:
     {
         audit::scope audit_scope{auditor(), audit::no_context};
         text.reserve(1024 * 1024);
-        throw_if (!unzip.loadDirectory(), "Error loading zip directory");
+        DF0_THROW_IF (!unzip.loadDirectory(), "Error loading zip directory");
         try
         {
             parseSharedStrings(unzip);
@@ -661,7 +662,7 @@ private:
     {
         audit::scope audit_scope{auditor(), audit::no_context};
         std::string data;
-        throw_if (!unzip.read("docProps/app.xml", &data), "Error reading docProps/app.xml", errors::uninterpretable_data{});
+        DF0_THROW_IF (!unzip.read("docProps/app.xml", &data), "Error reading docProps/app.xml", errors::uninterpretable_data{});
         if (data.find("<TitlesOfParts>") != std::string::npos && data.find("</TitlesOfParts>") != std::string::npos)
         {
             data.erase(data.find("</TitlesOfParts>"));
@@ -671,7 +672,7 @@ private:
                 metadata.page_count = strtol(data.c_str() + pages_count_start + 17, NULL, 10);
         }
         data.clear();
-        throw_if (!unzip.read("docProps/core.xml", &data), "Error reading docProps/core.xml");
+        DF0_THROW_IF (!unzip.read("docProps/core.xml", &data), "Error reading docProps/core.xml");
         bool author_exist = data.find("<dc:creator/>") == std::string::npos && data.find("<dc:creator") != std::string::npos;
         if (author_exist)
         {

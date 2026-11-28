@@ -30,6 +30,7 @@
 #include "odf_ooxml_export.h"
 #include <algorithm>
 #include <concepts>
+#include <exception>
 #include <functional>
 #include <map>
 #include <stack>
@@ -846,7 +847,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFObject(
 	std::string content;
 	if (!zipfile->read(content_fn, &content))
 	{
-		emit_message_impl(make_error_ptr("Error reading file", content_fn));
+		emit_message_impl(DF0_MAKE_ERROR_PTR("Error reading file", content_fn));
 		return;
 	}
 	std::string object_text;
@@ -856,7 +857,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFObject(
 	}
 	catch (const std::exception&)
 	{
-		emit_message_impl(make_nested_ptr(std::current_exception(), make_error("Error parsing file", content_fn)));
+		emit_message_impl(make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error parsing file", content_fn)));
 	}
 	text += object_text;
 }
@@ -975,7 +976,7 @@ void common_xml_document_parser<safety_level, auditor_type>::extractText(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error("Parsing XML failed"));
+		std::throw_with_nested(DF0_MAKE_ERROR("Parsing XML failed"));
 	}
 }
 
@@ -1016,7 +1017,7 @@ void common_xml_document_parser<safety_level, auditor_type>::parseODFMetadata(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error("Error parsing ODF metadata"));
+		std::throw_with_nested(DF0_MAKE_ERROR("Error parsing ODF metadata"));
 	}
 }
 

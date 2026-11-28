@@ -23,10 +23,12 @@
 #include "error_tags.h"
 #include "file_extension.h"
 #include "throw_if.h"
+#include "make_error.h"
 #include "named.h"
 #include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <span>
 #include <stack>
@@ -448,7 +450,7 @@ continuation parser<auditor_type>::operator()(
     }
     catch (const std::exception& e)
     {
-        std::throw_with_nested(make_error("DOC parsing failed"));
+        std::throw_with_nested(DF0_MAKE_ERROR("DOC parsing failed"));
     }
     return continuation::proceed;
 }

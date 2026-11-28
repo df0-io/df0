@@ -31,6 +31,7 @@
 #include "json/value.hpp"
 #include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>
+#include <exception>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -49,7 +50,7 @@ inline std::string model_to_string(openai::embed_model m)
 		case openai::embed_model::text_embedding_3_small: return "text-embedding-3-small";
 		case openai::embed_model::text_embedding_3_large: return "text-embedding-3-large";
 		case openai::embed_model::text_embedding_ada_002: return "text-embedding-ada-002";
-		default: throw make_error("Unknown model", m, errors::program_logic{});
+		default: throw DF0_MAKE_ERROR("Unknown model", m, errors::program_logic{});
 	}
 }
 
@@ -92,7 +93,7 @@ std::string post_embedding_request(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error(query));
+		std::throw_with_nested(DF0_MAKE_ERROR(query));
 	}
 	return response_stream.str();
 }
@@ -120,7 +121,7 @@ std::vector<double> parse_embedding_response(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error(response));
+		std::throw_with_nested(DF0_MAKE_ERROR(response));
 	}
 }
 
@@ -196,7 +197,7 @@ continuation embed<auditor_type>::operator()(
 	if (!msg->is<data_source>())
 		return emit_message(std::move(msg));
 	const data_source& data = msg->get<data_source>();
-	throw_if (!data.has_highest_confidence_mime_type_in({mime_type{"text/plain"}}), errors::program_logic{});
+	DF0_THROW_IF (!data.has_highest_confidence_mime_type_in({mime_type{"text/plain"}}), errors::program_logic{});
 	std::string data_str = data.string();
 	auto auditor_ref = this->auditor();
 	std::vector<double> embedding_vector =

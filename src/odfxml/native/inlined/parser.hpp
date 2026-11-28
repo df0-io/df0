@@ -23,6 +23,7 @@
 #include "safety_policy.h"
 #include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>
+#include <exception>
 
 namespace df0
 {
@@ -201,7 +202,7 @@ void parser<safety_level, auditor_type>::parse(
 	}
 	catch (const std::exception&)
 	{
-		std::throw_with_nested(make_error("Extracting text failed"));
+		std::throw_with_nested(DF0_MAKE_ERROR("Extracting text failed"));
 	}
 	emit_message(document::close_document{});
 }
@@ -255,7 +256,7 @@ continuation parser<safety_level, auditor_type>::operator()(
     }
     catch (const std::exception&)
     {
-        std::throw_with_nested(make_error("ODF Flat XML parsing failed"));
+        std::throw_with_nested(DF0_MAKE_ERROR("ODF Flat XML parsing failed"));
     }
 
     return continuation::proceed;

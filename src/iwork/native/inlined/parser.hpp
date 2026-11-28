@@ -35,6 +35,7 @@
 
 #include <cmath>
 #include <concepts>
+#include <exception>
 #include <functional>
 #include <list>
 #include <map>
@@ -268,7 +269,7 @@ std::string find_main_xml_file(
 		return "index.apxl";
 	if (unzip.exists("presentation.apxl"))
 		return "presentation.apxl";
-	throw make_error("None of the following files (index.xml, index.apxl, presentation.apxl) could be found.", errors::uninterpretable_data{});
+	throw DF0_MAKE_ERROR("None of the following files (index.xml, index.apxl, presentation.apxl) could be found.", errors::uninterpretable_data{});
 }
 
 inline const std::vector<mime_type>& iwork_supported_mime_types()
@@ -368,14 +369,14 @@ private:
 				readed = 0;
 				return;
 			}
-			throw_if (!m_zipfile->readChunk(m_xml_file, chunk, len, readed), m_xml_file, len);
+			DF0_THROW_IF (!m_zipfile->readChunk(m_xml_file, chunk, len, readed), m_xml_file, len);
 			if (readed != len)	//we have reached the end
 				m_done = true;
-			throw_if (error_if_no_data && readed == 0, "Unexpected end of file", errors::uninterpretable_data{});
+			DF0_THROW_IF (error_if_no_data && readed == 0, "Unexpected end of file", errors::uninterpretable_data{});
 		}
 		catch (const std::exception&)
 		{
-			std::throw_with_nested(make_error(m_xml_file));
+			std::throw_with_nested(DF0_MAKE_ERROR(m_xml_file));
 		}
 	};
 
@@ -1975,14 +1976,14 @@ private:
 					if (auto creation_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{m_creation_date}))
 						m_metadata->creation_date = creation_date;
 					else
-						non_fatal_error_handler(make_error_ptr("Error occurred during parsing date", m_creation_date));
+						non_fatal_error_handler(DF0_MAKE_ERROR_PTR("Error occurred during parsing date", m_creation_date));
 					}
 					if (m_last_modify_date.length() > 0)
 					{
 					if (auto last_modification_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{m_last_modify_date}))
 						m_metadata->last_modification_date = last_modification_date;
 					else
-						non_fatal_error_handler(make_error_ptr("Error occurred during parsing date", m_last_modify_date));
+						non_fatal_error_handler(DF0_MAKE_ERROR_PTR("Error occurred during parsing date", m_last_modify_date));
 					}
 					return;
 				}
@@ -2137,15 +2138,15 @@ private:
 			metadata,
 			auditor());
 
-		throw_if (!zipfile.loadDirectory());
-		throw_if (getIWorkType(xml_reader) == iwork_content::encrypted, errors::file_encrypted{});
+		DF0_THROW_IF (!zipfile.loadDirectory());
+		DF0_THROW_IF (getIWorkType(xml_reader) == iwork_content::encrypted, errors::file_encrypted{});
 		try
 		{
 			metadata_content.ParseMetaData(non_fatal_error_handler);
 		}
 		catch (const std::exception& ex)
 		{
-			std::throw_with_nested(make_error("ParseMetaData() failed"));
+			std::throw_with_nested(DF0_MAKE_ERROR("ParseMetaData() failed"));
 		}
 	}
 
@@ -2192,9 +2193,9 @@ private:
 			xml_reader,
 			auditor());
 
-		throw_if (!zipfile.loadDirectory());
+		DF0_THROW_IF (!zipfile.loadDirectory());
 		typename iwork_content::iwork_type iwork_type = getIWorkType(xml_reader);
-		throw_if (iwork_type == iwork_content::encrypted, errors::file_encrypted{});
+		DF0_THROW_IF (iwork_type == iwork_content::encrypted, errors::file_encrypted{});
 		iwork_content.setType(iwork_type);
 		text.clear();
 		try
@@ -2203,7 +2204,7 @@ private:
 		}
 		catch (const std::exception& ex)
 		{
-			std::throw_with_nested(make_error("ParseXmlData() failed"));
+			std::throw_with_nested(DF0_MAKE_ERROR("ParseXmlData() failed"));
 		}
 		if (iwork_content.m_header.length() > 0)
 		{
@@ -2246,7 +2247,7 @@ void parser<auditor_type>::parse(
 	}
 	catch (const std::exception&)
 	{
-		std::throw_with_nested(make_error("zip_reader::unzip() failed"));
+		std::throw_with_nested(DF0_MAKE_ERROR("zip_reader::unzip() failed"));
 	}
 	try
 	{
@@ -2269,7 +2270,7 @@ void parser<auditor_type>::parse(
 	}
 	catch (const std::exception& ex)
 	{
-		std::throw_with_nested(make_error("Error parsing iWork main xml file"));
+		std::throw_with_nested(DF0_MAKE_ERROR("Error parsing iWork main xml file"));
 	}
 }
 
