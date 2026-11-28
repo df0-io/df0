@@ -24,6 +24,7 @@
 #include "nested_exception.h"
 #include "serialization_message.h"
 #include <concepts>
+#include <exception>
 #include <optional>
 #include <string.h>
 
@@ -216,7 +217,7 @@ void parser<auditor_type>::parse(const data_source& data, const message_callback
 		std::optional<std::string> detected_encoding = charset_detector{}.detect(content);
 		if (!detected_encoding)
 		{
-			emit_message(make_error_ptr("Could not detect charset"));
+			emit_message(DF0_MAKE_ERROR_PTR("Could not detect charset"));
 			encoding = "ASCII"; // Assume ASCII as a fallback
 			content = plain_text::detail::sequences_of_printable_characters(
 				content, 4, '\n', auditor()); // Extract printable sequences
@@ -235,7 +236,7 @@ void parser<auditor_type>::parse(const data_source& data, const message_callback
 			}
 			catch (std::exception&)
 			{
-				emit_message(make_nested_ptr(std::current_exception(), make_error("Cannot convert text to UTF-8", encoding)));
+				emit_message(make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Cannot convert text to UTF-8", encoding)));
 				if (converter)
 					delete converter;
 				converter = NULL;
@@ -256,7 +257,7 @@ void parser<auditor_type>::parse(const data_source& data, const message_callback
 		if (converter)
 			delete converter;
 		converter = NULL;
-		std::throw_with_nested(make_error("Error converting text to UTF-8"));
+		std::throw_with_nested(DF0_MAKE_ERROR("Error converting text to UTF-8"));
 	}
 	bool parse_paragraphs_enabled = m_parse_paragraphs.v;
 	bool parse_lines_enabled = m_parse_lines.v;
@@ -343,7 +344,7 @@ continuation parser<auditor_type>::operator()(message_ptr msg, const message_cal
   }
   catch (const std::exception& e)
   {
-    std::throw_with_nested(make_error("Parsing failed"));
+    std::throw_with_nested(DF0_MAKE_ERROR("Parsing failed"));
   }
   return continuation::proceed;
 }

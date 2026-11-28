@@ -39,6 +39,7 @@
 #include "zip_reader.h"
 #include <concepts>
 #include <cstdlib>
+#include <exception>
 #include <map>
 #include <mutex>
 #include <regex>
@@ -85,7 +86,7 @@ inline std::string locate_main_file(const zip_reader& zipfile)
 		return "xl/workbook.xml";
 	if (zipfile.exists("ppt/presentation.xml"))
 		return "ppt/presentation.xml";
-	throw make_error("No content.xml, no word/document.xml and no ppt/presentation.xml", errors::uninterpretable_data{});
+	throw DF0_MAKE_ERROR("No content.xml, no word/document.xml and no ppt/presentation.xml", errors::uninterpretable_data{});
 }
 
 } // namespace df0::odf_ooxml::detail
@@ -418,7 +419,7 @@ void parser<safety_level, auditor_type>::onOOXMLCommentReference(
 		emit_message(document::comment{.author = c.m_author, .time = c.m_time, .comment = c.m_text});
 	}
 	else
-		emit_message(make_error_ptr("Comment not found, skipping", comment_id));
+		emit_message(DF0_MAKE_ERROR_PTR("Comment not found, skipping", comment_id));
 }
 
 template <safety_policy safety_level, typename auditor_type>
@@ -439,7 +440,7 @@ void parser<safety_level, auditor_type>::onOOXMLHyperlink(
 		emit_message(document::close_link{});
 	}
 	else
-		emit_message(make_error_ptr("Relationship not found, skipping", rid));
+		emit_message(DF0_MAKE_ERROR_PTR("Relationship not found, skipping", rid));
 }
 
 template <safety_policy safety_level, typename auditor_type>
@@ -492,7 +493,7 @@ void parser<safety_level, auditor_type>::assertODFFileIsNotEncrypted(zip_reader&
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	std::string content;
-	throw_if (zipfile.exists("META-INF/manifest.xml")
+	DF0_THROW_IF (zipfile.exists("META-INF/manifest.xml")
 		&& zipfile.read("META-INF/manifest.xml", &content)
 		&& content.find("manifest:encryption-data") != std::string::npos,
 		errors::file_encrypted{});
@@ -503,7 +504,7 @@ void parser<safety_level, auditor_type>::readOOXMLComments(zip_reader& zipfile, 
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
-	throw_if (!zipfile.read("word/comments.xml", &content), "Error reading word/comments.xml");
+	DF0_THROW_IF (!zipfile.read("word/comments.xml", &content), "Error reading word/comments.xml");
 	std::string xml;
 	if (mode == FIX_XML)
 	{
@@ -534,7 +535,7 @@ void parser<safety_level, auditor_type>::readOOXMLComments(zip_reader& zipfile, 
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error("Error parsing word/comments.xml."));
+		std::throw_with_nested(DF0_MAKE_ERROR("Error parsing word/comments.xml."));
 	}
 }
 
@@ -543,7 +544,7 @@ void parser<safety_level, auditor_type>::readOOXMLRelationships(zip_reader& zipf
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
-	throw_if (!zipfile.read("word/_rels/document.xml.rels", &content), "Error reading word/_rels/document.xml.rels");
+	DF0_THROW_IF (!zipfile.read("word/_rels/document.xml.rels", &content), "Error reading word/_rels/document.xml.rels");
 	std::string xml;
 	if (mode == FIX_XML)
 	{
@@ -570,7 +571,7 @@ void parser<safety_level, auditor_type>::readOOXMLRelationships(zip_reader& zipf
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error("Error parsing word/_rels/document.xml.rels."));
+		std::throw_with_nested(DF0_MAKE_ERROR("Error parsing word/_rels/document.xml.rels."));
 	}
 }
 
@@ -579,7 +580,7 @@ void parser<safety_level, auditor_type>::readStyles(zip_reader& zipfile, xml_par
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
-	throw_if (!zipfile.read("styles.xml", &content), "Error reading styles.xml");
+	DF0_THROW_IF (!zipfile.read("styles.xml", &content), "Error reading styles.xml");
 	std::string xml;
 	if (mode == FIX_XML)
 	{
@@ -598,7 +599,7 @@ void parser<safety_level, auditor_type>::readStyles(zip_reader& zipfile, xml_par
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error("Error parsing styles.xml."));
+		std::throw_with_nested(DF0_MAKE_ERROR("Error parsing styles.xml."));
 	}
 }
 
@@ -642,7 +643,7 @@ void parser<safety_level, auditor_type>::parse(
 		}
 		catch (const std::exception&)
 		{
-			std::throw_with_nested(make_error("Invalid file structure"));
+			std::throw_with_nested(DF0_MAKE_ERROR("Invalid file structure"));
 		}
 		emit_message(document::document{.metadata=[this, &zipfile](){ return metaData(zipfile);}});
 		// ODF specification requires skipping blank nodes for content.xml.
@@ -659,7 +660,7 @@ void parser<safety_level, auditor_type>::parse(
 			}
 			catch (const std::exception&)
 			{
-				emit_message(make_nested_ptr(std::current_exception(), make_error("Error parsing comments.")));
+				emit_message(make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error parsing comments.")));
 			}
 		}
 		if (zipfile.exists("word/_rels/document.xml.rels"))
@@ -670,7 +671,7 @@ void parser<safety_level, auditor_type>::parse(
 			}
 			catch (const std::exception&)
 			{
-				emit_message(make_nested_ptr(std::current_exception(), make_error("Error parsing relationships.")));
+				emit_message(make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error parsing relationships.")));
 			}
 		}
 		if (zipfile.exists("styles.xml"))
@@ -678,7 +679,7 @@ void parser<safety_level, auditor_type>::parse(
 		std::string content;
 		if (main_file_name == "ppt/presentation.xml")
 		{
-			throw_if (!zipfile.loadDirectory());
+			DF0_THROW_IF (!zipfile.loadDirectory());
 			for (int i = 1; zipfile.read("ppt/slides/slide" + std::to_string(i) + ".xml", &content) && i < 2500; i++)
 			{
 				try
@@ -688,7 +689,7 @@ void parser<safety_level, auditor_type>::parse(
 				}
 				catch (const std::exception&)
 				{
-					std::throw_with_nested(make_error(std::make_pair("file_name", "ppt/slides/slide" + std::to_string(i) + ".xml")));
+					std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "ppt/slides/slide" + std::to_string(i) + ".xml")));
 				}
 			}
 		}
@@ -709,7 +710,7 @@ void parser<safety_level, auditor_type>::parse(
 				else if (mode == PARSE_XML)
 					xml = content;
 				else
-					throw_if(mode == STRIP_XML, "Stripping XML is not possible for xlsx files", errors::program_logic{});
+					DF0_THROW_IF(mode == STRIP_XML, "Stripping XML is not possible for xlsx files", errors::program_logic{});
 				try
 				{
 					xml::reader<safety_level> xml_reader(xml, blanks());
@@ -727,7 +728,7 @@ void parser<safety_level, auditor_type>::parse(
 				}
 				catch (const std::exception&)
 				{
-					std::throw_with_nested(make_error(std::make_pair("file_name", "xl/sharedStrings.xml")));
+					std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "xl/sharedStrings.xml")));
 				}
 			}
 			for (int i = 1; zipfile.read("xl/worksheets/sheet" + std::to_string(i) + ".xml", &content); i++)
@@ -739,13 +740,13 @@ void parser<safety_level, auditor_type>::parse(
 				}
 				catch (const std::exception&)
 				{
-					std::throw_with_nested(make_error(std::make_pair("file_name", "xl/worksheets/sheet" + std::to_string(i) + ".xml")));
+					std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "xl/worksheets/sheet" + std::to_string(i) + ".xml")));
 				}
 			}
 		}
 		else
 		{
-			throw_if(!zipfile.read(main_file_name, &content), "Error reading XML file from ZIP file", main_file_name);
+			DF0_THROW_IF(!zipfile.read(main_file_name, &content), "Error reading XML file from ZIP file", main_file_name);
 			try
 			{
 				std::string text;
@@ -753,14 +754,14 @@ void parser<safety_level, auditor_type>::parse(
 			}
 			catch (const std::exception&)
 			{
-				std::throw_with_nested(make_error(main_file_name));
+				std::throw_with_nested(DF0_MAKE_ERROR(main_file_name));
 			}
 		}
 		emit_message(document::close_document{});
 	}
 	catch (const std::exception&)
 	{
-		throw_if(
+		DF0_THROW_IF(
 			df0::office::crypto::native::inlined::detector::is_encrypted(data),
 			errors::file_encrypted{},
 			"Microsoft Office Document Cryptography");
@@ -777,20 +778,20 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip_reader& zi
 	{
 		assertODFFileIsNotEncrypted(zipfile);
 		std::string meta_xml;
-		throw_if (!zipfile.read("meta.xml", &meta_xml), "Error reading XML file from ZIP file", std::make_pair("file_name", "meta.xml"));
+		DF0_THROW_IF (!zipfile.read("meta.xml", &meta_xml), "Error reading XML file from ZIP file", std::make_pair("file_name", "meta.xml"));
 		try
 		{
 			parseODFMetadata(meta_xml, meta);
 		}
 		catch (const std::exception&)
 		{
-			std::throw_with_nested(make_error(std::make_pair("file_name", "meta.xml")));
+			std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "meta.xml")));
 		}
 	}
 	else if (zipfile.exists("docProps/core.xml"))
 	{
 		std::string core_xml;
-		throw_if (!zipfile.read("docProps/core.xml", &core_xml), "Error reading XML file from ZIP file", std::make_pair("file_name", "docProps/core.xml"));
+		DF0_THROW_IF (!zipfile.read("docProps/core.xml", &core_xml), "Error reading XML file from ZIP file", std::make_pair("file_name", "docProps/core.xml"));
 		try
 		{
 			xml::reader<safety_level> xml_reader(core_xml, blanks());
@@ -808,11 +809,11 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip_reader& zi
 		}
 		catch (const std::exception&)
 		{
-			std::throw_with_nested(make_error(std::make_pair("file_name", "docProps/core.xml")));
+			std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "docProps/core.xml")));
 		}
 
 		std::string app_xml;
-		throw_if (!zipfile.read("docProps/app.xml", &app_xml), "Error reading XML file from ZIP file", std::make_pair("file_name", "docProps/app.xml"));
+		DF0_THROW_IF (!zipfile.read("docProps/app.xml", &app_xml), "Error reading XML file from ZIP file", std::make_pair("file_name", "docProps/app.xml"));
 		try
 		{
 			xml::reader<safety_level> app_stream(app_xml, blanks());
@@ -826,7 +827,7 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip_reader& zi
 		}
 		catch (const std::exception&)
 		{
-			std::throw_with_nested(make_error(std::make_pair("file_name", "docProps/app.xml")));
+			std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "docProps/app.xml")));
 		}
 	}
 	if (!meta.page_count)

@@ -364,7 +364,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -380,7 +380,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -417,7 +417,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -432,7 +432,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -450,7 +450,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -468,7 +468,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -484,7 +484,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -499,7 +499,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -519,7 +519,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -538,7 +538,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -555,7 +555,7 @@ private:
                 }
                 catch (const std::exception& e)
                 {
-                    std::throw_with_nested(make_error(record.m_type));
+                    std::throw_with_nested(DF0_MAKE_ERROR(record.m_type));
                 }
                 break;
             }
@@ -582,7 +582,7 @@ private:
             }
             catch (const std::exception&)
             {
-                std::throw_with_nested(make_error(std::make_pair("file_name", "xl/sharedStrings.bin")));
+                std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "xl/sharedStrings.bin")));
             }
             try
             {
@@ -591,7 +591,7 @@ private:
             }
             catch (const std::exception&)
             {
-                std::throw_with_nested(make_error(std::make_pair("file_name", "xl/sharedStrings.bin")));
+                std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "xl/sharedStrings.bin")));
             }
         }
         unzip.closeReadingFileForChunks();
@@ -614,7 +614,7 @@ private:
                 }
                 catch (const std::exception&)
                 {
-                    std::throw_with_nested(make_error(sheet_file_name));
+                    std::throw_with_nested(DF0_MAKE_ERROR(sheet_file_name));
                 }
                 try
                 {
@@ -623,7 +623,7 @@ private:
                 }
                 catch (const std::exception&)
                 {
-                    std::throw_with_nested(make_error(sheet_file_name));
+                    std::throw_with_nested(DF0_MAKE_ERROR(sheet_file_name));
                 }
             }
             unzip.closeReadingFileForChunks();
@@ -646,7 +646,7 @@ private:
         }
         catch (const std::exception&)
         {
-            std::throw_with_nested(make_error("parseSharedStrings() failed"));
+            std::throw_with_nested(DF0_MAKE_ERROR("parseSharedStrings() failed"));
         }
         try
         {
@@ -654,7 +654,7 @@ private:
         }
         catch (const std::exception&)
         {
-            std::throw_with_nested(make_error("parseWorksheets() failed"));
+            std::throw_with_nested(DF0_MAKE_ERROR("parseWorksheets() failed"));
         }
     }
 
@@ -736,7 +736,7 @@ private:
         }
         catch (const std::exception&)
         {
-            std::throw_with_nested(make_error("Error reading metadata"));
+            std::throw_with_nested(DF0_MAKE_ERROR("Error reading metadata"));
         }
         return metadata;
     }
@@ -758,8 +758,8 @@ private:
         catch (const std::exception&)
         {
             if (df0::office::crypto::native::inlined::detector::is_encrypted(data))
-                std::throw_with_nested(make_error(errors::file_encrypted{}, "Microsoft Office Document Cryptography"));
-            std::throw_with_nested(make_error("Failed to open zip archive"));
+                std::throw_with_nested(DF0_MAKE_ERROR(errors::file_encrypted{}, "Microsoft Office Document Cryptography"));
+            std::throw_with_nested(DF0_MAKE_ERROR("Failed to open zip archive"));
         }
         try
         {
@@ -767,7 +767,7 @@ private:
         }
         catch (const std::exception&)
         {
-            std::throw_with_nested(make_error("Error parsing XLSB"));
+            std::throw_with_nested(DF0_MAKE_ERROR("Error parsing XLSB"));
         }
         emit_message(document::text{.text = text});
         emit_message(document::close_document{});

@@ -338,7 +338,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
     {
         size_t diff = record_pos - record_sizes[record_index];
         if (diff > 0)
-            emit_message(make_error_ptr("XLUnicodeString starts after record boundary", diff));
+            emit_message(DF0_MAKE_ERROR_PTR("XLUnicodeString starts after record boundary", diff));
         record_pos = diff;
         record_index++;
     }
@@ -414,7 +414,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
             return dest;
         }
         if (record_pos > record_sizes[record_index])
-            emit_message(make_error_ptr("Record boundary crossed.", record_pos, record_sizes[record_index]));
+            emit_message(DF0_MAKE_ERROR_PTR("Record boundary crossed.", record_pos, record_sizes[record_index]));
         if (record_pos == record_sizes[record_index])
         {
             audit::scope audit_scope{auditor(), audit::no_context};
@@ -431,7 +431,7 @@ std::string parser<auditor_type>::parseXLUnicodeString(
                 return dest;
             }
             if ((*s) != 0 && (*s) != 1)
-                emit_message(make_error_ptr("Incorrect XLUnicodeString flag.", *s));
+                emit_message(DF0_MAKE_ERROR_PTR("Incorrect XLUnicodeString flag.", *s));
             char_size = ((*s) & 0x01) ? 2 : 1;
             if (char_size == 2)
             {

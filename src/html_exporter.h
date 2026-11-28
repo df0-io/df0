@@ -82,7 +82,7 @@ continuation html_exporter<auditor_type>::operator()(message_ptr msg, const mess
 	m_writer.write_to(msg, *m_stream);
 	if (msg->is<document::close_document>())
 	{
-		throw_if(m_nested_docs_level <= 0, errors::program_logic{});
+		DF0_THROW_IF(m_nested_docs_level <= 0, errors::program_logic{});
 		--m_nested_docs_level;
 		if (m_nested_docs_level == 0)
 		{

@@ -143,7 +143,7 @@ continuation parser<safety_level, auditor_type>::operator()(
 	}
 	catch (const std::exception& e)
 	{
-		std::throw_with_nested(make_error("XML parsing failed"));
+		std::throw_with_nested(DF0_MAKE_ERROR("XML parsing failed"));
 	}
 	return continuation::proceed;
 }

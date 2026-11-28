@@ -104,7 +104,7 @@ continuation embed<auditor_type>::operator()(
         return emit_message(std::move(msg));
 
     const data_source& data = msg->get<data_source>();
-    throw_if(!data.has_highest_confidence_mime_type_in({mime_type{"text/plain"}}), "Input for ai::embed must be text/plain", errors::program_logic{});
+    DF0_THROW_IF(!data.has_highest_confidence_mime_type_in({mime_type{"text/plain"}}), "Input for ai::embed must be text/plain", errors::program_logic{});
     std::string data_str = data.string();
 
     std::string prefixed_input = m_prefix + data_str;

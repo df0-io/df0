@@ -145,7 +145,7 @@ bool reader<safety_level>::read_next() const
 		if (api_result == 0) // EOF
 			return false;
 
-		throw_if(api_result != 1, "xmlTextReaderRead failed", errors::uninterpretable_data{});
+		DF0_THROW_IF(api_result != 1, "xmlTextReaderRead failed", errors::uninterpretable_data{});
 	}
 	while (should_skip());
 	return true;
