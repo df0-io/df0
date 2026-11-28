@@ -13,7 +13,15 @@ add_library(df0_openai SHARED
     openai/native/inlined/translate_to.cpp)
 
 find_package(Boost REQUIRED COMPONENTS json)
-target_link_libraries(df0_openai PRIVATE df0_base64 df0_core df0_ai df0_http Boost::json)
+target_link_libraries(df0_openai
+    PUBLIC
+        df0_base64
+        df0_ai
+        df0_http
+    PRIVATE
+        df0_core
+        Boost::json
+)
 
 install(TARGETS df0_openai EXPORT df0_targets)
 if(MSVC)
