@@ -260,7 +260,7 @@ public:
             m_table_state.push(table_state::in_table);
         }
 
-        throw_if(
+        DF0_THROW_IF(
             m_table_state.top() != table_state::in_table,
             errors::uninterpretable_data{});
 
@@ -270,7 +270,7 @@ public:
 
     void on_table_row_end() override
     {
-        throw_if(m_table_state.empty(), errors::uninterpretable_data{});
+        DF0_THROW_IF(m_table_state.empty(), errors::uninterpretable_data{});
 
         if (m_table_state.top() == table_state::in_cell)
         {
@@ -278,7 +278,7 @@ public:
             m_table_state.pop();
         }
 
-        throw_if(
+        DF0_THROW_IF(
             m_table_state.empty() ||
             m_table_state.top() != table_state::in_row,
             errors::uninterpretable_data{});
@@ -289,7 +289,7 @@ public:
 
     void on_table_cell_start() override
     {
-        throw_if(
+        DF0_THROW_IF(
             m_table_state.empty() ||
             m_table_state.top() != table_state::in_row,
             errors::uninterpretable_data{});
@@ -307,7 +307,7 @@ public:
             m_table_state.pop();
         }
 
-        throw_if(
+        DF0_THROW_IF(
             m_table_state.empty() ||
             m_table_state.top() != table_state::in_cell,
             errors::uninterpretable_data{});
