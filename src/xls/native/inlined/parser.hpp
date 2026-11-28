@@ -962,7 +962,7 @@ void parser<auditor_type>::parseXLS(ole_stream_reader& reader, std::string& text
         catch (const std::exception&)
         {
             if (text.length() == 0)
-                std::throw_with_nested(make_error("Type of record could not be read"));
+                std::throw_with_nested(DF0_MAKE_ERROR("Type of record could not be read"));
             else
                 emit_message(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Type of record could not be read")));
             break;
@@ -980,7 +980,7 @@ void parser<auditor_type>::parseXLS(ole_stream_reader& reader, std::string& text
         catch (const std::exception&)
         {
             if (text.length() == 0)
-                std::throw_with_nested(make_error("Length of record could not be read"));
+                std::throw_with_nested(DF0_MAKE_ERROR("Length of record could not be read"));
             else
                 emit_message(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Length of record could not be read")));
             break;
