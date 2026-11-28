@@ -159,7 +159,7 @@ Additionally, the SDK provides functionality to convert a MIME type back to a fi
 
 - **Equipped with a high-grade, scriptable, and trainable local OCR** that has LSTM neural networks-based character recognition OCR capabilities in more than 100 languages and multiple languages in single picture.
 
-- HTTP::post transformer: Facilitate **seamless communication with external HTTP APIs or services**, enabling data exchange and integration with external systems.
+- `http::post` transformer: Facilitate **seamless communication with external HTTP APIs or services**, enabling data exchange and integration with external systems.
 
 - HTTP Server: **Host your own data processing pipelines as HTTP services easily**. The built-in `http::server` allows you to expose any processing pipeline as an HTTP endpoint, enabling you to build powerful microservices for data processing.
 
@@ -402,7 +402,7 @@ ensure(out_stream.str()).contains("Data processing refers to the activities");
 Parse all files in any format inside archives (ZIP, TAR, RAR, GZ, BZ2, XZ) recursively:
 
 ```cpp
-std::filesystem::path("test.zip") | content_type::detector{} | archives_parser{} | office_formats_parser{} | ocr_parser{} | plain_text_exporter() | std::cout;
+std::filesystem::path("test.zip") | content_type::detector{} | archive::parser{} | office_formats_parser{} | ocr_parser{} | plain_text_exporter() | std::cout;
 ```
 [Full example](https://docs.df0.io/en/latest/parse_archives_8cpp-example.html)
 
@@ -999,8 +999,8 @@ Error: "triggering_condition: impl().ArchiveFile == NULL"
 in void df0::zip_reader::open()
 at /home/john/work/df0/src/zip_reader.cpp:146
 with context "Could not open zip archive"
-wrapping at: void df0::pimpl_impl<df0::xlsb_parser>::parse(const df0::data_source&, const df0::message_callbacks&)
-at /home/john/work/df0/src/xlsb_parser.cpp:700
+wrapping at: void df0::xlsb::native::inlined::parser<df0::audit::null_auditor>::parse(const df0::data_source&, const df0::message_callbacks&)
+at /home/john/work/df0/src/xlsb/native/inlined/parser.hpp:700
 with context "file encrypted error tag"
 with context "Microsoft Office Document Cryptography"
 ```
