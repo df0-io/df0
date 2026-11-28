@@ -15,7 +15,7 @@
 using namespace df0;
 using namespace testing;
 
-TEST(txt_parser, lines)
+TEST(plain_text_parser, lines)
 {
     std::vector<message_ptr> msgs;
     std::string test_input {"Line ends with LF\nLine ends with CR\rLine ends with CRLF\r\nLine without EOL"};
@@ -62,7 +62,7 @@ TEST(txt_parser, lines)
     ));
 }
 
-TEST(txt_parser, paragraphs)
+TEST(plain_text_parser, paragraphs)
 {
     std::vector<message_ptr> msgs;
     df0::data_source{
