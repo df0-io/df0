@@ -301,7 +301,7 @@ Every object in the chain is a pipeline element with a compile-time role:
 
 When connected with `operator|`, each element receives messages and can emit further messages. The pipeline is inspired by C++20 ranges and value-oriented data processing.
 
-Callables can be attached directly as transformers. They are automatically wrapped by `pipeline::function_transformer`, while concrete steps remain noun-style objects such as `plain_text_exporter{}` or `pdf_parser{}`.
+Callables can be attached directly as transformers. They are automatically wrapped by `pipeline::function_transformer`, while concrete steps remain noun-style objects such as `plain_text_exporter{}` or `pdf::parser{}`.
 
 ### Message-driven information flow
 
@@ -943,10 +943,10 @@ The [errors::base](https://docs.df0.io/en/latest/structdf0_1_1errors_1_1base.htm
 
 #### Embedded context variable names and triggering expressions
 
-Error contexts include stringified context variable names and triggering C++ expressions, providing valuable information for diagnosing and handling errors via `make_error` and `throw_if` macros.
+Error contexts include stringified context variable names and triggering C++ expressions, providing valuable information for diagnosing and handling errors via `DF0_MAKE_ERROR` and `DF0_THROW_IF` macros.
 
 For example:  
-`throw_if(x < 0 || y < 0, x, y)` gives, on failure, an exception chain with `std::make_pair("triggering_expression", "x < 0 || y < 0")`, `std::make_pair("x", x)`, and `std::make_pair("y", y)`.
+`DF0_THROW_IF(x < 0 || y < 0, x, y)` gives, on failure, an exception chain with `std::make_pair("triggering_expression", "x < 0 || y < 0")`, `std::make_pair("x", x)`, and `std::make_pair("y", y)`.
 
 #### Categorized and tagged errors
 
