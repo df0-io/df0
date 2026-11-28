@@ -936,7 +936,7 @@ In addition to `std::nested_exception`, `std::exception_ptr`, and `std::throw_wi
 Context values are type-safe, meaning any type, including custom types, can be used in the context value. The context is built from original C++ types, and context objects can be accessed during the error handling process.
 
 The [errors::impl](https://docs.df0.io/en/latest/structdf0_1_1errors_1_1impl.html) structure template provides an implementation of the context value mechanism, including support for custom types. It is recommended to use the `make_error` macro for construction:  
-`throw make_error(custom_type_value);`.
+`throw DF0_MAKE_ERROR(custom_type_value);`.
 
 The [errors::base](https://docs.df0.io/en/latest/structdf0_1_1errors_1_1base.html) structure provides a base class for all error types for easy error handling:  
 `catch (const df0::errors::base& e) { ... }`.
