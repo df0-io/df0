@@ -33,6 +33,7 @@
 #include <pdfium/fpdf_text.h>
 #include <pdfium/fpdf_edit.h>
 #include "serialization_data_source.h" // IWYU pragma: keep
+#include "serialization_message.h" // IWYU pragma: keep
 #include <set>
 #include <stack>
 #include <stdlib.h>
