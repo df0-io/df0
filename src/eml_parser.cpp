@@ -26,6 +26,7 @@
 #include "audit/entry.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include "named.h"
 #include <mailio/message.hpp>
 #include <mailio/mime.hpp>
@@ -607,5 +608,6 @@ attributes::metadata metaData(
 } // anonymous namespace
 
 template class eml_parser<df0::audit::null_auditor>;
+template class eml_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

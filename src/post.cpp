@@ -8,6 +8,7 @@
 /**************************************************************************/
 
 #include "post.h"
+#include "audit/json_stream_auditor.hpp"
 
 namespace df0
 {
@@ -15,6 +16,7 @@ namespace http
 {
 
 template class df0::http::post<df0::audit::null_auditor>;
+template class df0::http::post<df0::audit::json_stream_auditor>;
 
 } // namespace http
 } // namespace df0

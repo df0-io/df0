@@ -8,10 +8,12 @@
 /**************************************************************************/
 
 #include "analyze_data.hpp"
+#include "audit/json_stream_auditor.hpp"
 
 namespace df0::openai::native::inlined
 {
 
 template class analyze_data<df0::audit::null_auditor>;
+template class analyze_data<df0::audit::json_stream_auditor>;
 
 } // namespace df0::openai::native::inlined

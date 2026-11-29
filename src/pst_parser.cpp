@@ -31,6 +31,7 @@ extern "C"
 #include "audit/entry.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include "named.h"
 #include "time_utils.h"
 #include "make_error.h"
@@ -583,5 +584,6 @@ continuation pst_parser<auditor_type>::operator()(
 }
 
 template class pst_parser<df0::audit::null_auditor>;
+template class pst_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

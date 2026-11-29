@@ -18,6 +18,7 @@
 #include "audit/entry.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include "named.h"
 #include "make_error.h"
 #include <leptonica/allheaders.h>
@@ -733,5 +734,6 @@ continuation pdf_parser<auditor_type>::operator()(message_ptr msg, const message
 }
 
 template class pdf_parser<df0::audit::null_auditor>;
+template class pdf_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0
