@@ -87,6 +87,7 @@ public:
     value(bool);
     value(int);
     value(std::int64_t);
+    value(std::uint64_t);
     value(double);
     value(std::string);
     value(const char*);

@@ -252,6 +252,13 @@ value::value(std::int64_t v)
     impl().pointer = &impl().storage;
 }
 
+value::value(std::uint64_t v)
+    : with_pimpl<value>()
+{
+    impl().storage = v;
+    impl().pointer = &impl().storage;
+}
+
 value::value(double v)
     : with_pimpl<value>()
 {
