@@ -210,7 +210,7 @@ continuation embed<auditor_type>::operator()(
 	return emit_message(ai::embedding{std::move(embedding_vector)});
 }
 
-extern template class embed<df0::audit::null_auditor>;
+extern template class DF0_OPENAI_EXPORT embed<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 

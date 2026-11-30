@@ -327,7 +327,7 @@ continuation chat<auditor_type>::operator()(
 	return emit_message(data_source{content});
 }
 
-extern template class chat<df0::audit::null_auditor>;
+extern template class DF0_OPENAI_EXPORT chat<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 

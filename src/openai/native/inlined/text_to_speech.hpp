@@ -194,7 +194,7 @@ continuation text_to_speech<auditor_type>::operator()(
 	return emit_message(data_source{content});
 }
 
-extern template class text_to_speech<df0::audit::null_auditor>;
+extern template class DF0_OPENAI_EXPORT text_to_speech<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 

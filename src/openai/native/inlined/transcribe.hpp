@@ -145,7 +145,7 @@ continuation transcribe<auditor_type>::operator()(
     return emit_message(document::close_document{});
 }
 
-extern template class transcribe<df0::audit::null_auditor>;
+extern template class DF0_OPENAI_EXPORT transcribe<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 
