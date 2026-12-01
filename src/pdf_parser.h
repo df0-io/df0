@@ -53,6 +53,14 @@ public:
 // Deduction guide for CTAD
 pdf_parser() -> pdf_parser<audit::null_auditor>;
 
+namespace audit
+{
+class json_stream_auditor;
+}
+
+extern template class DF0_PDF_EXPORT pdf_parser<df0::audit::null_auditor>;
+extern template class DF0_PDF_EXPORT pdf_parser<df0::audit::json_stream_auditor>;
+
 } // namespace df0
 
 #endif

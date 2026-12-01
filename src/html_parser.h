@@ -55,6 +55,14 @@ class DF0_HTML_EXPORT html_parser
 // Deduction guide for CTAD
 html_parser() -> html_parser<audit::null_auditor>;
 
+namespace audit
+{
+class json_stream_auditor;
+}
+
+extern template class DF0_HTML_EXPORT html_parser<df0::audit::null_auditor>;
+extern template class DF0_HTML_EXPORT html_parser<df0::audit::json_stream_auditor>;
+
 } // namespace df0
 
 #endif

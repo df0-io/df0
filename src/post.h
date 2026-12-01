@@ -47,6 +47,11 @@ struct default_file_name
 		: v(p) {}
 };
 
+namespace audit
+{
+class json_stream_auditor;
+}
+
 namespace http
 {
 
@@ -332,6 +337,7 @@ catch (const std::exception&)
 }
 
 extern template class DF0_HTTP_EXPORT post<df0::audit::null_auditor>;
+extern template class DF0_HTTP_EXPORT post<df0::audit::json_stream_auditor>;
 
 } // namespace http
 } // namespace df0

@@ -54,6 +54,14 @@ class DF0_MAIL_EXPORT eml_parser
 // Deduction guide for CTAD
 eml_parser() -> eml_parser<audit::null_auditor>;
 
+namespace audit
+{
+class json_stream_auditor;
+}
+
+extern template class DF0_MAIL_EXPORT eml_parser<df0::audit::null_auditor>;
+extern template class DF0_MAIL_EXPORT eml_parser<df0::audit::json_stream_auditor>;
+
 } // namespace df0
 
 #endif

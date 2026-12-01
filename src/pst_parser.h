@@ -55,6 +55,14 @@ public:
 // Deduction guide for CTAD
 pst_parser() -> pst_parser<audit::null_auditor>;
 
+namespace audit
+{
+class json_stream_auditor;
+}
+
+extern template class DF0_MAIL_EXPORT pst_parser<df0::audit::null_auditor>;
+extern template class DF0_MAIL_EXPORT pst_parser<df0::audit::json_stream_auditor>;
+
 } // namespace df0
 
 #endif //DF0_PST_PARSER_H
