@@ -16,6 +16,7 @@
 #include "pipeline/element_base.hpp"
 #include "pimpl.h"
 #include "audit/auditor_ref.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include "audit/with_auditor.hpp"
 #include <concepts>
 
@@ -54,11 +55,6 @@ public:
 
 // Deduction guide for CTAD
 pst_parser() -> pst_parser<audit::null_auditor>;
-
-namespace audit
-{
-class json_stream_auditor;
-}
 
 extern template class DF0_MAIL_EXPORT pst_parser<df0::audit::null_auditor>;
 extern template class DF0_MAIL_EXPORT pst_parser<df0::audit::json_stream_auditor>;

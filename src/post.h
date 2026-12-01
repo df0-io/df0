@@ -13,6 +13,7 @@
 #include "pipeline/element_base.hpp"
 #include "http_export.h"
 #include "audit/auditor_ref.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include "audit/with_auditor.hpp"
 #include <algorithm>
 #include <concepts>
@@ -46,11 +47,6 @@ struct default_file_name
 	explicit default_file_name(const std::filesystem::path& p)
 		: v(p) {}
 };
-
-namespace audit
-{
-class json_stream_auditor;
-}
 
 namespace http
 {

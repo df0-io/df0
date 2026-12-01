@@ -927,7 +927,7 @@ void html_parser<auditor_type>::skipCharsetDecoding()
 	impl().m_skip_decoding = true;
 }
 
-template class DF0_HTML_EXPORT html_parser<df0::audit::null_auditor>;
-template class DF0_HTML_EXPORT html_parser<df0::audit::json_stream_auditor>;
+template class html_parser<df0::audit::null_auditor>;
+template class html_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0
