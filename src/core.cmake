@@ -6,6 +6,7 @@ add_library(df0_core SHARED
     boost_datetime_wrapper.cpp
     boost_dll_wrapper.cpp
     json/boost_json/outlined/value.cpp
+    charset_detector.cpp
     boost_demangle_wrapper.cpp)
 
 target_compile_features(df0_core PUBLIC cxx_std_20)

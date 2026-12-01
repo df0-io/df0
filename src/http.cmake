@@ -3,6 +3,7 @@ add_library(df0_http SHARED
     post.cpp
     ssl_certificate.cpp
     http_listener.cpp
+    httplib_wrapper.cpp
 )
 
 find_package(httplib CONFIG REQUIRED COMPONENTS OpenSSL)
