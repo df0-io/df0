@@ -20,14 +20,17 @@ find_package(magic_enum CONFIG REQUIRED)
 find_package(unofficial-minizip CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
 find_package(Iconv REQUIRED)
+find_library(charsetdetect charsetdetect REQUIRED)
+find_path(charsetdetect_inc_dir charsetdetect.h REQUIRED)
 target_link_libraries(df0_core PRIVATE
     Boost::filesystem Boost::system Boost::json magic_enum::magic_enum unofficial::minizip::minizip
-    ZLIB::ZLIB Iconv::Iconv)
+    ZLIB::ZLIB Iconv::Iconv ${charsetdetect})
 target_link_libraries(df0_core PUBLIC magic_enum::magic_enum)
 if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     target_link_libraries(df0_core PRIVATE dl)
 endif()
 
+target_include_directories(df0_core PRIVATE ${charsetdetect_inc_dir})
 target_include_directories(df0_core PUBLIC $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}>) # for version.h
 
 # Enable access to SDK headers
