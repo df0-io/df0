@@ -207,37 +207,58 @@ public:
 
     void on_field_end() override
     {
+        std::string params{m_field_params};
+
+        // The wv2 bridge reports the raw field instruction text,
+        // e.g. `HYPERLINK "https://..."` or `FILLIN "..."`.
+        // Strip the leading field-type token so the remaining text matches
+        // the old field-parser contract.
+        auto pos = params.find_first_not_of(' ');
+        if (pos != std::string::npos)
+        {
+            const auto token_end = params.find(' ', pos);
+            if (token_end != std::string::npos)
+                pos = params.find_first_not_of(' ', token_end);
+            else
+                pos = std::string::npos;
+        }
+
+        if (pos == std::string::npos)
+            params.clear();
+        else
+            params.erase(0, pos);
+
         std::string res_text;
 
         switch (m_field_type)
         {
         case df0::doc::wv2::outlined::reader::field_fillin:
-            res_text = m_field_params + " " + m_field_value;
+            res_text = params + " " + m_field_value;
             break;
 
         case df0::doc::wv2::outlined::reader::field_embed:
             break;
 
         case df0::doc::wv2::outlined::reader::field_hyperlink:
-            if (!m_field_params.empty() && m_field_params.front() == '"')
+            if (!params.empty() && params.front() == '"')
             {
                 std::string url;
-                const auto end_quote = m_field_params.find('"', 1);
+                const auto end_quote = params.find('"', 1);
                 if (end_quote != std::string::npos)
                 {
-                    url = m_field_params.substr(1, end_quote - 1);
+                    url = params.substr(1, end_quote - 1);
                     (*m_emit_message)(document::link{.url = url});
                     (*m_emit_message)(document::text{.text = m_field_value});
                     (*m_emit_message)(document::close_link{});
                 }
                 else
                 {
-                    res_text = m_field_params + " " + m_field_value;
+                    res_text = params + " " + m_field_value;
                 }
             }
             else
             {
-                res_text = m_field_params + " " + m_field_value;
+                res_text = params + " " + m_field_value;
             }
             break;
 
