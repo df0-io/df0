@@ -222,7 +222,16 @@ value& value::operator=(const value& other)
     return *this;
 }
 
-value& value::operator=(value&&) noexcept = default;
+value& value::operator=(value&& other) noexcept
+{
+    if (this != &other)
+    {
+        impl().ref() = std::move(other.impl().ref());
+        impl().object_cache.clear();
+        impl().array_cache.clear();
+    }
+    return *this;
+}
 
 value::value(std::nullptr_t)
     : with_pimpl<value>()
