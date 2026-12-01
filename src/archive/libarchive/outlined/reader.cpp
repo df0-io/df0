@@ -8,6 +8,7 @@
 /**************************************************************************/
 
 #include "reader.hpp"
+#include "archives_export.h"
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -178,28 +179,28 @@ private:
     stream_client_data m_stream;
 };
 
-reader::entry::operator bool() const noexcept
+DF0_ARCHIVES_EXPORT reader::entry::operator bool() const noexcept
 {
     return m_impl != nullptr;
 }
 
-std::string reader::entry::name() const
+DF0_ARCHIVES_EXPORT std::string reader::entry::name() const
 {
     return m_impl ? m_impl->name() : std::string{};
 }
 
-bool reader::entry::is_dir() const
+DF0_ARCHIVES_EXPORT bool reader::entry::is_dir() const
 {
     return m_impl ? m_impl->is_dir() : false;
 }
 
-reader::stream_buf::stream_buf(reader* owner)
+DF0_ARCHIVES_EXPORT reader::stream_buf::stream_buf(reader* owner)
     : m_owner{owner}
 {
     setg(m_buffer, m_buffer, m_buffer);
 }
 
-reader::stream_buf::int_type reader::stream_buf::underflow()
+DF0_ARCHIVES_EXPORT reader::stream_buf::int_type reader::stream_buf::underflow()
 {
     int bytes_read = m_owner->read_data(m_buffer, stream_chunk_size);
 
@@ -210,28 +211,28 @@ reader::stream_buf::int_type reader::stream_buf::underflow()
     return traits_type::to_int_type(*gptr());
 }
 
-reader::reader(std::istream& input)
+DF0_ARCHIVES_EXPORT reader::reader(std::istream& input)
     : m_impl{std::make_unique<impl>(input)}
 {}
 
-reader::~reader() = default;
+DF0_ARCHIVES_EXPORT reader::~reader() = default;
 
-reader::entry reader::next()
+DF0_ARCHIVES_EXPORT reader::entry reader::next()
 {
     return m_impl->next();
 }
 
-int reader::read_data(char* destination, std::size_t size)
+DF0_ARCHIVES_EXPORT int reader::read_data(char* destination, std::size_t size)
 {
     return m_impl->read_data(destination, size);
 }
 
-std::string reader::error_string() const
+DF0_ARCHIVES_EXPORT std::string reader::error_string() const
 {
     return m_impl->error_string();
 }
 
-std::unique_ptr<std::istream> reader::open_entry_stream()
+DF0_ARCHIVES_EXPORT std::unique_ptr<std::istream> reader::open_entry_stream()
 {
     auto stream = std::make_unique<entry_stream>(new stream_buf(this));
     return stream;
