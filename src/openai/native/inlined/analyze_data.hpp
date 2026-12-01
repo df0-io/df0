@@ -81,7 +81,6 @@ analyze_data<auditor_type>::analyze_data(
 }
 
 extern template class DF0_OPENAI_EXPORT analyze_data<df0::audit::null_auditor>;
-extern template class DF0_OPENAI_EXPORT analyze_data<df0::audit::json_stream_auditor>;
 
 } // namespace df0::openai::native::inlined
 

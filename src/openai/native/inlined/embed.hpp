@@ -216,7 +216,6 @@ continuation embed<auditor_type>::operator()(
 }
 
 extern template class DF0_OPENAI_EXPORT embed<df0::audit::null_auditor>;
-extern template class DF0_OPENAI_EXPORT embed<df0::audit::json_stream_auditor>;
 
 } // namespace df0::openai::native::inlined
 

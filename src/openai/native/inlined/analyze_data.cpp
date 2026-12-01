@@ -14,6 +14,5 @@ namespace df0::openai::native::inlined
 {
 
 template class DF0_OPENAI_EXPORT analyze_data<df0::audit::null_auditor>;
-template class DF0_OPENAI_EXPORT analyze_data<df0::audit::json_stream_auditor>;
 
 } // namespace df0::openai::native::inlined
