@@ -1,9 +1,6 @@
 add_library(df0_plain_text SHARED plain_text/native/inlined/parser.cpp)
 
-find_library(charsetdetect charsetdetect REQUIRED)
-target_link_libraries(df0_plain_text PRIVATE ${charsetdetect} df0_core)
-find_path(charsetdetect_inc_dir charsetdetect.h REQUIRED)
-target_include_directories(df0_plain_text PRIVATE ${charsetdetect_inc_dir})
+target_link_libraries(df0_plain_text PRIVATE df0_core)
 
 install(TARGETS df0_plain_text EXPORT df0_targets)
 if(MSVC)
