@@ -21,6 +21,7 @@
 #include "pimpl.h"
 #include <vector>
 #include "audit/auditor_ref.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include "audit/with_auditor.hpp"
 
 namespace df0
@@ -120,6 +121,11 @@ ocr_parser(
     ocr_confidence_threshold,
     ocr_timeout,
     ocr_data_path) -> ocr_parser<audit::null_auditor>;
+
+// Explicit instantiations live in the shared library. This tells consumers
+// that these specializations are exported and must not be instantiated locally.
+extern template class DF0_OCR_EXPORT ocr_parser<audit::null_auditor>;
+extern template class DF0_OCR_EXPORT ocr_parser<audit::json_stream_auditor>;
 
 } // namespace df0
 
