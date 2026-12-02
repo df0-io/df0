@@ -185,8 +185,9 @@ public:
         };
 
         data_source workbook{
-            std::vector<std::byte>{data.begin(), data.end()},
-            file_extension{std::filesystem::path{std::string{object_name}}}
+            data,
+            mime_type{"application/vnd.ms-excel"},
+            confidence::very_high
         };
 
         m_emit_message->back(std::move(workbook));
