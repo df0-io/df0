@@ -34,14 +34,10 @@
 #include "wv2/src/word97_generated.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
-#include <list>
 #include <memory>
 #include <mutex>
-#include <stack>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace df0::doc::wv2::outlined
