@@ -302,17 +302,8 @@ private:
 	}
 
 protected:
-	template <typename Derived>
-	void register_derived_command_handler(
-		const std::string& xml_tag,
-		void (Derived::*handler)(
-			xml::node_ref<safety_level>&,
-			xml_parse_mode,
-			zip_reader*,
-			std::string&,
-			bool&,
-			std::string&,
-			bool))
+	template <typename Derived, auto Handler>
+	void register_derived_command_handler(const std::string& xml_tag)
 	{
 		m_command_handlers[xml_tag] =
 			[](common_xml_document_parser* self,
@@ -325,7 +316,7 @@ protected:
 			   bool first_on_level)
 			{
 				auto* derived = static_cast<Derived*>(self);
-				(derived->*handler)(xml_node, mode, zipfile, text,
+				(derived->*Handler)(xml_node, mode, zipfile, text,
 				                    children_processed, level_suffix,
 				                    first_on_level);
 			};

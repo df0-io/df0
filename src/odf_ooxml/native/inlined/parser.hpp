@@ -233,17 +233,17 @@ template <safety_policy safety_level, typename auditor_type>
 parser<safety_level, auditor_type>::parser(audit::auditor_ref<auditor_type> auditor)
 	: df0::common_xml_document_parser<safety_level, auditor_type>(auditor)
 {
-	register_derived_command_handler<parser>("attrName", &parser::onOOXMLAttribute);
-	register_derived_command_handler<parser>("c", &parser::onOOXMLCell);
-	register_derived_command_handler<parser>("row", &parser::onOOXMLRow);
-	register_derived_command_handler<parser>("sheetData", &parser::onOOXMLSheetData);
-	register_derived_command_handler<parser>("headerFooter", &parser::onOOXMLHeaderFooter);
-	register_derived_command_handler<parser>("commentReference", &parser::onOOXMLCommentReference);
-	register_derived_command_handler<parser>("hyperlink", &parser::onOOXMLHyperlink);
-	register_derived_command_handler<parser>("br", &parser::onOOXMLBreak);
-	register_derived_command_handler<parser>("document-styles", &parser::onOOXMLStyle);
-	register_derived_command_handler<parser>("instrText", &parser::onOOXMLInstrtext);
-	register_derived_command_handler<parser>("tableStyleId", &parser::onOOXMLTableStyleId);
+	register_derived_command_handler<parser, &parser::onOOXMLAttribute>("attrName");
+	register_derived_command_handler<parser, &parser::onOOXMLCell>("c");
+	register_derived_command_handler<parser, &parser::onOOXMLRow>("row");
+	register_derived_command_handler<parser, &parser::onOOXMLSheetData>("sheetData");
+	register_derived_command_handler<parser, &parser::onOOXMLHeaderFooter>("headerFooter");
+	register_derived_command_handler<parser, &parser::onOOXMLCommentReference>("commentReference");
+	register_derived_command_handler<parser, &parser::onOOXMLHyperlink>("hyperlink");
+	register_derived_command_handler<parser, &parser::onOOXMLBreak>("br");
+	register_derived_command_handler<parser, &parser::onOOXMLStyle>("document-styles");
+	register_derived_command_handler<parser, &parser::onOOXMLInstrtext>("instrText");
+	register_derived_command_handler<parser, &parser::onOOXMLTableStyleId>("tableStyleId");
 }
 
 template <safety_policy safety_level, typename auditor_type>

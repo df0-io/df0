@@ -121,9 +121,9 @@ template <safety_policy safety_level, typename auditor_type>
 parser<safety_level, auditor_type>::parser(audit::auditor_ref<auditor_type> auditor)
 	: common_xml_document_parser<safety_level, auditor_type>(auditor)
 {
-	register_derived_command_handler<parser>("body", &parser::onODFBody);
-	register_derived_command_handler<parser>("object", &parser::onODFObject);
-	register_derived_command_handler<parser>("binary-data", &parser::onODFBinaryData);
+	register_derived_command_handler<parser, &parser::onODFBody>("body");
+	register_derived_command_handler<parser, &parser::onODFObject>("object");
+	register_derived_command_handler<parser, &parser::onODFBinaryData>("binary-data");
 }
 
 template <safety_policy safety_level, typename auditor_type>
