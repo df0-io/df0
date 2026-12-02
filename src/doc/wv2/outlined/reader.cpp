@@ -115,13 +115,14 @@ void cp_to_stream_offset(
 
 void parse_comments(
     const wvWare::Parser* parser,
-    std::vector<comment>& comments,
     reader::event_sink& sink)
 {
     try
     {
         if (parser->fib().lcbPlcfandTxt == 0)
             return;
+
+        std::vector<comment> comments;
 
         U32 atn_part_cp = parser->fib().ccpText + parser->fib().ccpFtn + parser->fib().ccpHdd + parser->fib().ccpMcr;
         std::unique_ptr<OLEStreamReader> reader_stream { parser->storage()->createStreamReader("WordDocument") };
@@ -234,6 +235,11 @@ void parse_comments(
             Word97::ATRD atrd(table_reader.get());
             if (atrd.ibst < owners.size())
                 comments[i].author = owners[atrd.ibst];
+
+            sink.on_comment_found(
+                comments[i].fc,
+                std::move(comments[i].author),
+                std::move(comments[i].text));
         }
     }
     catch (std::bad_alloc&)
@@ -282,12 +288,7 @@ public:
         {
             try
             {
-                parse_comments(m_parser, m_comments, *m_sink);
-                for (auto& c : m_comments)
-                    m_sink->on_comment_found(
-                        c.fc,
-                        std::move(c.author),
-                        std::move(c.text));
+                parse_comments(m_parser, *m_sink);
             }
             catch (const std::exception&)
             {
@@ -295,7 +296,6 @@ public:
                     errors::make_nested_ptr(
                         std::current_exception(),
                         make_error("Parsing comments failed.")));
-                m_comments.clear();
             }
             m_comments_parsed = true;
         }
@@ -352,7 +352,6 @@ public:
 private:
     reader::event_sink* m_sink;
     const wvWare::Parser* m_parser;
-    std::vector<comment> m_comments;
     bool m_comments_parsed = false;
 };
 
