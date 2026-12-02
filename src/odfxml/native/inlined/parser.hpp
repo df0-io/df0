@@ -63,7 +63,7 @@ class DF0_ODF_OOXML_EXPORT parser
 	private:
 		using base_type = common_xml_document_parser<safety_level, auditor_type>;
 
-		using base_type::registerODFOOXMLCommandHandler;
+		using base_type::register_derived_command_handler;
 		using base_type::auditor;
 		using base_type::parseXmlChildren;
 		using base_type::extractText;
@@ -77,13 +77,13 @@ class DF0_ODF_OOXML_EXPORT parser
 		attributes::metadata extract_metadata(std::string_view xml_content) const;
 
 		void onODFBody(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-		                       const zip_reader* zipfile, std::string& text,
+		                       zip_reader* zipfile, std::string& text,
 		                       bool& children_processed, std::string& level_suffix, bool first_on_level);
 		void onODFObject(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
 		                       zip_reader* zipfile, std::string& text,
 		                       bool& children_processed, std::string& level_suffix, bool first_on_level);
 		void onODFBinaryData(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-		                       const zip_reader* zipfile, std::string& text,
+		                       zip_reader* zipfile, std::string& text,
 		                       bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	protected:
@@ -121,24 +121,15 @@ template <safety_policy safety_level, typename auditor_type>
 parser<safety_level, auditor_type>::parser(audit::auditor_ref<auditor_type> auditor)
 	: common_xml_document_parser<safety_level, auditor_type>(auditor)
 {
-	registerODFOOXMLCommandHandler("body", [this](xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip_reader* zipfile, std::string& text, bool& children_processed, std::string& level_suffix, bool first_on_level)
-	{
-		onODFBody(xml_node, mode, zipfile, text, children_processed, level_suffix, first_on_level);
-	});
-	registerODFOOXMLCommandHandler("object", [this](xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip_reader* zipfile, std::string& text, bool& children_processed, std::string& level_suffix, bool first_on_level)
-	{
-		onODFObject(xml_node, mode, zipfile, text, children_processed, level_suffix, first_on_level);
-	});
-	registerODFOOXMLCommandHandler("binary-data", [this](xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip_reader* zipfile, std::string& text, bool& children_processed, std::string& level_suffix, bool first_on_level)
-	{
-		onODFBinaryData(xml_node, mode, zipfile, text, children_processed, level_suffix, first_on_level);
-	});
+	register_derived_command_handler<parser>("body", &parser::onODFBody);
+	register_derived_command_handler<parser>("object", &parser::onODFObject);
+	register_derived_command_handler<parser>("binary-data", &parser::onODFBinaryData);
 }
 
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onODFBody(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -168,7 +159,7 @@ void parser<safety_level, auditor_type>::onODFObject(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onODFBinaryData(
 	xml::node_ref<safety_level>&, xml_parse_mode,
-	const zip_reader*, std::string&,
+	zip_reader*, std::string&,
 	bool& children_processed, std::string&, bool)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};

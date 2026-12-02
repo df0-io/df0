@@ -144,9 +144,15 @@ class common_xml_document_parser
 		/**
 		 * @brief Defines the function signature for an XML tag command handler.
 		 */
-		typedef std::function<void(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-                                 zip_reader* zipfile, std::string& text,
-                                 bool& children_processed, std::string& level_suffix, bool first_on_level)> CommandHandler;
+		using CommandHandler = void (*)(
+		    common_xml_document_parser* self,
+		    xml::node_ref<safety_level>& xml_node,
+		    xml_parse_mode mode,
+		    zip_reader* zipfile,
+		    std::string& text,
+		    bool& children_processed,
+		    std::string& level_suffix,
+		    bool first_on_level);
 
 		/**
 		 * @brief Registers a handler for a specific XML tag.
@@ -280,9 +286,52 @@ private:
 	xml::reader_blanks m_blanks = xml::reader_blanks::keep;
 	std::stack<detail::common_xml_parser_context<safety_level, auditor_type>> m_context_stack;
 
-	template<typename T>
-	CommandHandler add_command_handler(T member_function);
+	template <auto Member>
+	static void invoke_member(
+		common_xml_document_parser* self,
+		xml::node_ref<safety_level>& xml_node,
+		xml_parse_mode mode,
+		zip_reader* zipfile,
+		std::string& text,
+		bool& children_processed,
+		std::string& level_suffix,
+		bool first_on_level)
+	{
+		(self->*Member)(xml_node, mode, zipfile, text,
+		                children_processed, level_suffix, first_on_level);
+	}
 
+protected:
+	template <typename Derived>
+	void register_derived_command_handler(
+		const std::string& xml_tag,
+		void (Derived::*handler)(
+			xml::node_ref<safety_level>&,
+			xml_parse_mode,
+			zip_reader*,
+			std::string&,
+			bool&,
+			std::string&,
+			bool))
+	{
+		m_command_handlers[xml_tag] =
+			[](common_xml_document_parser* self,
+			   xml::node_ref<safety_level>& xml_node,
+			   xml_parse_mode mode,
+			   zip_reader* zipfile,
+			   std::string& text,
+			   bool& children_processed,
+			   std::string& level_suffix,
+			   bool first_on_level)
+			{
+				auto* derived = static_cast<Derived*>(self);
+				(derived->*handler)(xml_node, mode, zipfile, text,
+				                    children_processed, level_suffix,
+				                    first_on_level);
+			};
+	}
+
+private:
 	template <typename T>
 	continuation emit_message_impl(T&& object) const;
 
@@ -305,7 +354,7 @@ private:
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLText(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    const zip_reader* zipfile, std::string& text,
+	                    zip_reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLTable(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
@@ -325,19 +374,19 @@ private:
 	                       bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLBold(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    const zip_reader* zipfile, std::string& text,
+	                    zip_reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLItalic(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                      const zip_reader* zipfile, std::string& text,
+	                      zip_reader* zipfile, std::string& text,
 	                      bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLUnderline(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                         const zip_reader* zipfile, std::string& text,
+	                         zip_reader* zipfile, std::string& text,
 	                         bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onUnregisteredCommand(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                           const zip_reader* zipfile, std::string& text,
+	                           zip_reader* zipfile, std::string& text,
 	                           bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void executeCommand(const std::string& command, xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
@@ -345,15 +394,15 @@ private:
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFText(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	               const zip_reader* zipfile, std::string& text,
+	               zip_reader* zipfile, std::string& text,
 	               bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLTab(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                   const zip_reader* zipfile, std::string& text,
+	                   zip_reader* zipfile, std::string& text,
 	                   bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLSpace(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                     const zip_reader* zipfile, std::string& text,
+	                     zip_reader* zipfile, std::string& text,
 	                     bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFUrl(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
@@ -361,7 +410,7 @@ private:
 	              bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLListStyle(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                         const zip_reader* zipfile, std::string& text,
+	                         zip_reader* zipfile, std::string& text,
 	                         bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLList(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
@@ -373,7 +422,7 @@ private:
 	                     bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFLineBreak(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    const zip_reader* zipfile, std::string& text,
+	                    zip_reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFHeading(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
@@ -397,33 +446,33 @@ common_xml_document_parser<safety_level, auditor_type>::common_xml_document_pars
 	audit::auditor_ref<auditor_type> auditor)
 	: audit::with_auditor<auditor_type>{auditor}
 {
-	m_command_handlers["#text"] = add_command_handler(&common_xml_document_parser::onODFOOXMLText);
-	m_command_handlers["b"] = add_command_handler(&common_xml_document_parser::onODFOOXMLBold);
-	m_command_handlers["i"] = add_command_handler(&common_xml_document_parser::onODFOOXMLItalic);
-	m_command_handlers["u"] = add_command_handler(&common_xml_document_parser::onODFOOXMLUnderline);
-	m_command_handlers["p"] = add_command_handler(&common_xml_document_parser::onODFOOXMLPara);
-	m_command_handlers["rPr"] = add_command_handler(&common_xml_document_parser::onrPr);
-	m_command_handlers["pPr"] = add_command_handler(&common_xml_document_parser::onpPr);
-	m_command_handlers["r"] = add_command_handler(&common_xml_document_parser::onR);
-	m_command_handlers["tbl"] = add_command_handler(&common_xml_document_parser::onODFOOXMLTable);
-	m_command_handlers["tr"] = add_command_handler(&common_xml_document_parser::onODFOOXMLTableRow);
-	m_command_handlers["tc"] = add_command_handler(&common_xml_document_parser::onODFOOXMLTableCell);
-	m_command_handlers["t"] = add_command_handler(&common_xml_document_parser::onODFOOXMLTextTag);
-	m_command_handlers["text"] = add_command_handler(&common_xml_document_parser::onODFText);
-	m_command_handlers["tab"] = add_command_handler(&common_xml_document_parser::onODFOOXMLTab);
-	m_command_handlers["space"] = add_command_handler(&common_xml_document_parser::onODFOOXMLSpace);
-	m_command_handlers["s"] = add_command_handler(&common_xml_document_parser::onODFOOXMLSpace);
-	m_command_handlers["a"] = add_command_handler(&common_xml_document_parser::onODFUrl);
-	m_command_handlers["list-style"] = add_command_handler(&common_xml_document_parser::onODFOOXMLListStyle);
-	m_command_handlers["list"] = add_command_handler(&common_xml_document_parser::onODFOOXMLList);
-	m_command_handlers["table"] = add_command_handler(&common_xml_document_parser::onODFOOXMLTable);
-	m_command_handlers["table-row"] = add_command_handler(&common_xml_document_parser::onODFOOXMLTableRow);
-	m_command_handlers["table-cell"] = add_command_handler(&common_xml_document_parser::onODFOOXMLTableCell);
-	m_command_handlers["annotation"] = add_command_handler(&common_xml_document_parser::onODFAnnotation);
-	m_command_handlers["line-break"] = add_command_handler(&common_xml_document_parser::onODFLineBreak);
-	m_command_handlers["h"] = add_command_handler(&common_xml_document_parser::onODFHeading);
-	m_command_handlers["object"] = add_command_handler(&common_xml_document_parser::onODFObject);
-	m_command_handlers["fldData"] = add_command_handler(&common_xml_document_parser::onOOXMLFldData);
+	m_command_handlers["#text"] = &invoke_member<&common_xml_document_parser::onODFOOXMLText>;
+	m_command_handlers["b"] = &invoke_member<&common_xml_document_parser::onODFOOXMLBold>;
+	m_command_handlers["i"] = &invoke_member<&common_xml_document_parser::onODFOOXMLItalic>;
+	m_command_handlers["u"] = &invoke_member<&common_xml_document_parser::onODFOOXMLUnderline>;
+	m_command_handlers["p"] = &invoke_member<&common_xml_document_parser::onODFOOXMLPara>;
+	m_command_handlers["rPr"] = &invoke_member<&common_xml_document_parser::onrPr>;
+	m_command_handlers["pPr"] = &invoke_member<&common_xml_document_parser::onpPr>;
+	m_command_handlers["r"] = &invoke_member<&common_xml_document_parser::onR>;
+	m_command_handlers["tbl"] = &invoke_member<&common_xml_document_parser::onODFOOXMLTable>;
+	m_command_handlers["tr"] = &invoke_member<&common_xml_document_parser::onODFOOXMLTableRow>;
+	m_command_handlers["tc"] = &invoke_member<&common_xml_document_parser::onODFOOXMLTableCell>;
+	m_command_handlers["t"] = &invoke_member<&common_xml_document_parser::onODFOOXMLTextTag>;
+	m_command_handlers["text"] = &invoke_member<&common_xml_document_parser::onODFText>;
+	m_command_handlers["tab"] = &invoke_member<&common_xml_document_parser::onODFOOXMLTab>;
+	m_command_handlers["space"] = &invoke_member<&common_xml_document_parser::onODFOOXMLSpace>;
+	m_command_handlers["s"] = &invoke_member<&common_xml_document_parser::onODFOOXMLSpace>;
+	m_command_handlers["a"] = &invoke_member<&common_xml_document_parser::onODFUrl>;
+	m_command_handlers["list-style"] = &invoke_member<&common_xml_document_parser::onODFOOXMLListStyle>;
+	m_command_handlers["list"] = &invoke_member<&common_xml_document_parser::onODFOOXMLList>;
+	m_command_handlers["table"] = &invoke_member<&common_xml_document_parser::onODFOOXMLTable>;
+	m_command_handlers["table-row"] = &invoke_member<&common_xml_document_parser::onODFOOXMLTableRow>;
+	m_command_handlers["table-cell"] = &invoke_member<&common_xml_document_parser::onODFOOXMLTableCell>;
+	m_command_handlers["annotation"] = &invoke_member<&common_xml_document_parser::onODFAnnotation>;
+	m_command_handlers["line-break"] = &invoke_member<&common_xml_document_parser::onODFLineBreak>;
+	m_command_handlers["h"] = &invoke_member<&common_xml_document_parser::onODFHeading>;
+	m_command_handlers["object"] = &invoke_member<&common_xml_document_parser::onODFObject>;
+	m_command_handlers["fldData"] = &invoke_member<&common_xml_document_parser::onOOXMLFldData>;
 }
 
 template <safety_policy safety_level, typename auditor_type>
@@ -534,7 +583,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLPara(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLText(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -605,7 +654,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTextTag(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLBold(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -615,7 +664,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLBold(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLItalic(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -625,7 +674,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLItalic(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLUnderline(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -635,7 +684,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLUnderline
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onUnregisteredCommand(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -653,7 +702,7 @@ void common_xml_document_parser<safety_level, auditor_type>::executeCommand(
 	children_processed = false;
 	typename std::map<std::string, CommandHandler>::iterator it = m_command_handlers.find(command);
 	if (it != m_command_handlers.end())
-		it->second(xml_node, mode, zipfile, text, children_processed, level_suffix, first_on_level);
+		it->second(this, xml_node, mode, zipfile, text, children_processed, level_suffix, first_on_level);
 	else
 		onUnregisteredCommand(xml_node, mode, zipfile, text, children_processed, level_suffix, first_on_level);
 }
@@ -661,7 +710,7 @@ void common_xml_document_parser<safety_level, auditor_type>::executeCommand(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFText(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -671,7 +720,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFText(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTab(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -682,7 +731,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTab(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLSpace(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -710,7 +759,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFUrl(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLListStyle(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -816,7 +865,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFAnnotation(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFLineBreak(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	const zip_reader* zipfile, std::string& text,
+	zip_reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
