@@ -476,22 +476,6 @@ common_xml_document_parser<safety_level, auditor_type>::common_xml_document_pars
 }
 
 template <safety_policy safety_level, typename auditor_type>
-template<typename T>
-typename common_xml_document_parser<safety_level, auditor_type>::CommandHandler
-common_xml_document_parser<safety_level, auditor_type>::add_command_handler(T member_function)
-{
-	return [this, member_function](
-		xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-		zip_reader* zipfile, std::string& text,
-		bool& children_processed, std::string& level_suffix, bool first_on_level)
-	{
-		(this->*member_function)(
-			xml_node, mode, zipfile, text,
-			children_processed, level_suffix, first_on_level);
-	};
-}
-
-template <safety_policy safety_level, typename auditor_type>
 template <typename T>
 continuation common_xml_document_parser<safety_level, auditor_type>::emit_message_impl(T&& object) const
 {
