@@ -211,10 +211,19 @@ void parse_comments(
             U32 annotation_ref_cp = table_reader->readU32();
             if (annotation_ref_cp >= parser->fib().ccpText)
                 break;
+            U32 stream_offset;
+            try
+            {
+                cp_to_stream_offset(parser, annotation_ref_cp, stream_offset);
+            }
+            catch (const std::exception&)
+            {
+                std::throw_with_nested(make_error("Converting annotation reference position to stream offset failed.", errors::uninterpretable_data{}));
+            }
             if (i < static_cast<int>(annotations.size()))
             {
                 comment c;
-                c.fc = annotation_ref_cp;
+                c.fc = static_cast<std::uint32_t>(stream_offset);
                 c.text = annotations[i];
                 comments.push_back(c);
             }
@@ -264,7 +273,7 @@ public:
         const bool has_fc = !((Parser9x*)m_parser)->currentParagraph()->empty();
         const std::uint32_t fc = has_fc
             ? static_cast<std::uint32_t>(
-                  ((Parser9x*)m_parser)->currentParagraph()->front().m_startFC)
+                  ((Parser9x*)m_parser)->currentParagraph()->back().m_startFC)
             : 0;
 
         m_sink->on_paragraph_start(has_fc, fc);
