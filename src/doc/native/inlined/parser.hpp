@@ -131,6 +131,8 @@ public:
             }
         }
 
+        (*m_emit_message)(document::paragraph{});
+
         if (has_fc)
         {
             for (const auto& comment_info : m_comments)
@@ -145,8 +147,6 @@ public:
                 }
             }
         }
-
-        (*m_emit_message)(document::paragraph{});
     }
 
     void on_paragraph_end(bool has_fc, std::uint32_t paragraph_fc) override

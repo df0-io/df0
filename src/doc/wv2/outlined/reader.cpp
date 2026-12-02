@@ -277,6 +277,28 @@ public:
             : 0;
 
         m_sink->on_paragraph_start(has_fc, fc);
+
+        if (has_fc && !m_comments_parsed)
+        {
+            try
+            {
+                parse_comments(m_parser, m_comments, *m_sink);
+                for (auto& c : m_comments)
+                    m_sink->on_comment_found(
+                        c.fc,
+                        std::move(c.author),
+                        std::move(c.text));
+            }
+            catch (const std::exception&)
+            {
+                m_sink->on_non_fatal_error(
+                    errors::make_nested_ptr(
+                        std::current_exception(),
+                        make_error("Parsing comments failed.")));
+                m_comments.clear();
+            }
+            m_comments_parsed = true;
+        }
     }
 
     void paragraphEnd() override
@@ -330,6 +352,8 @@ public:
 private:
     reader::event_sink* m_sink;
     const wvWare::Parser* m_parser;
+    std::vector<comment> m_comments;
+    bool m_comments_parsed = false;
 };
 
 class table_handler : public wvWare::TableHandler
@@ -543,23 +567,6 @@ public:
             throw_if(parser->fib().fEncrypted, errors::file_encrypted{});
             throw make_error("Error while creating parser", errors::uninterpretable_data{});
         }
-
-        std::vector<comment> comments;
-        try
-        {
-            parse_comments(parser.data(), comments, sink);
-        }
-        catch (const std::exception&)
-        {
-            sink.on_non_fatal_error(
-                errors::make_nested_ptr(
-                    std::current_exception(),
-                    make_error("Parsing comments failed.")));
-            comments.clear();
-        }
-
-        for (auto& c : comments)
-            sink.on_comment_found(c.fc, std::move(c.author), std::move(c.text));
 
         text_handler th{
             sink,
