@@ -605,17 +605,14 @@ void execCommand(
 				audit::entry(auditor, [&]{
 					return "arg"_v = arg, "font"_v = state.font_table[arg];
 				});
-				if (converter)
+				try
 				{
-					try
-					{
-						converter = std::make_unique<charset_converter>(state.font_table[arg], "UTF-8");
-					}
-					catch (const std::exception&)
-					{
-						non_fatal_error_handler(DF0_MAKE_ERROR_PTR("Converter reinitialization error", state.font_table[arg]));
-						converter.reset();
-					}
+					converter = std::make_unique<charset_converter>(state.font_table[arg], "UTF-8");
+				}
+				catch (const std::exception&)
+				{
+					non_fatal_error_handler(DF0_MAKE_ERROR_PTR("Converter initialization error", state.font_table[arg]));
+					converter.reset();
 				}
 			}
 			else
@@ -789,7 +786,7 @@ void parse_rtf_content(
 							fragment_text = converter->convert(std::string(&byte, 1));
 						}
 						else
-							fragment_text = unichar_to_utf8(static_cast<std::uint32_t>(static_cast<std::uint16_t>(ch)));
+							fragment_text = unichar_to_utf8(static_cast<std::uint32_t>(static_cast<unsigned char>(ch)));
 						switch (state.groups.top().destination)
 						{
 							case destination_type::annotation:
