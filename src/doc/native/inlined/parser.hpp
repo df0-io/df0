@@ -13,6 +13,7 @@
 #include "ole_office_formats_export.h"
 #include "pipeline/element_base.hpp"
 #include "../../wv2/outlined/reader.hpp"
+#include "xls/native/inlined/parser.hpp"
 #include "data_source.h"
 #include "document_elements.h"
 #include "audit/auditor_ref.hpp"
@@ -25,8 +26,11 @@
 #include "throw_if.h"
 #include "make_error.h"
 #include "named.h"
+#include "nested_exception.h"
 #include "serialization_message.h" // IWYU pragma: keep
+#include <algorithm>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -175,7 +179,7 @@ public:
 
     void on_embedded_workbook(
         std::string_view object_name,
-        std::span<const std::byte> data) override
+        df0::ole_storage& storage) override
     {
         audit::scope audit_scope{
             m_auditor,
@@ -184,21 +188,49 @@ public:
             }
         };
 
-        data_source workbook{
-            data,
-            mime_type{"application/vnd.ms-excel"},
-            confidence::very_high
-        };
+        std::string obj_text;
+        try
+        {
+            df0::xls::native::inlined::parser<auditor_type> xls_parser{
+                m_auditor
+            };
+            obj_text = xls_parser.parse(storage, *m_emit_message);
+        }
+        catch (const std::exception&)
+        {
+            (*m_emit_message)(errors::make_nested_ptr(
+                std::current_exception(),
+                DF0_MAKE_ERROR("Error while parsing embedded MS Excel workbook.")));
+        }
 
-        m_emit_message->back(std::move(workbook));
+        m_obj_texts.push_back(std::move(obj_text));
     }
 
     void on_field_start(int field_type) override
     {
         m_field_type = field_type;
         m_field_part = field_part::params;
-        m_field_params.clear();
-        m_field_value.clear();
+
+        if (field_type == df0::doc::wv2::outlined::reader::field_embed)
+        {
+            if (m_obj_texts_iter >= m_obj_texts.size())
+            {
+                (*m_emit_message)(DF0_MAKE_ERROR_PTR(
+                    "Unexpected OLE object reference."));
+            }
+            else
+            {
+                std::string obj_text = m_obj_texts[m_obj_texts_iter++];
+                std::replace(obj_text.begin(), obj_text.end(), '\x0b', '\n');
+                if (!obj_text.empty())
+                    (*m_emit_message)(document::text{.text = std::move(obj_text)});
+            }
+        }
+        else
+        {
+            m_field_params.clear();
+            m_field_value.clear();
+        }
     }
 
     void on_field_separator() override
@@ -407,6 +439,9 @@ private:
     std::stack<table_state> m_table_state;
     std::vector<comment_info> m_comments;
     std::uint32_t m_prev_par_fc = 0;
+
+    std::vector<std::string> m_obj_texts;
+    std::size_t m_obj_texts_iter = 0;
 
     int m_field_type = df0::doc::wv2::outlined::reader::field_none;
     field_part m_field_part = field_part::none;

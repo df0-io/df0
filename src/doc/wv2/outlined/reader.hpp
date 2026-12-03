@@ -17,9 +17,13 @@
 #include <cstdint>
 #include <exception>
 #include <memory>
-#include <span>
 #include <string>
 #include <string_view>
+
+namespace df0
+{
+class ole_storage;
+}
 
 namespace df0::doc::wv2::outlined
 {
@@ -79,7 +83,7 @@ public:
         virtual void on_hyperlink(std::string_view /*url*/, std::string_view /*text*/) {}
         virtual void on_embedded_workbook(
             std::string_view /*object_name*/,
-            std::span<const std::byte> /*data*/) {}
+            df0::ole_storage& /*storage*/) {}
 
         virtual void on_field_start(int /*field_type*/) {}
         virtual void on_field_separator() {}

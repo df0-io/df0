@@ -603,35 +603,20 @@ private:
             if (!m_storage.enterDirectory(object_name))
                 continue;
 
+            struct object_guard
+            {
+                ole_storage& storage;
+                ~object_guard() { storage.leaveDirectory(); }
+            } object_guard_inst{m_storage};
+
             std::vector<std::string> inner_list;
             if (!m_storage.getStreamsAndStoragesList(inner_list))
-            {
-                m_storage.leaveDirectory();
                 continue;
-            }
 
             if (std::find(inner_list.begin(), inner_list.end(), "Workbook") == inner_list.end())
-            {
-                m_storage.leaveDirectory();
                 continue;
-            }
 
-            auto stream_reader = m_storage.createStreamReader("Workbook");
-            if (!stream_reader)
-            {
-                m_storage.leaveDirectory();
-                continue;
-            }
-
-            std::vector<std::byte> bytes(stream_reader->size());
-            throw_if(
-                !stream_reader->read(reinterpret_cast<uint8_t*>(bytes.data()), bytes.size()),
-                stream_reader->getLastError(),
-                errors::uninterpretable_data{});
-
-            m_storage.leaveDirectory();
-
-            sink.on_embedded_workbook(object_name, bytes);
+            sink.on_embedded_workbook(object_name, m_storage);
         }
     }
 
