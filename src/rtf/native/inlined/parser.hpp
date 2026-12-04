@@ -482,23 +482,11 @@ void execCommand(
 				if (converter)
 				{
 					const auto byte = static_cast<char>(static_cast<unsigned char>(arg));
-					auto converted = converter->convert(std::string_view(&byte, 1));
-					std::cerr << "RTF_CHAR arg=" << arg
-					          << " skip=" << skip
-					          << " converter=yes"
-					          << " byte=" << static_cast<int>(static_cast<unsigned char>(arg))
-					          << " out=" << converted << "\n";
-					text += converted;
+					text += converter->convert(std::string(1, byte));
 				}
 				else
 				{
-					auto converted = unichar_to_utf8(static_cast<std::uint32_t>(arg));
-					std::cerr << "RTF_CHAR arg=" << arg
-					          << " skip=" << skip
-					          << " converter=no"
-					          << " byte=" << static_cast<int>(static_cast<unsigned char>(arg))
-					          << " out=" << converted << "\n";
-					text += converted;
+					text += unichar_to_utf8(static_cast<std::uint32_t>(arg));
 				}
 			}
 			break;
@@ -798,7 +786,7 @@ void parse_rtf_content(
 						if (converter)
 						{
 							const auto byte = static_cast<char>(static_cast<unsigned char>(ch));
-							fragment_text = converter->convert(std::string_view(&byte, 1));
+							fragment_text = converter->convert(std::string(1, byte));
 						}
 						else
 							fragment_text = unichar_to_utf8(static_cast<std::uint32_t>(static_cast<unsigned char>(ch)));
