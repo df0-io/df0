@@ -6,7 +6,7 @@ add_executable(df0_tests
 	main.cpp
 	core_tests.cpp error_tests.cpp audit_tests.cpp serialization_tests.cpp
 	exporter_tests.cpp
-	txt_parser_tests.cpp html_parser_tests.cpp ocr_parser_tests.cpp parser_failure_tests.cpp
+	txt_parser_tests.cpp html_parser_tests.cpp rtf_parser_tests.cpp ocr_parser_tests.cpp parser_failure_tests.cpp
 	utility_tests.cpp
 	ai_tests.cpp
 	content_type_tests.cpp

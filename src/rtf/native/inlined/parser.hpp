@@ -36,6 +36,7 @@
 #include <ctype.h>
 #include <exception>
 #include <functional>
+#include <iostream>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -481,10 +482,24 @@ void execCommand(
 				if (converter)
 				{
 					const auto byte = static_cast<char>(static_cast<unsigned char>(arg));
-					text += converter->convert(std::string_view(&byte, 1));
+					auto converted = converter->convert(std::string_view(&byte, 1));
+					std::cerr << "RTF_CHAR arg=" << arg
+					          << " skip=" << skip
+					          << " converter=yes"
+					          << " byte=" << static_cast<int>(static_cast<unsigned char>(arg))
+					          << " out=" << converted << "\n";
+					text += converted;
 				}
 				else
-					text += unichar_to_utf8(static_cast<std::uint32_t>(arg));
+				{
+					auto converted = unichar_to_utf8(static_cast<std::uint32_t>(arg));
+					std::cerr << "RTF_CHAR arg=" << arg
+					          << " skip=" << skip
+					          << " converter=no"
+					          << " byte=" << static_cast<int>(static_cast<unsigned char>(arg))
+					          << " out=" << converted << "\n";
+					text += converted;
+				}
 			}
 			break;
 		}
