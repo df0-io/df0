@@ -480,11 +480,13 @@ void execCommand(
 			audit::scope audit_scope{auditor, audit::no_context};
 			if (skip == 0)
 			{
+				if (arg == 0)
+					break;
+
 				if (converter)
 				{
-					const auto byte = static_cast<unsigned char>(arg);
-					text += converter->convert(
-						std::string_view(reinterpret_cast<const char*>(&byte), 1));
+					const auto byte = static_cast<char>(static_cast<unsigned char>(arg));
+					text += converter->convert(std::string(1, byte));
 				}
 				else
 				{
@@ -787,9 +789,8 @@ void parse_rtf_content(
 						std::string fragment_text;
 						if (converter)
 						{
-							const auto byte = static_cast<unsigned char>(ch);
-							fragment_text = converter->convert(
-								std::string_view(reinterpret_cast<const char*>(&byte), 1));
+							const auto byte = static_cast<char>(static_cast<unsigned char>(ch));
+							fragment_text = converter->convert(std::string(1, byte));
 						}
 						else
 							fragment_text = unichar_to_utf8(static_cast<std::uint32_t>(static_cast<unsigned char>(ch)));

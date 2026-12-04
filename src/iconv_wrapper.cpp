@@ -79,6 +79,7 @@ DF0_CORE_EXPORT std::string convert(state& st, std::string_view input)
             if (errno == E2BIG)
             {
                 output.resize(output.size() * 2);
+                continue;
             }
             else
             {
@@ -86,6 +87,12 @@ DF0_CORE_EXPORT std::string convert(state& st, std::string_view input)
             }
         }
     }
+
+    // Flush any remaining conversion state for this input chunk.
+    char* outptr = output.data() + total_written;
+    size_t outbytesleft = output.size() - total_written;
+    ::iconv(descriptor, nullptr, nullptr, &outptr, &outbytesleft);
+    total_written = output.size() - outbytesleft;
 
     output.resize(total_written);
     return output;
