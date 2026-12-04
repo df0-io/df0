@@ -784,7 +784,7 @@ void parse_rtf_content(
 				}
 
 				default:
-					if (skip == 0 && (ch != '\n' || state.groups.top().destination == destination_type::annotation) && ch != '\r')
+					if (skip == 0 && ch != '\0' && (ch != '\n' || state.groups.top().destination == destination_type::annotation) && ch != '\r')
 					{
 						std::string fragment_text;
 						if (converter)

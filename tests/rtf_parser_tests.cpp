@@ -47,3 +47,26 @@ TEST(rtf_parser, hebrew_cp1255_font_table_rtf_char)
         MessagePtrWith<document::close_document>(_)
     ));
 }
+
+TEST(rtf_parser, ignores_trailing_null_byte)
+{
+    // A well-formed RTF body, plus trailing top-level NUL bytes as they
+    // commonly appear in files produced by C-style writers.
+    std::string rtf =
+        "{\\rtf1\\ansi\\deff0"
+        "\\pard Text here\\par"
+        "}";
+    rtf.push_back('\0');
+    rtf.push_back('\0');
+
+    const auto msgs = parse_rtf(rtf);
+
+    for (const auto& msg : msgs)
+    {
+        if (msg->is<document::text>())
+        {
+            EXPECT_EQ(msg->get<document::text>().text.find('\0'), std::string::npos)
+                << "document::text must not contain NUL bytes";
+        }
+    }
+}
