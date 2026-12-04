@@ -45,6 +45,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
 #include <time.h>
 
 namespace df0::rtf::detail
@@ -481,8 +482,9 @@ void execCommand(
 			{
 				if (converter)
 				{
-					const auto byte = static_cast<char>(static_cast<unsigned char>(arg));
-					text += converter->convert(std::string(1, byte));
+					const auto byte = static_cast<unsigned char>(arg);
+					text += converter->convert(
+						std::string_view(reinterpret_cast<const char*>(&byte), 1));
 				}
 				else
 				{
@@ -785,8 +787,9 @@ void parse_rtf_content(
 						std::string fragment_text;
 						if (converter)
 						{
-							const auto byte = static_cast<char>(static_cast<unsigned char>(ch));
-							fragment_text = converter->convert(std::string(1, byte));
+							const auto byte = static_cast<unsigned char>(ch);
+							fragment_text = converter->convert(
+								std::string_view(reinterpret_cast<const char*>(&byte), 1));
 						}
 						else
 							fragment_text = unichar_to_utf8(static_cast<std::uint32_t>(static_cast<unsigned char>(ch)));
@@ -807,6 +810,11 @@ void parse_rtf_content(
 					}
 			}
 			DF0_THROW_IF (state.groups.size() == 0, "File is corrupted", errors::uninterpretable_data{}); //it will crash soon if groups.size() returns zero... better to check
+		}
+		if (!text.empty())
+		{
+			emit_message(document::text({.text = text}));
+			text.clear();
 		}
 		emit_message(document::close_document{});
 	}

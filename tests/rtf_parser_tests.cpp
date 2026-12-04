@@ -40,6 +40,10 @@ TEST(rtf_parser, hebrew_cp1255_font_table_rtf_char)
 
     const auto msgs = parse_rtf(rtf);
 
-    ASSERT_THAT(msgs, Contains(MessagePtrWith<document::text>(
-        Field(&document::text::text, StrEq("איוב פרק מא")))));
+    ASSERT_THAT(msgs, ElementsAre(
+        MessagePtrWith<document::document>(_),
+        MessagePtrWith<document::text>(
+            Field(&document::text::text, StrEq("איוב פרק מא"))),
+        MessagePtrWith<document::close_document>(_)
+    ));
 }
