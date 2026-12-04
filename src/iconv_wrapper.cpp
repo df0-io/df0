@@ -62,10 +62,7 @@ DF0_CORE_EXPORT std::string convert(state& st, std::string_view input)
     const char* inptr = input.data();
     size_t inbytesleft = input.size();
 
-    // Reset converter to its initial shift state.
-    ::iconv(descriptor, nullptr, nullptr, nullptr, nullptr);
-
-    size_t output_size = input.size() * 2;
+    size_t output_size = input.size() * 4 + 16;
     std::string output(output_size, '\0');
     size_t total_written = 0;
 
