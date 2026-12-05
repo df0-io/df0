@@ -302,7 +302,8 @@ TEST(rtf_parser, annotation_destination_emits_comment)
 
     EXPECT_THAT(msgs, Contains(
         MessagePtrWith<document::comment>(
-            Field(&document::comment::comment, HasSubstr("This is a comment")))));
+            Field(&document::comment::comment,
+                  Optional(HasSubstr("This is a comment"))))));
 }
 
 TEST(rtf_parser, font_switch_reinitializes_converter)
