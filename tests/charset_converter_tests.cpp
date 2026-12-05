@@ -1,0 +1,37 @@
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
+#include "charset_converter.h"
+#include "gtest/gtest.h"
+
+#include <string>
+#include <string_view>
+
+using namespace df0;
+
+TEST(charset_converter, cp1255_per_byte_conversion)
+{
+    charset_converter converter{"CP1255", "UTF-8"};
+
+    // Raw CP1255 bytes for Hebrew "שלום" = "shalom" / "peace".
+    //
+    // Explicit hex bytes are intentional. They ensure this test is testing
+    // exact CP1255 input rather than UTF-8 Hebrew source text.
+    const std::string input =
+        "\xF9" "\xEC" "\xE5" "\xED";
+
+    std::string result;
+    for (char ch : input)
+    {
+        result += converter.convert(std::string_view(&ch, 1));
+    }
+
+    // UTF-8 for the same Hebrew word: "שלום".
+    EXPECT_EQ(result, "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D");
+}

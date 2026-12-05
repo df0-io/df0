@@ -20,6 +20,7 @@ add_executable(df0_tests
 	json_serialization_tests.cpp
 	type_name_tests.cpp
 	iconv_wrapper_tests.cpp
+	charset_converter_tests.cpp
 	minizip_wrapper_tests.cpp
 	odr_smoke_test.cpp
 	odr_smoke_test_b.cpp
