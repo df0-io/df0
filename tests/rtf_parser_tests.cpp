@@ -287,7 +287,8 @@ TEST(rtf_parser, hyperlink_field_emits_link_and_text)
     ASSERT_THAT(msgs, ElementsAre(
         MessagePtrWith<document::document>(_),
         MessagePtrWith<document::link>(
-            Field(&document::link::url, StrEq("http://example.com/"))),
+            Field(&document::link::url,
+                  Optional(StrEq("http://example.com/")))),
         MessagePtrWith<document::text>(
             Field(&document::text::text, StrEq("Example"))),
         MessagePtrWith<document::close_link>(_),
