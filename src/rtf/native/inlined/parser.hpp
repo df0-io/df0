@@ -144,6 +144,26 @@ int parseCharCode(data_stream& data_stream, audit::auditor_ref<auditor_type> aud
 	return strtol(buf, (char **)NULL, 16);
 }
 
+// Converts an RTF byte value or raw stream byte into the exact byte that
+// should be handed to charset_converter::convert().
+//
+// The intermediate unsigned_char cast is the important part:
+//   - RTF byte arguments (`\'hh`) are parsed into `long int` values 0..255.
+//   - Raw stream bytes arrive as `char`, which is signed on many platforms.
+//
+// Casting either directly to `char` can sign-extend values >= 0x80 and
+// change the byte seen by the converter. Casting through unsigned char
+// first preserves the exact 8-bit value.
+inline char to_charset_byte(long int value)
+{
+	return static_cast<char>(static_cast<unsigned char>(value));
+}
+
+inline char to_charset_byte(char value)
+{
+	return static_cast<char>(static_cast<unsigned char>(value));
+}
+
 enum rtf_command
 {
 	RTF_CODEPAGE,
@@ -485,7 +505,7 @@ void execCommand(
 
 				if (converter)
 				{
-					const auto byte = static_cast<char>(static_cast<unsigned char>(arg));
+					const auto byte = to_charset_byte(arg);
 					text += converter->convert(std::string_view(&byte, 1));
 				}
 				else
@@ -513,6 +533,11 @@ void execCommand(
 			if (arg < 0)
 				break;
 			if (skip == 0)
+				// RTF \uN is a Unicode scalar value. The cast through
+				// uint16_t intentionally preserves the legacy UChar
+				// (16-bit) behavior: values above U+FFFF are truncated
+				// to their low 16 bits. Surrogate-pair decoding is not
+				// performed by this parser.
 				text += unichar_to_utf8(static_cast<std::uint32_t>(static_cast<std::uint16_t>(arg)));
 			for (int i = 0; i < state.groups.top().uc; i++)
 			{
@@ -773,6 +798,9 @@ void parse_rtf_content(
 							emit_message(document::close_link{});
 						}
 					}
+					// If we were inside a skipped destination group and
+					// just left that group (or one of its parents), stop
+					// skipping text.
 					if (skip > state.groups.size() - 1)
 						skip = 0;
 					if (!text.empty())
@@ -789,7 +817,7 @@ void parse_rtf_content(
 						std::string fragment_text;
 						if (converter)
 						{
-							const auto byte = static_cast<char>(static_cast<unsigned char>(ch));
+							const auto byte = to_charset_byte(ch);
 							fragment_text = converter->convert(std::string_view(&byte, 1));
 						}
 						else

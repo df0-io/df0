@@ -62,6 +62,10 @@ DF0_CORE_EXPORT std::string convert(state& st, std::string_view input)
     const char* inptr = input.data();
     size_t inbytesleft = input.size();
 
+    // Start with enough capacity for common single-byte to UTF-8
+    // conversions. The +16 headroom covers stateful encoder output and
+    // avoids E2BIG for very small inputs. The buffer grows if iconv
+    // reports it needs more space.
     size_t output_size = input.size() * 4 + 16;
     std::string output(output_size, '\0');
     size_t total_written = 0;
