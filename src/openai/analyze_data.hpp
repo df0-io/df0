@@ -10,7 +10,7 @@
 #ifndef DF0_OPENAI_ANALYZE_DATA_HPP
 #define DF0_OPENAI_ANALYZE_DATA_HPP
 
-#include "audit/core.hpp"
+#include "../audit/core.hpp"
 #include "model.hpp"
 #include "native/inlined/analyze_data.hpp"
 
