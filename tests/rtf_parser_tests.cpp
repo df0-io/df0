@@ -135,9 +135,7 @@ TEST(rtf_parser, basic_text_and_par)
     const auto msgs = parse_rtf(
         "{\\rtf1\\ansi First\\par Second}");
 
-    EXPECT_THAT(msgs, Contains(
-        MessagePtrWith<document::text>(
-            Field(&document::text::text, HasSubstr("First\nSecond")))));
+    EXPECT_EQ(rtf_text(msgs), "First\nSecond");
 }
 
 TEST(rtf_parser, special_character_commands)
