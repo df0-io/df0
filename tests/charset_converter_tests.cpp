@@ -54,6 +54,31 @@ TEST(charset_converter, cp1255_full_string_conversion)
         "\xD7\xA9" "\xD7\x9C" "\xD7\x95" "\xD7\x9D");
 }
 
+TEST(charset_converter, cp1250_polish_conversion)
+{
+    charset_converter converter{"CP1250", "UTF-8"};
+
+    // CP1250 bytes for Polish "ąśćłż".
+    const std::string input =
+        "\xB9" "\x9C" "\xE6" "\xF3" "\xBF";
+
+    // UTF-8 for the same Polish text.
+    EXPECT_EQ(converter.convert(input),
+        "\xC4\x85" "\xC5\x9B" "\xC4\x87" "\xC5\x82" "\xC5\xBC");
+}
+
+TEST(charset_converter, utf8_to_cp1255_hebrew)
+{
+    charset_converter converter{"UTF-8", "CP1255"};
+
+    // UTF-8 for Hebrew "ש".
+    const std::string input =
+        "\xD7\xA9";
+
+    // CP1255 byte for Hebrew "ש".
+    EXPECT_EQ(converter.convert(input), "\xF9");
+}
+
 TEST(charset_converter, empty_input_returns_empty)
 {
     charset_converter converter{"CP1255", "UTF-8"};

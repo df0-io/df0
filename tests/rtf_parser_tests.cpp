@@ -77,6 +77,25 @@ TEST(rtf_parser, hebrew_cp1255_font_table_raw_bytes)
     ));
 }
 
+TEST(rtf_parser, hebrew_cp1255_ansicpg_rtf_char)
+{
+    const std::string rtf =
+        "{\\rtf1\\ansi\\ansicpg1255"
+        " \\'e0\\'e9\\'e5\\'e1"
+        " \\'f4\\'f8\\'f7"
+        " \\'ee\\'e0"
+        "}";
+
+    const auto msgs = parse_rtf(rtf);
+
+    ASSERT_THAT(msgs, ElementsAre(
+        MessagePtrWith<document::document>(_),
+        MessagePtrWith<document::text>(
+            Field(&document::text::text, StrEq("איוב פרק מא"))),
+        MessagePtrWith<document::close_document>(_)
+    ));
+}
+
 TEST(rtf_parser, ignores_trailing_null_byte)
 {
     // A well-formed RTF body, plus trailing top-level NUL bytes as they
@@ -110,6 +129,36 @@ TEST(rtf_parser, basic_text_and_par)
             Field(&document::text::text, HasSubstr("First\nSecond")))));
 }
 
+TEST(rtf_parser, special_character_commands)
+{
+    const std::string rtf =
+        "{\\rtf1\\ansi"
+        " \\emdash \\endash \\bullet"
+        " \\lquote \\rquote \\ldblquote \\rdblquote"
+        " \\emspace \\enspace \\tab"
+        "}";
+
+    // Expected UTF-8 bytes:
+    // em dash, en dash, bullet,
+    // left single quote, right single quote,
+    // left double quote, right double quote,
+    // two spaces, tab.
+    const std::string expected =
+        "\xE2\x80\x94" "\xE2\x80\x93" "\xE2\x80\xA2"
+        "\xE2\x80\x98" "\xE2\x80\x99"
+        "\xE2\x80\x9C" "\xE2\x80\x9D"
+        "  \t";
+
+    const auto msgs = parse_rtf(rtf);
+
+    ASSERT_THAT(msgs, ElementsAre(
+        MessagePtrWith<document::document>(_),
+        MessagePtrWith<document::text>(
+            Field(&document::text::text, StrEq(expected))),
+        MessagePtrWith<document::close_document>(_)
+    ));
+}
+
 TEST(rtf_parser, ansi_hex_escape_without_converter)
 {
     // \'e6 is Latin-1 ae = æ. Without a specified codepage, the parser
@@ -120,6 +169,24 @@ TEST(rtf_parser, ansi_hex_escape_without_converter)
     EXPECT_THAT(msgs, Contains(
         MessagePtrWith<document::text>(
             Field(&document::text::text, StrEq("\xC3" "\xA6")))));
+}
+
+TEST(rtf_parser, raw_high_byte_without_converter)
+{
+    // Raw byte 0xE6 without a codepage converter should be interpreted as
+    // U+00E6, not as a signed-char negative value.
+    std::string rtf = "{\\rtf1\\ansi ";
+    rtf.push_back(static_cast<char>(0xE6));
+    rtf.push_back('}');
+
+    const auto msgs = parse_rtf(rtf);
+
+    ASSERT_THAT(msgs, ElementsAre(
+        MessagePtrWith<document::document>(_),
+        MessagePtrWith<document::text>(
+            Field(&document::text::text, StrEq("\xC3\xA6"))),
+        MessagePtrWith<document::close_document>(_)
+    ));
 }
 
 TEST(rtf_parser, ignores_hex_null_byte)
@@ -142,6 +209,22 @@ TEST(rtf_parser, unicode_char_emits_utf8)
     // U+05D0 HEBREW LETTER ALEF is decimal 1488 in RTF \uN syntax.
     const auto msgs = parse_rtf(
         "{\\rtf1\\ansi \\u1488 }");
+
+    ASSERT_THAT(msgs, ElementsAre(
+        MessagePtrWith<document::document>(_),
+        MessagePtrWith<document::text>(
+            Field(&document::text::text, StrEq("\xD7\x90"))),
+        MessagePtrWith<document::close_document>(_)
+    ));
+}
+
+TEST(rtf_parser, unicode_char_skips_uc_fallback)
+{
+    // The \uc1 marker says one fallback character follows and must be skipped.
+    // Without good coverage here, that fallback byte can leak into the output
+    // after a future refactoring.
+    const auto msgs = parse_rtf(
+        "{\\rtf1\\ansi\\uc1 \\u1488\\'3f}");
 
     ASSERT_THAT(msgs, ElementsAre(
         MessagePtrWith<document::document>(_),
