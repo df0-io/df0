@@ -119,7 +119,7 @@ TEST(rtf_parser, ansi_hex_escape_without_converter)
 
     EXPECT_THAT(msgs, Contains(
         MessagePtrWith<document::text>(
-            Field(&document::text::text, StrEq("\xC3\xA6")))));
+            Field(&document::text::text, StrEq("\xC3" "\xA6")))));
 }
 
 TEST(rtf_parser, ignores_font_table_contents)

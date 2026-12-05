@@ -33,5 +33,9 @@ TEST(charset_converter, cp1255_per_byte_conversion)
     }
 
     // UTF-8 for the same Hebrew word: "שלום".
-    EXPECT_EQ(result, "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D");
+    //
+    // Adjacent string literals are used per byte so that future edits cannot
+    // accidentally merge two `\xNN` escapes into a single hexadecimal value.
+    EXPECT_EQ(result,
+        "\xD7\xA9" "\xD7\x9C" "\xD7\x95" "\xD7\x9D");
 }
