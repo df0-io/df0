@@ -27,6 +27,17 @@ std::vector<message_ptr> parse_rtf(const std::string& rtf)
         | df0::rtf::native::inlined::parser{} | msgs;
     return msgs;
 }
+
+std::string rtf_text(const std::vector<message_ptr>& msgs)
+{
+    std::string result;
+    for (const auto& msg : msgs)
+    {
+        if (msg->is<document::text>())
+            result += msg->get<document::text>().text;
+    }
+    return result;
+}
 }
 
 TEST(rtf_parser, hebrew_cp1255_font_table_rtf_char)
@@ -246,4 +257,77 @@ TEST(rtf_parser, ignores_font_table_contents)
             EXPECT_THAT(msg->get<document::text>().text, Not(HasSubstr("Froman")));
         }
     }
+}
+
+TEST(rtf_parser, unknown_destination_is_skipped)
+{
+    const auto msgs = parse_rtf(
+        "{\\rtf1\\ansi visible {\\*\\unknown should not appear} after}");
+
+    const std::string text = rtf_text(msgs);
+
+    EXPECT_THAT(text, HasSubstr("visible"));
+    EXPECT_THAT(text, HasSubstr("after"));
+    EXPECT_THAT(text, Not(HasSubstr("should not appear")));
+}
+
+TEST(rtf_parser, nested_groups_preserve_text)
+{
+    const auto msgs = parse_rtf(
+        "{\\rtf1\\ansi before {inside} after}");
+
+    EXPECT_EQ(rtf_text(msgs), "before inside after");
+}
+
+TEST(rtf_parser, hyperlink_field_emits_link_and_text)
+{
+    const auto msgs = parse_rtf(
+        "{\\rtf1\\ansi"
+        "{\\field{\\*\\fldinst{HYPERLINK \"http://example.com/\" }}{\\fldrslt{Example}}}"
+        "}");
+
+    ASSERT_THAT(msgs, ElementsAre(
+        MessagePtrWith<document::document>(_),
+        MessagePtrWith<document::link>(
+            Field(&document::link::url, StrEq("http://example.com/"))),
+        MessagePtrWith<document::text>(
+            Field(&document::text::text, StrEq("Example"))),
+        MessagePtrWith<document::close_link>(_),
+        MessagePtrWith<document::close_document>(_)
+    ));
+}
+
+TEST(rtf_parser, annotation_destination_emits_comment)
+{
+    const auto msgs = parse_rtf(
+        "{\\rtf1\\ansi {\\*\\annotation This is a comment}}");
+
+    EXPECT_THAT(msgs, Contains(
+        MessagePtrWith<document::comment>(
+            Field(&document::comment::comment, HasSubstr("This is a comment")))));
+}
+
+TEST(rtf_parser, font_switch_reinitializes_converter)
+{
+    const auto msgs = parse_rtf(
+        "{\\rtf1\\ansi\\deff0"
+        "{\\fonttbl"
+        "{\\f0\\froman\\fcharset177;}"
+        "{\\f1\\froman\\fcharset238;}"
+        "}"
+        "\\f0\\'e0"
+        "\\f1\\'b9"
+        "}");
+
+    // \f0: CP1255 \'e0 => Hebrew aleph.
+    // \f1: CP1250 \'b9 => Polish ą.
+    EXPECT_EQ(rtf_text(msgs), "\xD7\x90\xC4\x85");
+}
+
+TEST(rtf_parser, cell_and_row_emit_newlines)
+{
+    const auto msgs = parse_rtf(
+        "{\\rtf1\\ansi one\\cell two\\row}");
+
+    EXPECT_EQ(rtf_text(msgs), "one\ntwo\n");
 }
