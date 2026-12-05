@@ -60,7 +60,7 @@ TEST(charset_converter, cp1250_polish_conversion)
 
     // CP1250 bytes for Polish "ąśćłż".
     const std::string input =
-        "\xB9" "\x9C" "\xE6" "\xF3" "\xBF";
+        "\xB9" "\x9C" "\xE6" "\xB3" "\xBF";
 
     // UTF-8 for the same Polish text.
     EXPECT_EQ(converter.convert(input),

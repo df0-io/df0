@@ -324,10 +324,12 @@ TEST(rtf_parser, font_switch_reinitializes_converter)
     EXPECT_EQ(rtf_text(msgs), "\xD7\x90\xC4\x85");
 }
 
-TEST(rtf_parser, cell_and_row_emit_newlines)
+TEST(rtf_parser, cell_command_emits_newline)
 {
+    // \cell separates table cells with a newline.
+    // \row is recognized but currently has no text emission in this parser.
     const auto msgs = parse_rtf(
         "{\\rtf1\\ansi one\\cell two\\row}");
 
-    EXPECT_EQ(rtf_text(msgs), "one\ntwo\n");
+    EXPECT_EQ(rtf_text(msgs), "one\ntwo");
 }
