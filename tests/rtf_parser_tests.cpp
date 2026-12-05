@@ -122,6 +122,35 @@ TEST(rtf_parser, ansi_hex_escape_without_converter)
             Field(&document::text::text, StrEq("\xC3" "\xA6")))));
 }
 
+TEST(rtf_parser, ignores_hex_null_byte)
+{
+    const auto msgs = parse_rtf(
+        "{\\rtf1\\ansi Text before\\'00 text after}");
+
+    for (const auto& msg : msgs)
+    {
+        if (msg->is<document::text>())
+        {
+            EXPECT_EQ(msg->get<document::text>().text.find('\0'), std::string::npos)
+                << "document::text must not contain NUL bytes";
+        }
+    }
+}
+
+TEST(rtf_parser, unicode_char_emits_utf8)
+{
+    // U+05D0 HEBREW LETTER ALEF is decimal 1488 in RTF \uN syntax.
+    const auto msgs = parse_rtf(
+        "{\\rtf1\\ansi \\u1488 }");
+
+    ASSERT_THAT(msgs, ElementsAre(
+        MessagePtrWith<document::document>(_),
+        MessagePtrWith<document::text>(
+            Field(&document::text::text, StrEq("\xD7\x90"))),
+        MessagePtrWith<document::close_document>(_)
+    ));
+}
+
 TEST(rtf_parser, ignores_font_table_contents)
 {
     const auto msgs = parse_rtf(

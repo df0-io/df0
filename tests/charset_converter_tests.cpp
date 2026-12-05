@@ -10,6 +10,7 @@
 #include "charset_converter.h"
 #include "gtest/gtest.h"
 
+#include <exception>
 #include <string>
 #include <string_view>
 
@@ -38,4 +39,29 @@ TEST(charset_converter, cp1255_per_byte_conversion)
     // accidentally merge two `\xNN` escapes into a single hexadecimal value.
     EXPECT_EQ(result,
         "\xD7\xA9" "\xD7\x9C" "\xD7\x95" "\xD7\x9D");
+}
+
+TEST(charset_converter, cp1255_full_string_conversion)
+{
+    charset_converter converter{"CP1255", "UTF-8"};
+
+    // Raw CP1255 bytes for Hebrew "שלום" = "shalom" / "peace".
+    const std::string input =
+        "\xF9" "\xEC" "\xE5" "\xED";
+
+    // UTF-8 for the same Hebrew word.
+    EXPECT_EQ(converter.convert(input),
+        "\xD7\xA9" "\xD7\x9C" "\xD7\x95" "\xD7\x9D");
+}
+
+TEST(charset_converter, empty_input_returns_empty)
+{
+    charset_converter converter{"CP1255", "UTF-8"};
+
+    EXPECT_TRUE(converter.convert("").empty());
+}
+
+TEST(charset_converter, invalid_charset_throws)
+{
+    EXPECT_THROW(charset_converter("UTF-8", "INVALID-CHARSET"), std::exception);
 }
