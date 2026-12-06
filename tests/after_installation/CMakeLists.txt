@@ -73,29 +73,10 @@ endforeach()
 add_library(df0_public_header_checks OBJECT ${_df0_header_check_sources})
 target_compile_features(df0_public_header_checks PRIVATE cxx_std_20)
 
-# Mirror whichever sublibraries this installation actually provides so their
-# INTERFACE requirements (include dirs, compile definitions, features) are
-# available to the header checks. This also lets feature macros such as
-# DF0_CT2 reach the feature-gated headers exactly as a consumer would see them.
-set(_df0_link_targets df0_core)
-foreach(_t IN ITEMS
-        df0_audit
-        df0_office_formats
-        df0_mail
-        df0_ocr
-        df0_archives
-        df0_fuzzy_match
-        df0_base64
-        df0_content_type
-        df0_http
-        df0_openai
-        df0_xml
-        df0_local_ai)
-    if(TARGET ${_t})
-        list(APPEND _df0_link_targets ${_t})
-    endif()
-endforeach()
-target_link_libraries(df0_public_header_checks PRIVATE ${_df0_link_targets})
+# Link the public umbrella target so the header checks see the same
+# INTERFACE requirements (include dirs, compile definitions, features)
+# that a downstream consumer of df0/df0.hpp would receive.
+target_link_libraries(df0_public_header_checks PRIVATE df0)
 
 # --- 0b. Umbrella reachability (CTest gate) -----------------------------
 add_test(

@@ -224,4 +224,41 @@ configure_package_config_file(
 )
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/df0-config.cmake DESTINATION lib/cmake/df0)
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/df0_resources.cmake DESTINATION lib/cmake/df0)
+
+# Public umbrella CMake target mirroring df0/df0.hpp.
+# Exported as `df0` so downstream consumers can choose to link
+# the whole public API with a single target if they want.
+add_library(df0_umbrella INTERFACE)
+
+set(_df0_umbrella_public_libs
+    df0_core
+    df0_audit
+    df0_office_formats
+    df0_mail
+    df0_ocr
+    df0_archives
+    df0_fuzzy_match
+    df0_base64
+    df0_content_type
+    df0_http
+    df0_openai
+    df0_xml
+)
+
+foreach(_lib IN LISTS _df0_umbrella_public_libs)
+    if(TARGET ${_lib})
+        target_link_libraries(df0_umbrella INTERFACE ${_lib})
+    endif()
+endforeach()
+
+if(TARGET df0_local_ai)
+    target_link_libraries(df0_umbrella INTERFACE df0_local_ai)
+endif()
+
+set_target_properties(df0_umbrella PROPERTIES
+    EXPORT_NAME df0
+)
+
+install(TARGETS df0_umbrella EXPORT df0_targets)
+
 install(EXPORT df0_targets FILE df0-targets.cmake DESTINATION lib/cmake/df0)
