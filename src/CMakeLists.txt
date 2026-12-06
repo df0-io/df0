@@ -26,6 +26,18 @@ include(mail.cmake)
 include(archives.cmake)
 include(ai.cmake)
 
+if(NOT DEFINED DF0_TOKENIZATION)
+    set(DF0_TOKENIZATION OFF)
+endif()
+
+if(DF0_CT2)
+    set(DF0_TOKENIZATION ON)
+endif()
+
+if(DF0_TOKENIZATION)
+    include(tokenization.cmake)
+endif()
+
 if(DF0_CT2)
     include(ai_ct2.cmake)
 endif()
@@ -124,7 +136,18 @@ install(DIRECTORY ai/
 	PATTERN "*.hpp"
 	PATTERN "ct2" EXCLUDE
 	PATTERN "llama_cpp" EXCLUDE
+	PATTERN "native" EXCLUDE
+	PATTERN "sentencepiece" EXCLUDE
 )
+
+if(DF0_TOKENIZATION)
+	install(DIRECTORY tokenization/
+		DESTINATION include/df0/tokenization
+		FILES_MATCHING
+		PATTERN "*.h"
+		PATTERN "*.hpp"
+	)
+endif()
 
 if(DF0_CT2)
 	install(DIRECTORY ai/ct2/
@@ -279,6 +302,7 @@ set(_df0_umbrella_public_libs
     df0_http
     df0_openai
     df0_xml
+    df0_tokenization
 )
 
 foreach(_lib IN LISTS _df0_umbrella_public_libs)

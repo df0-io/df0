@@ -7,11 +7,11 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "ai/native/inlined/tokenizer.hpp"
+#include "tokenizer.hpp"
 
-namespace df0::ai::native::inlined
+namespace df0::tokenization::native::inlined
 {
 
-template class df0::ai::native::inlined::tokenizer<df0::audit::null_auditor>;
+template class df0::tokenization::native::inlined::tokenizer<df0::audit::null_auditor>;
 
-} // namespace df0::ai::native::inlined
+} // namespace df0::tokenization::native::inlined

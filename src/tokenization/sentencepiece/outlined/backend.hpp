@@ -10,13 +10,13 @@
 #ifndef DF0_AI_SENTENCEPIECE_OUTLINED_BACKEND_HPP
 #define DF0_AI_SENTENCEPIECE_OUTLINED_BACKEND_HPP
 
-#include "ai_ct2_export.h"
+#include "tokenization_export.h"
 #include "pimpl.h"
 #include <filesystem>
 #include <string>
 #include <vector>
 
-namespace df0::ai::sentencepiece::outlined
+namespace df0::tokenization::sentencepiece::outlined
 {
 
 /**
@@ -29,7 +29,7 @@ namespace df0::ai::sentencepiece::outlined
  * reported through the project error mechanism. The internal state is
  * protected by a mutex, so a single instance may be shared across threads.
  */
-class DF0_AI_CT2_EXPORT backend
+class DF0_TOKENIZATION_EXPORT backend
     : public with_pimpl<backend>
 {
 public:
@@ -68,6 +68,6 @@ private:
     friend pimpl_impl<backend>;
 };
 
-} // namespace df0::ai::sentencepiece::outlined
+} // namespace df0::tokenization::sentencepiece::outlined
 
 #endif // DF0_AI_SENTENCEPIECE_OUTLINED_BACKEND_HPP

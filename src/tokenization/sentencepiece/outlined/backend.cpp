@@ -7,59 +7,66 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "ai/sentencepiece/outlined/backend.hpp"
+#include "backend.hpp"
 
 #include "error_tags.h"
 #include "make_error.h"
-#include "pimpl.h"
 #include "throw_if.h"
 #include <mutex>
 #include <sentencepiece_processor.h>
+#include <string>
+#include <vector>
 
-namespace df0::ai::sentencepiece::outlined
+namespace df0
 {
 
 template<>
-struct pimpl_impl<backend>
+struct pimpl_impl<tokenization::sentencepiece::outlined::backend>
     : pimpl_impl_base
 {
     explicit pimpl_impl(const std::filesystem::path& model_path)
     {
-        throw_if(
-            !m_processor.Load(model_path.string()).ok(),
-            "Failed to load sentencepiece model",
-            model_path,
-            errors::program_corrupted{});
+        const auto status = processor.Load(model_path.string());
+        throw_if(!status.ok(),
+                 "Failed to load SentencePiece model",
+                 model_path,
+                 errors::program_corrupted{});
     }
 
     std::vector<std::string> tokenize(const std::string& input)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        std::vector<std::string> tokens;
-        throw_if(
-            !m_processor.Encode(input, &tokens).ok(),
-            "Sentencepiece encode failed",
-            errors::uninterpretable_data{});
-        return tokens;
+        std::vector<std::string> pieces;
+        const auto status = processor.Encode(input, &pieces);
+        throw_if(!status.ok(),
+                 "SentencePiece Encode failed",
+                 errors::uninterpretable_data{});
+        return pieces;
     }
 
-    std::string detokenize(const std::vector<std::string>& tokens)
+    std::string detokenize(const std::vector<std::string>& output_tokens)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         std::string output;
-        throw_if(
-            !m_processor.Decode(tokens, &output).ok(),
-            "Sentencepiece decode failed",
-            errors::uninterpretable_data{});
+        const auto status = processor.Decode(output_tokens, &output);
+        throw_if(!status.ok(),
+                 "SentencePiece Decode failed",
+                 errors::uninterpretable_data{});
         return output;
     }
 
-    sentencepiece::SentencePieceProcessor m_processor;
+private:
     std::mutex m_mutex;
+    ::sentencepiece::SentencePieceProcessor processor;
 };
 
+} // namespace df0
+
+namespace df0::tokenization::sentencepiece::outlined
+{
+
 backend::backend(const std::filesystem::path& model_path)
-    : with_pimpl<backend>{model_path}
+    : with_pimpl<backend>(model_path)
 {}
 
 backend::~backend() = default;
@@ -74,4 +81,4 @@ std::string backend::detokenize(const std::vector<std::string>& output_tokens)
     return impl().detokenize(output_tokens);
 }
 
-} // namespace df0::ai::sentencepiece::outlined
+} // namespace df0::tokenization::sentencepiece::outlined

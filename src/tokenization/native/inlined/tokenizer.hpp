@@ -10,8 +10,8 @@
 #ifndef DF0_AI_NATIVE_INLINED_TOKENIZER_HPP
 #define DF0_AI_NATIVE_INLINED_TOKENIZER_HPP
 
-#include "ai_ct2_export.h"
-#include "ai/sentencepiece/outlined/backend.hpp"
+#include "tokenization_export.h"
+#include "../../sentencepiece/outlined/backend.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
 #include "error_tags.h"
@@ -31,7 +31,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace df0::ai::native::inlined
+namespace df0::tokenization::native::inlined
 {
 
 namespace detail
@@ -145,12 +145,12 @@ inline void load_vocabulary(
  * Loads the model's SentencePiece model, tokenizer config, and vocabulary,
  * then applies any model-specific special tokens (EOS for T5, CLS/SEP for
  * XLM-Roberta). The heavy SentencePiece dependency is hidden behind
- * `df0::ai::sentencepiece::outlined::backend`.
+ * `df0::tokenization::sentencepiece::outlined::backend`.
  *
  * @tparam auditor_type Injected auditor type for structured telemetry.
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_AI_CT2_EXPORT tokenizer
+class DF0_TOKENIZATION_EXPORT tokenizer
     : private audit::with_auditor<auditor_type>
 {
 public:
@@ -181,7 +181,7 @@ private:
     using audit::with_auditor<auditor_type>::auditor;
 
     detail::tokenizer_config m_tokenizer_config;
-    df0::ai::sentencepiece::outlined::backend m_backend;
+    df0::tokenization::sentencepiece::outlined::backend m_backend;
     std::unordered_map<std::string, int> m_token_to_id;
 };
 
@@ -259,8 +259,8 @@ std::string tokenizer<auditor_type>::detokenize(const std::vector<std::string>& 
     return m_backend.detokenize(output_tokens);
 }
 
-extern template class DF0_AI_CT2_EXPORT df0::ai::native::inlined::tokenizer<df0::audit::null_auditor>;
+extern template class DF0_TOKENIZATION_EXPORT df0::tokenization::native::inlined::tokenizer<df0::audit::null_auditor>;
 
-} // namespace df0::ai::native::inlined
+} // namespace df0::tokenization::native::inlined
 
 #endif // DF0_AI_NATIVE_INLINED_TOKENIZER_HPP

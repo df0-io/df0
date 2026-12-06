@@ -19,6 +19,9 @@
 #include "ai_find.h"
 #include "ai_task.h"
 #include "model_chain_element.h"
+#ifdef DF0_TOKENIZATION
+#include "tokenization.hpp"
+#endif
 #ifdef DF0_CT2
 #include "ct2_runner.h"
 #include "local_ai_ct2_embed.h"
