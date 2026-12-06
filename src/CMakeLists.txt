@@ -46,7 +46,23 @@ include(openai.cmake)
 include(cli.cmake)
 
 file(GLOB HEADERS "*.h" "*.hpp")
-install(FILES ${HEADERS} DESTINATION include/df0)
+
+set(_df0_root_public_headers ${HEADERS})
+
+if(NOT DF0_CT2)
+	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^local_ai_ct2_.*\\.h$")
+endif()
+
+if(NOT DF0_LLAMA)
+	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^local_ai_llama_.*\\.h$")
+endif()
+
+if(NOT DF0_CT2 AND NOT DF0_LLAMA)
+	# No local AI backend at all: exclude the generic local_ai_* headers too.
+	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^local_ai_.*\\.h$")
+endif()
+
+install(FILES ${_df0_root_public_headers} DESTINATION include/df0)
 
 file(GLOB PIPELINE_HEADERS "pipeline/*.hpp")
 install(FILES ${PIPELINE_HEADERS} DESTINATION include/df0/pipeline)
@@ -106,7 +122,27 @@ install(DIRECTORY ai/
 	FILES_MATCHING
 	PATTERN "*.h"
 	PATTERN "*.hpp"
+	PATTERN "ct2" EXCLUDE
+	PATTERN "llama_cpp" EXCLUDE
 )
+
+if(DF0_CT2)
+	install(DIRECTORY ai/ct2/
+		DESTINATION include/df0/ai/ct2
+		FILES_MATCHING
+		PATTERN "*.h"
+		PATTERN "*.hpp"
+	)
+endif()
+
+if(DF0_LLAMA)
+	install(DIRECTORY ai/llama_cpp/
+		DESTINATION include/df0/ai/llama_cpp
+		FILES_MATCHING
+		PATTERN "*.h"
+		PATTERN "*.hpp"
+	)
+endif()
 
 install(DIRECTORY odf_ooxml/
 	DESTINATION include/df0/odf_ooxml
