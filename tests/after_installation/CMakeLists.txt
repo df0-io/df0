@@ -13,6 +13,98 @@ enable_testing()
 # Verify that the DF-0 can be found in the current environment.
 find_package(df0 CONFIG REQUIRED)
 
+# --- 0. Installed public header validation --------------------------------
+# Two complementary checks now guard the installed artifact:
+#
+#   0a. Self-containment (compile gate, builds as part of `cmake --build`).
+#       Every installed public header is compiled alone, in its own
+#       translation unit, via an OBJECT library. A public header that needs
+#       a preceding include or a missing dependency fails the build
+#       immediately. This replaces the manual "integration test happens to
+#       touch this header" coverage that used to be the only guarantee.
+#
+#   0b. Umbrella reachability (CTest gate). Walk the quote-relative include
+#       graph from df0/df0.hpp and verify that every installed public header
+#       is reachable. A header that is installed but absent from the umbrella
+#       is invisible to a downstream user who only includes "df0/df0.hpp".
+#
+# Both checks are derived from the installation itself and stay in sync as
+# new headers are added. This mirrors the header hygiene gates used by Boost
+# (per-header compile checks) and Qt (headersclean against installed headers).
+
+# Locate the installed include root that holds df0/df0.hpp.
+get_target_property(_df0_include_dirs df0_core INTERFACE_INCLUDE_DIRECTORIES)
+set(_df0_installed_include_dir "")
+if(_df0_include_dirs)
+    foreach(_dir IN LISTS _df0_include_dirs)
+        if(EXISTS "${_dir}/df0/df0.hpp")
+            set(_df0_installed_include_dir "${_dir}")
+            break()
+        endif()
+    endforeach()
+endif()
+if(NOT _df0_installed_include_dir)
+    message(FATAL_ERROR
+        "Could not locate the installed DF-0 include directory containing "
+        "df0/df0.hpp. df0_core INTERFACE_INCLUDE_DIRECTORIES = ${_df0_include_dirs}")
+endif()
+
+file(GLOB_RECURSE _df0_installed_headers
+    RELATIVE "${_df0_installed_include_dir}"
+    "${_df0_installed_include_dir}/df0/*.h"
+    "${_df0_installed_include_dir}/df0/*.hpp"
+)
+if(NOT _df0_installed_headers)
+    message(FATAL_ERROR "No public headers found under ${_df0_installed_include_dir}/df0")
+endif()
+
+# --- 0a. Self-containment: one TU per installed public header ------------
+set(_df0_header_check_dir "${CMAKE_BINARY_DIR}/df0_header_checks")
+file(MAKE_DIRECTORY "${_df0_header_check_dir}")
+
+set(_df0_header_check_sources "")
+foreach(_hdr IN LISTS _df0_installed_headers)
+    string(MAKE_C_IDENTIFIER "${_hdr}" _ident)
+    set(_src "${_df0_header_check_dir}/check_${_ident}.cpp")
+    file(WRITE "${_src}" "#include <${_hdr}>\n")
+    list(APPEND _df0_header_check_sources "${_src}")
+endforeach()
+
+add_library(df0_public_header_checks OBJECT ${_df0_header_check_sources})
+target_compile_features(df0_public_header_checks PRIVATE cxx_std_20)
+
+# Mirror whichever sublibraries this installation actually provides so their
+# INTERFACE requirements (include dirs, compile definitions, features) are
+# available to the header checks. This also lets feature macros such as
+# DF0_CT2 reach the feature-gated headers exactly as a consumer would see them.
+set(_df0_link_targets df0_core)
+foreach(_t IN ITEMS
+        df0_audit
+        df0_office_formats
+        df0_mail
+        df0_ocr
+        df0_archives
+        df0_fuzzy_match
+        df0_base64
+        df0_content_type
+        df0_http
+        df0_openai
+        df0_xml
+        df0_local_ai)
+    if(TARGET ${_t})
+        list(APPEND _df0_link_targets ${_t})
+    endif()
+endforeach()
+target_link_libraries(df0_public_header_checks PRIVATE ${_df0_link_targets})
+
+# --- 0b. Umbrella reachability (CTest gate) -----------------------------
+add_test(
+    NAME umbrella_reachability
+    COMMAND ${CMAKE_COMMAND}
+        -DDF0_INCLUDE_DIR=${_df0_installed_include_dir}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_umbrella.cmake
+)
+
 # --- 1. Integration Example Test ---
 # This section rebuilds and tests the integration_example from scratch,
 # relying on find_package(df0) to link against the installed SDK.
