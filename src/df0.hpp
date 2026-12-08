@@ -77,6 +77,38 @@
 #include "serialization.h"
 #include "type_name.h"
 #include "xml.h"
+
+#include "boost_dll_wrapper.h"
+#include "boost_json_wrapper.h"
+#include "contains_type.h"
+#include "content_type_asp.h"
+#include "content_type_image.h"
+#include "content_type_odf_ooxml.h"
+#include "csv_exporter.h"
+#include "csv_writer.h"
+#include "error_hash.h"
+#include "http_listener.h"
+#include "http_server.h"
+#include "httplib_patched.h"
+#include "invocation_concepts.h"
+#include "invocation_traits.h"
+#include "lru_memory_cache.h"
+#include "meta_data_exporter.h"
+#include "meta_data_writer.h"
+#ifdef DF0_LLAMA
+#include "model_inference_config_type.h"
+#endif
+#include "resource_path.h"
+#include "serialization_mail_elements.h"
+#include "ssl_certificate.h"
+#include "standard_filter.h"
+#include "strong_type.h"
+#include "tracing.h"
+#include "tuple_utils.h"
+
+#include "eml/parser.hpp"
+#include "pst/parser.hpp"
+#include "ocr/parser.hpp"
 // IWYU pragma: end_exports
 
 /**

@@ -66,7 +66,7 @@ if(NOT DF0_CT2)
 endif()
 
 if(NOT DF0_LLAMA)
-	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^(local_ai_llama_.*\\.h|model_inference_config\\.h)$")
+	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^(local_ai_llama_.*\\.h|model_inference_config\\.h|model_inference_config_type\\.h)$")
 endif()
 
 if(NOT DF0_TOKENIZATION)
