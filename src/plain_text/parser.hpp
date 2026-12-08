@@ -10,7 +10,7 @@
 #ifndef DF0_PLAIN_TEXT_PARSER_HPP
 #define DF0_PLAIN_TEXT_PARSER_HPP
 
-#include "plain_text/native/inlined/parser.hpp"
+#include "native/inlined/parser.hpp"
 
 namespace df0::plain_text
 {

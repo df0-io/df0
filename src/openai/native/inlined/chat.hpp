@@ -10,23 +10,23 @@
 #ifndef DF0_OPENAI_NATIVE_INLINED_CHAT_HPP
 #define DF0_OPENAI_NATIVE_INLINED_CHAT_HPP
 
-#include "openai/model.hpp"
-#include "pipeline/input_element.hpp"
-#include "pipeline/output_element.hpp"
+#include "../../model.hpp"
+#include "../../../pipeline/input_element.hpp"
+#include "../../../pipeline/output_element.hpp"
 #include "df0/openai/export.hpp"
-#include "base64.h"
-#include "data_source.h"
-#include "error_tags.h"
-#include "make_error.h"
-#include "named.h"
-#include "post.h"
-#include "audit/auditor_ref.hpp"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "audit/with_auditor.hpp"
-#include "serialization_enum.h" // IWYU pragma: keep
-#include "json/value.hpp"
-#include "serialization_message.h" // IWYU pragma: keep
+#include "../../../base64.h"
+#include "../../../data_source.h"
+#include "../../../error_tags.h"
+#include "../../../make_error.h"
+#include "../../../named.h"
+#include "../../../post.h"
+#include "../../../audit/auditor_ref.hpp"
+#include "../../../audit/entry.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../audit/with_auditor.hpp"
+#include "../../../serialization_enum.h" // IWYU pragma: keep
+#include "../../../json/value.hpp"
+#include "../../../serialization_message.h" // IWYU pragma: keep
 #include <concepts>
 #include <exception>
 #include <sstream>

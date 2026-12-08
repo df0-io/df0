@@ -10,7 +10,7 @@
 #ifndef DF0_OPENAI_DETECT_SENTIMENT_HPP
 #define DF0_OPENAI_DETECT_SENTIMENT_HPP
 
-#include "audit/auditor_ref.hpp"
+#include "../audit/auditor_ref.hpp"
 #include "native/inlined/detect_sentiment.hpp"
 
 namespace df0::openai

@@ -9,7 +9,7 @@
 
 #include "models.hpp"
 
-#include "resource_path.h"
+#include "../../resource_path.h"
 
 #include <exception>
 #include <stdexcept>

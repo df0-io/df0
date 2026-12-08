@@ -10,7 +10,7 @@
 #ifndef DF0_ODFXML_PARSER_HPP
 #define DF0_ODFXML_PARSER_HPP
 
-#include "odfxml/native/inlined/parser.hpp"
+#include "native/inlined/parser.hpp"
 
 namespace df0::odfxml
 {

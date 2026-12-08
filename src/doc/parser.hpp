@@ -10,7 +10,7 @@
 #ifndef DF0_DOC_PARSER_PUBLIC_H
 #define DF0_DOC_PARSER_PUBLIC_H
 
-#include "audit/auditor_ref.hpp"
+#include "../audit/auditor_ref.hpp"
 #include "native/inlined/parser.hpp"
 
 namespace df0::doc

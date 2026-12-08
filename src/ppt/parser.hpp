@@ -10,7 +10,7 @@
 #ifndef DF0_PPT_PARSER_HPP
 #define DF0_PPT_PARSER_HPP
 
-#include "ppt/native/inlined/parser.hpp"
+#include "native/inlined/parser.hpp"
 
 namespace df0::ppt
 {

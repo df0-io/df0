@@ -7,7 +7,7 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "plain_text/native/inlined/parser.hpp"
+#include "parser.hpp"
 
 namespace df0::plain_text::native::inlined
 {

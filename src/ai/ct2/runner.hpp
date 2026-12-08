@@ -11,13 +11,13 @@
 #define DF0_AI_CT2_RUNNER_HPP
 
 #include "df0/ai/ct2/export.hpp"
-#include "ai_runner.h"
+#include "../../ai_runner.h"
 #include "ctranslate2/outlined/backend.hpp"
 #include "tokenizer.h"
-#include "audit/auditor_ref.hpp"
-#include "audit/scope.hpp"
-#include "audit/with_auditor.hpp"
-#include "named.h"
+#include "../../audit/auditor_ref.hpp"
+#include "../../audit/scope.hpp"
+#include "../../audit/with_auditor.hpp"
+#include "../../named.h"
 #include <concepts>
 #include <filesystem>
 #include <string>

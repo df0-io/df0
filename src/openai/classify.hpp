@@ -10,7 +10,7 @@
 #ifndef DF0_OPENAI_CLASSIFY_HPP
 #define DF0_OPENAI_CLASSIFY_HPP
 
-#include "audit/auditor_ref.hpp"
+#include "../audit/auditor_ref.hpp"
 #include "native/inlined/classify.hpp"
 
 namespace df0::openai

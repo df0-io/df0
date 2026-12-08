@@ -7,15 +7,15 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "xml/libxml2/outlined/reader.hpp"
+#include "reader.hpp"
 
 #include <libxml/xmlreader.h>
 
 #include <limits>
 #include <mutex>
 
-#include "error_tags.h"
-#include "throw_if.h"
+#include "../../../error_tags.h"
+#include "../../../throw_if.h"
 
 namespace df0::xml::libxml2::outlined
 {

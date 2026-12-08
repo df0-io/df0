@@ -8,7 +8,7 @@
 /**************************************************************************/
 
 #include "analyze_data.hpp"
-#include "audit/json_stream_auditor.hpp"
+#include "../../../audit/json_stream_auditor.hpp"
 
 namespace df0::openai::native::inlined
 {

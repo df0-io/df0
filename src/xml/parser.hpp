@@ -10,7 +10,7 @@
 #ifndef DF0_XML_PARSER_HPP
 #define DF0_XML_PARSER_HPP
 
-#include "xml/native/inlined/parser.hpp"
+#include "native/inlined/parser.hpp"
 
 namespace df0::xml
 {

@@ -10,7 +10,7 @@
 #ifndef DF0_OPENAI_FIND_HPP
 #define DF0_OPENAI_FIND_HPP
 
-#include "audit/auditor_ref.hpp"
+#include "../audit/auditor_ref.hpp"
 #include "native/inlined/find.hpp"
 
 namespace df0::openai

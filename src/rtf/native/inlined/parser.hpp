@@ -10,27 +10,27 @@
 #ifndef DF0_RTF_NATIVE_INLINED_PARSER_HPP
 #define DF0_RTF_NATIVE_INLINED_PARSER_HPP
 
-#include "pipeline/element_base.hpp"
+#include "../../../pipeline/element_base.hpp"
 #include "df0/rtf/export.hpp"
-#include "audit/auditor_ref.hpp"
-#include "audit/with_auditor.hpp"
-#include "convert_chrono.h" // IWYU pragma: keep
-#include "convert_numeric.h" // IWYU pragma: keep
-#include "data_stream.h"
-#include "data_source.h"
-#include "document_elements.h"
-#include "error_tags.h"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "make_error.h"
-#include "named.h"
-#include "nested_exception.h"
-#include "serialization_data_source.h" // IWYU pragma: keep
-#include "serialization_enum.h" // IWYU pragma: keep
-#include "serialization_message.h" // IWYU pragma: keep
-#include "charset_converter.h"
-#include "unicode_conversion.h"
-#include "throw_if.h"
+#include "../../../audit/auditor_ref.hpp"
+#include "../../../audit/with_auditor.hpp"
+#include "../../../convert_chrono.h" // IWYU pragma: keep
+#include "../../../convert_numeric.h" // IWYU pragma: keep
+#include "../../../data_stream.h"
+#include "../../../data_source.h"
+#include "../../../document_elements.h"
+#include "../../../error_tags.h"
+#include "../../../audit/entry.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../make_error.h"
+#include "../../../named.h"
+#include "../../../nested_exception.h"
+#include "../../../serialization_data_source.h" // IWYU pragma: keep
+#include "../../../serialization_enum.h" // IWYU pragma: keep
+#include "../../../serialization_message.h" // IWYU pragma: keep
+#include "../../../charset_converter.h"
+#include "../../../unicode_conversion.h"
+#include "../../../throw_if.h"
 #include <concepts>
 #include <cstdint>
 #include <ctype.h>

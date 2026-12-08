@@ -9,9 +9,9 @@
 
 #include "backend.hpp"
 
-#include "error_tags.h"
-#include "make_error.h"
-#include "throw_if.h"
+#include "../../../error_tags.h"
+#include "../../../make_error.h"
+#include "../../../throw_if.h"
 #include <mutex>
 #include <sentencepiece_processor.h>
 #include <string>

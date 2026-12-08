@@ -10,8 +10,8 @@
 #ifndef DF0_DOC_WV2_OUTLINED_READER_H
 #define DF0_DOC_WV2_OUTLINED_READER_H
 
-#include "attributes.h"
-#include "data_source.h"
+#include "../../../attributes.h"
+#include "../../../data_source.h"
 #include "df0/ole_office_formats/export.hpp"
 
 #include <cstdint>

@@ -11,9 +11,9 @@
 #define DF0_OPENAI_NATIVE_INLINED_EXTRACT_KEYWORDS_HPP
 
 #include "chat.hpp"
-#include "audit/auditor_ref.hpp"
-#include "audit/scope.hpp"
-#include "named.h"
+#include "../../../audit/auditor_ref.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../named.h"
 #include <concepts>
 
 namespace df0::openai::native::inlined

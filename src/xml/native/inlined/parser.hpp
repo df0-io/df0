@@ -10,19 +10,19 @@
 #ifndef DF0_XML_NATIVE_INLINED_PARSER_HPP
 #define DF0_XML_NATIVE_INLINED_PARSER_HPP
 
-#include "safety_policy.h"
-#include "audit.hpp"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "data_source.h"
-#include "document_elements.h"
-#include "make_error.h"
-#include "named.h"
-#include "pipeline/element_base.hpp"
-#include "serialization_message.h" // IWYU pragma: keep
-#include "xml_children.h"
+#include "../../../safety_policy.h"
+#include "../../../audit.hpp"
+#include "../../../audit/entry.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../data_source.h"
+#include "../../../document_elements.h"
+#include "../../../make_error.h"
+#include "../../../named.h"
+#include "../../../pipeline/element_base.hpp"
+#include "../../../serialization_message.h" // IWYU pragma: keep
+#include "../../../xml_children.h"
 #include "df0/xml/export.hpp"
-#include "xml/reader.h"
+#include "../../reader.h"
 #include <concepts>
 #include <exception>
 #include <string>

@@ -10,7 +10,7 @@
 #ifndef DF0_OPENAI_EXTRACT_ENTITIES_HPP
 #define DF0_OPENAI_EXTRACT_ENTITIES_HPP
 
-#include "audit/auditor_ref.hpp"
+#include "../audit/auditor_ref.hpp"
 #include "native/inlined/extract_entities.hpp"
 
 namespace df0::openai

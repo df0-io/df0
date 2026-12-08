@@ -15,9 +15,9 @@
 #include <set>
 #include <sstream>
 #include <string>
-#include "audit/scope.hpp"
-#include "named.h"
-#include "serialization_enum.h" // IWYU pragma: keep
+#include "../../../audit/scope.hpp"
+#include "../../../named.h"
+#include "../../../serialization_enum.h" // IWYU pragma: keep
 
 namespace df0::openai::native::inlined
 {

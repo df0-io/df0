@@ -10,7 +10,7 @@
 #ifndef DF0_ARCHIVE_PARSER_HPP
 #define DF0_ARCHIVE_PARSER_HPP
 
-#include "audit/auditor_ref.hpp"
+#include "../audit/auditor_ref.hpp"
 #include "native/inlined/parser.hpp"
 
 namespace df0::archive

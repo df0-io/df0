@@ -7,7 +7,7 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "odf_ooxml/native/inlined/parser.hpp"
+#include "parser.hpp"
 
 namespace df0::odf_ooxml::native::inlined
 {

@@ -10,18 +10,18 @@
 #ifndef DF0_ODFXML_NATIVE_INLINED_PARSER_HPP
 #define DF0_ODFXML_NATIVE_INLINED_PARSER_HPP
 
-#include "audit.hpp"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "common_xml_document_parser.h"
-#include "data_source.h"
-#include "document_elements.h"
-#include "make_error.h"
-#include "message.h"
-#include "nested_exception.h"
+#include "../../../audit.hpp"
+#include "../../../audit/entry.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../common_xml_document_parser.h"
+#include "../../../data_source.h"
+#include "../../../document_elements.h"
+#include "../../../make_error.h"
+#include "../../../message.h"
+#include "../../../nested_exception.h"
 #include "df0/odf_ooxml/export.hpp"
-#include "safety_policy.h"
-#include "serialization_message.h" // IWYU pragma: keep
+#include "../../../safety_policy.h"
+#include "../../../serialization_message.h" // IWYU pragma: keep
 #include <concepts>
 #include <exception>
 

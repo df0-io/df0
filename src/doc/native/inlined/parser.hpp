@@ -11,23 +11,23 @@
 #define DF0_DOC_NATIVE_INLINED_PARSER_H
 
 #include "df0/ole_office_formats/export.hpp"
-#include "pipeline/element_base.hpp"
+#include "../../../pipeline/element_base.hpp"
 #include "../../wv2/outlined/reader.hpp"
-#include "xls/native/inlined/parser.hpp"
-#include "data_source.h"
-#include "document_elements.h"
-#include "audit/auditor_ref.hpp"
-#include "audit/with_auditor.hpp"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "audit/stderr_redirection.hpp"
-#include "error_tags.h"
-#include "file_extension.h"
-#include "throw_if.h"
-#include "make_error.h"
-#include "named.h"
-#include "nested_exception.h"
-#include "serialization_message.h" // IWYU pragma: keep
+#include "../../../xls/native/inlined/parser.hpp"
+#include "../../../data_source.h"
+#include "../../../document_elements.h"
+#include "../../../audit/auditor_ref.hpp"
+#include "../../../audit/with_auditor.hpp"
+#include "../../../audit/entry.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../audit/stderr_redirection.hpp"
+#include "../../../error_tags.h"
+#include "../../../file_extension.h"
+#include "../../../throw_if.h"
+#include "../../../make_error.h"
+#include "../../../named.h"
+#include "../../../nested_exception.h"
+#include "../../../serialization_message.h" // IWYU pragma: keep
 #include <algorithm>
 #include <concepts>
 #include <cstddef>

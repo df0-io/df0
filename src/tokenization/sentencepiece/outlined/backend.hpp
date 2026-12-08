@@ -11,7 +11,7 @@
 #define DF0_AI_SENTENCEPIECE_OUTLINED_BACKEND_HPP
 
 #include "df0/tokenization/export.hpp"
-#include "pimpl.h"
+#include "../../../pimpl.h"
 #include <filesystem>
 #include <string>
 #include <vector>

@@ -10,30 +10,30 @@
 #ifndef DF0_XLSB_NATIVE_INLINED_PARSER_HPP
 #define DF0_XLSB_NATIVE_INLINED_PARSER_HPP
 
-#include "pipeline/element_base.hpp"
+#include "../../../pipeline/element_base.hpp"
 #include "df0/xlsb/export.hpp"
 
-#include "attributes.h"
-#include "audit/auditor_ref.hpp"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "audit/with_auditor.hpp"
-#include "binary_reader.h"
-#include "charset_converter.h"
-#include "convert_chrono.h"
-#include "data_source.h"
-#include "document_elements.h"
-#include "error_tags.h"
-#include "make_error.h"
-#include "message.h"
-#include "named.h"
-#include "nested_exception.h"
-#include "office/crypto/native/inlined/detector.hpp"
-#include "scoped_stack_push.h"
-#include "serialization_data_source.h" // IWYU pragma: keep
-#include "serialization_message.h" // IWYU pragma: keep
-#include "throw_if.h"
-#include "zip_reader.h"
+#include "../../../attributes.h"
+#include "../../../audit/auditor_ref.hpp"
+#include "../../../audit/entry.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../audit/with_auditor.hpp"
+#include "../../../binary_reader.h"
+#include "../../../charset_converter.h"
+#include "../../../convert_chrono.h"
+#include "../../../data_source.h"
+#include "../../../document_elements.h"
+#include "../../../error_tags.h"
+#include "../../../make_error.h"
+#include "../../../message.h"
+#include "../../../named.h"
+#include "../../../nested_exception.h"
+#include "../../../office/crypto/native/inlined/detector.hpp"
+#include "../../../scoped_stack_push.h"
+#include "../../../serialization_data_source.h" // IWYU pragma: keep
+#include "../../../serialization_message.h" // IWYU pragma: keep
+#include "../../../throw_if.h"
+#include "../../../zip_reader.h"
 
 #include <bit>
 #include <concepts>

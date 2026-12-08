@@ -7,7 +7,7 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "xml/native/inlined/parser.hpp"
+#include "parser.hpp"
 
 namespace df0::xml::native::inlined
 {

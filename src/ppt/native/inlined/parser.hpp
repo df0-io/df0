@@ -11,24 +11,24 @@
 #define DF0_PPT_NATIVE_INLINED_PARSER_HPP
 
 #include "df0/ole_office_formats/export.hpp"
-#include "pipeline/element_base.hpp"
-#include "audit/auditor_ref.hpp"
-#include "audit/with_auditor.hpp"
-#include "document_elements.h"
-#include "error_tags.h"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "make_error.h"
-#include "named.h"
-#include "nested_exception.h"
-#include "oshared.h"
-#include "serialization_data_source.h" // IWYU pragma: keep
-#include "serialization_message.h" // IWYU pragma: keep
-#include "charset_converter.h"
-#include "unicode_conversion.h"
-#include "ole_storage.hpp"
-#include "ole_stream_reader.hpp"
-#include "throw_if.h"
+#include "../../../pipeline/element_base.hpp"
+#include "../../../audit/auditor_ref.hpp"
+#include "../../../audit/with_auditor.hpp"
+#include "../../../document_elements.h"
+#include "../../../error_tags.h"
+#include "../../../audit/entry.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../make_error.h"
+#include "../../../named.h"
+#include "../../../nested_exception.h"
+#include "../../../oshared.h"
+#include "../../../serialization_data_source.h" // IWYU pragma: keep
+#include "../../../serialization_message.h" // IWYU pragma: keep
+#include "../../../charset_converter.h"
+#include "../../../unicode_conversion.h"
+#include "../../../ole_storage.hpp"
+#include "../../../ole_stream_reader.hpp"
+#include "../../../throw_if.h"
 #include <concepts>
 #include <cstdint>
 #include <exception>

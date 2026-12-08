@@ -7,7 +7,7 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "iwork/native/inlined/parser.hpp"
+#include "parser.hpp"
 
 namespace df0::iwork::native::inlined
 {

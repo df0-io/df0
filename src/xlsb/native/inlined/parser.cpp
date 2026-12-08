@@ -7,7 +7,7 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "xlsb/native/inlined/parser.hpp"
+#include "parser.hpp"
 
 namespace df0::xlsb::native::inlined
 {

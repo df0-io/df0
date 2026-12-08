@@ -7,7 +7,7 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "rtf/native/inlined/parser.hpp"
+#include "parser.hpp"
 
 namespace df0::rtf::native::inlined
 {

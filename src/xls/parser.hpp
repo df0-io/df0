@@ -10,7 +10,7 @@
 #ifndef DF0_XLS_PARSER_HPP
 #define DF0_XLS_PARSER_HPP
 
-#include "xls/native/inlined/parser.hpp"
+#include "native/inlined/parser.hpp"
 
 namespace df0::xls
 {

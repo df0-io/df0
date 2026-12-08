@@ -10,7 +10,7 @@
 #ifndef DF0_IWORK_PARSER_HPP
 #define DF0_IWORK_PARSER_HPP
 
-#include "iwork/native/inlined/parser.hpp"
+#include "native/inlined/parser.hpp"
 
 namespace df0::iwork
 {

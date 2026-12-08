@@ -10,13 +10,13 @@
 #ifndef DF0_OPENAI_NATIVE_INLINED_ANALYZE_DATA_HPP
 #define DF0_OPENAI_NATIVE_INLINED_ANALYZE_DATA_HPP
 
-#include "openai/model.hpp"
-#include "openai/native/inlined/chat.hpp"
+#include "../../model.hpp"
+#include "chat.hpp"
 #include <concepts>
 #include <string>
-#include "audit/scope.hpp"
-#include "named.h"
-#include "serialization_enum.h" // IWYU pragma: keep
+#include "../../../audit/scope.hpp"
+#include "../../../named.h"
+#include "../../../serialization_enum.h" // IWYU pragma: keep
 
 namespace df0::audit
 {

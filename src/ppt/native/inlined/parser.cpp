@@ -7,7 +7,7 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "ppt/native/inlined/parser.hpp"
+#include "parser.hpp"
 
 namespace df0::ppt::native::inlined
 {

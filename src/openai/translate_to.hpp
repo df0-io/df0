@@ -10,7 +10,7 @@
 #ifndef DF0_OPENAI_TRANSLATE_TO_HPP
 #define DF0_OPENAI_TRANSLATE_TO_HPP
 
-#include "audit/auditor_ref.hpp"
+#include "../audit/auditor_ref.hpp"
 #include "native/inlined/translate_to.hpp"
 
 namespace df0::openai

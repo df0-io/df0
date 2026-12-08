@@ -10,26 +10,26 @@
 #ifndef DF0_OPENAI_NATIVE_INLINED_EMBED_HPP
 #define DF0_OPENAI_NATIVE_INLINED_EMBED_HPP
 
-#include "openai/embed_model.hpp"
-#include "pipeline/element_base.hpp"
+#include "../../embed_model.hpp"
+#include "../../../pipeline/element_base.hpp"
 #include "df0/openai/export.hpp"
-#include "message.h"
-#include "pipeline/input_element.hpp"
-#include "pipeline/output_element.hpp"
-#include "ai_elements.h"
-#include "data_source.h"
-#include "error_tags.h"
-#include "make_error.h"
-#include "named.h"
-#include "post.h"
-#include "throw_if.h"
-#include "audit/auditor_ref.hpp"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "audit/with_auditor.hpp"
-#include "serialization_enum.h" // IWYU pragma: keep
-#include "json/value.hpp"
-#include "serialization_message.h" // IWYU pragma: keep
+#include "../../../message.h"
+#include "../../../pipeline/input_element.hpp"
+#include "../../../pipeline/output_element.hpp"
+#include "../../../ai_elements.h"
+#include "../../../data_source.h"
+#include "../../../error_tags.h"
+#include "../../../make_error.h"
+#include "../../../named.h"
+#include "../../../post.h"
+#include "../../../throw_if.h"
+#include "../../../audit/auditor_ref.hpp"
+#include "../../../audit/entry.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../audit/with_auditor.hpp"
+#include "../../../serialization_enum.h" // IWYU pragma: keep
+#include "../../../json/value.hpp"
+#include "../../../serialization_message.h" // IWYU pragma: keep
 #include <concepts>
 #include <exception>
 #include <sstream>

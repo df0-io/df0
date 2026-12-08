@@ -12,15 +12,15 @@
 
 #include "df0/tokenization/export.hpp"
 #include "../../sentencepiece/outlined/backend.hpp"
-#include "audit/auditor_ref.hpp"
-#include "audit/with_auditor.hpp"
-#include "error_tags.h"
-#include "throw_if.h"
-#include "make_error.h"
-#include "audit/entry.hpp"
-#include "audit/scope.hpp"
-#include "json/value.hpp"
-#include "named.h"
+#include "../../../audit/auditor_ref.hpp"
+#include "../../../audit/with_auditor.hpp"
+#include "../../../error_tags.h"
+#include "../../../throw_if.h"
+#include "../../../make_error.h"
+#include "../../../audit/entry.hpp"
+#include "../../../audit/scope.hpp"
+#include "../../../json/value.hpp"
+#include "../../../named.h"
 #include <concepts>
 #include <exception>
 #include <filesystem>
