@@ -66,12 +66,24 @@ while(_worklist)
         if(NOT CMAKE_MATCH_COUNT EQUAL 1)
             continue()
         endif()
+
+        # Capture the include path immediately. Later regex operations (including
+        # `if(<var> MATCHES ...)`) overwrite CMAKE_MATCH_1, so we must not rely
+        # on it after this point.
+        set(_include_path "${CMAKE_MATCH_1}")
+
         # Stable generated-export include paths are relative to include root.
-        if(CMAKE_MATCH_1 MATCHES "^df0/")
-            set(_resolved "${DF0_INCLUDE_DIR}/${CMAKE_MATCH_1}")
+        if(_include_path MATCHES "^df0/")
+            set(_resolved "${DF0_INCLUDE_DIR}/${_include_path}")
         else()
-            get_filename_component(_resolved "${CMAKE_MATCH_1}" ABSOLUTE BASE_DIR "${_current_dir}")
+            get_filename_component(
+                _resolved
+                "${_include_path}"
+                ABSOLUTE
+                BASE_DIR "${_current_dir}"
+            )
         endif()
+
         list(APPEND _worklist "${_resolved}")
     endforeach()
 endwhile()
