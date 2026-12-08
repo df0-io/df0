@@ -69,6 +69,12 @@ if(NOT DF0_LLAMA)
 	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^(local_ai_llama_.*\\.h|model_inference_config\\.h)$")
 endif()
 
+if(NOT DF0_TOKENIZATION)
+	# tokenization.hpp only resolves when its implementation headers under
+	# tokenization/ are installed, which happens only when DF0_TOKENIZATION is on.
+	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^tokenization\\.hpp$")
+endif()
+
 if(NOT DF0_CT2 AND NOT DF0_LLAMA)
 	# No local AI backend at all: exclude the generic local_ai_* headers too.
 	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^local_ai_.*\\.h$")
