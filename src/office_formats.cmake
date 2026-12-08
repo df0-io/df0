@@ -32,8 +32,3 @@ generate_export_header(df0_office_formats EXPORT_FILE_NAME generated/df0/office_
 target_include_directories(df0_office_formats PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>)
-
-install(
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/office_formats/export.hpp
-    DESTINATION include/df0/office_formats
-)

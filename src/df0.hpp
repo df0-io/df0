@@ -87,6 +87,7 @@
 #include "csv_exporter.h"
 #include "csv_writer.h"
 #include "error_hash.h"
+#include "http/post.hpp"
 #include "http_listener.h"
 #include "http_server.h"
 #include "httplib_patched.h"
