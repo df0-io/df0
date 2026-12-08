@@ -10,7 +10,7 @@
 #ifndef DF0_ARCHIVE_NATIVE_INLINED_PARSER_HPP
 #define DF0_ARCHIVE_NATIVE_INLINED_PARSER_HPP
 
-#include "archives_export.h"
+#include "df0/archive/export.hpp"
 #include "pipeline/element_base.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"

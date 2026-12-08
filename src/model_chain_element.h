@@ -12,7 +12,7 @@
 
 #include "ai_runner.h"
 #include "pipeline/element_base.hpp"
-#include "ai_export.h"
+#include "df0/ai/export.hpp"
 
 namespace df0::ai
 {

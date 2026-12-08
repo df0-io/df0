@@ -13,7 +13,7 @@
 #include "openai/model.hpp"
 #include "pipeline/input_element.hpp"
 #include "pipeline/output_element.hpp"
-#include "openai_export.h"
+#include "df0/openai/export.hpp"
 #include "base64.h"
 #include "data_source.h"
 #include "error_tags.h"

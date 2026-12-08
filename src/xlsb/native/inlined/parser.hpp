@@ -11,7 +11,7 @@
 #define DF0_XLSB_NATIVE_INLINED_PARSER_HPP
 
 #include "pipeline/element_base.hpp"
-#include "xlsb_export.h"
+#include "df0/xlsb/export.hpp"
 
 #include "attributes.h"
 #include "audit/auditor_ref.hpp"

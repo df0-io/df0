@@ -10,7 +10,7 @@
 #ifndef DF0_EML_PARSER_H
 #define DF0_EML_PARSER_H
 
-#include "mail_export.h"
+#include "df0/mail/export.hpp"
 
 #include "pipeline/element_base.hpp"
 #include "pimpl.h"

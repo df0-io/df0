@@ -26,16 +26,20 @@ endif()
 target_link_libraries(df0_tokenization PRIVATE ${sentencepiece_LIBRARIES})
 
 include(GenerateExportHeader)
-generate_export_header(df0_tokenization EXPORT_FILE_NAME tokenization_export.h)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/tokenization")
+generate_export_header(df0_tokenization EXPORT_FILE_NAME df0/tokenization/export.hpp)
 
 target_include_directories(df0_tokenization PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
-    $<INSTALL_INTERFACE:include/df0>
+    $<INSTALL_INTERFACE:include>
 )
 
 install(TARGETS df0_tokenization EXPORT df0_targets)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/tokenization_export.h DESTINATION include/df0)
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/tokenization/export.hpp
+    DESTINATION include/df0/tokenization
+)
 
 if(MSVC)
     install(FILES $<TARGET_PDB_FILE:df0_tokenization> DESTINATION bin CONFIGURATIONS Debug)

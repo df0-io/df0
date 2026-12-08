@@ -11,7 +11,7 @@
 #define DF0_PLAIN_TEXT_NATIVE_INLINED_PARSER_HPP
 
 #include "pipeline/element_base.hpp"
-#include "plain_text_export.h"
+#include "df0/plain_text/export.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
 #include "charset_detector.hpp"

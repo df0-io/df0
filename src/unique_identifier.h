@@ -10,7 +10,7 @@
 #ifndef DF0_UNIQUE_IDENTIFIER_H
 #define DF0_UNIQUE_IDENTIFIER_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <cstddef>
 #include "unique_identifier_globals.h"
 #include <compare>

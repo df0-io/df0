@@ -10,7 +10,7 @@
 #ifndef DF0_FUZZY_MATCH_H
 #define DF0_FUZZY_MATCH_H
 
-#include "fuzzy_match_export.h"
+#include "df0/fuzzy_match/export.hpp"
 #include <string>
 
 namespace df0::fuzzy_match

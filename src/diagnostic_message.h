@@ -10,7 +10,7 @@
 #ifndef DF0_DIAGNOSTIC_MESSAGE_H
 #define DF0_DIAGNOSTIC_MESSAGE_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <exception>
 #include <string>
 #include <typeinfo>

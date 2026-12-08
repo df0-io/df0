@@ -9,5 +9,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_fuzzy_match EXPORT_FILE_NAME fuzzy_match_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/fuzzy_match_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/fuzzy_match")
+generate_export_header(df0_fuzzy_match EXPORT_FILE_NAME df0/fuzzy_match/export.hpp)
+
+target_include_directories(df0_fuzzy_match PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/fuzzy_match/export.hpp
+    DESTINATION include/df0/fuzzy_match
+)

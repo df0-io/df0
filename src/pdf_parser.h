@@ -11,7 +11,7 @@
 #define DF0_PDF_PARSER_H
 
 #include "pipeline/element_base.hpp"
-#include "pdf_export.h"
+#include "df0/pdf/export.hpp"
 #include "pimpl.h"
 #include "message.h"
 #include "audit/auditor_ref.hpp"

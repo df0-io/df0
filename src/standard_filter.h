@@ -11,7 +11,7 @@
 #define DF0_STANDARD_FILTER_H
 
 #include "pipeline/element_base.hpp"
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "file_extension.h"
 #include "mail_elements.h"
 #include <algorithm>

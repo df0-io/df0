@@ -10,7 +10,7 @@
 #ifndef DF0_AI_LLAMA_CPP_INLINED_RUNNER_HPP
 #define DF0_AI_LLAMA_CPP_INLINED_RUNNER_HPP
 
-#include "ai_llama_export.h"
+#include "df0/ai/llama_cpp/export.hpp"
 #include "../../../ai_runner.h"
 #include "../../../model_inference_config.h"
 #include "../outlined/backend.hpp"

@@ -13,7 +13,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "iconv_wrapper.h"
 
 namespace df0

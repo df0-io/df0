@@ -19,7 +19,7 @@
 #include "make_error.h"
 #include "message.h"
 #include "nested_exception.h"
-#include "odf_ooxml_export.h"
+#include "df0/odf_ooxml/export.hpp"
 #include "safety_policy.h"
 #include "serialization_message.h" // IWYU pragma: keep
 #include <concepts>

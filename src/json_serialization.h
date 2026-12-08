@@ -10,7 +10,7 @@
 #ifndef DF0_JSON_SERIALIZATION_H
 #define DF0_JSON_SERIALIZATION_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "serialization_base.h"
 #include "json/value.hpp"
 

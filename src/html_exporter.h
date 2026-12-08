@@ -11,7 +11,7 @@
 #define DF0_HTML_EXPORTER_H
 
 #include "pipeline/element_base.hpp"
-#include "html_export.h"
+#include "df0/html/export.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
 #include "document_elements.h"

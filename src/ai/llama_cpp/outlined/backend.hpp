@@ -10,7 +10,7 @@
 #ifndef DF0_AI_LLAMA_CPP_OUTLINED_BACKEND_HPP
 #define DF0_AI_LLAMA_CPP_OUTLINED_BACKEND_HPP
 
-#include "ai_llama_export.h"
+#include "df0/ai/llama_cpp/export.hpp"
 #include "../../../model_inference_config.h"
 #include "../../../pimpl.h"
 

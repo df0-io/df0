@@ -15,5 +15,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_xml EXPORT_FILE_NAME xml_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/xml_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/xml")
+generate_export_header(df0_xml EXPORT_FILE_NAME df0/xml/export.hpp)
+
+target_include_directories(df0_xml PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/xml/export.hpp
+    DESTINATION include/df0/xml
+)

@@ -21,7 +21,7 @@
 #include "../not_null.h"
 #include "../ranged.h"
 #include "../throw_if.h"
-#include "xml_export.h"
+#include "df0/xml/export.hpp"
 #include "libxml2/outlined/reader.hpp"
 
 namespace df0::xml

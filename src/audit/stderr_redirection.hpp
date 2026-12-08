@@ -10,7 +10,7 @@
 #ifndef DF0_AUDIT_STDERR_REDIRECTION_HPP
 #define DF0_AUDIT_STDERR_REDIRECTION_HPP
 
-#include "audit_export.h"
+#include "df0/audit/export.hpp"
 #include "auditor_ref.hpp"
 #include "entry.hpp"
 #include "../serialization_base.h"

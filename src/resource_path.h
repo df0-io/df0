@@ -11,7 +11,7 @@
 #define DF0_RESOURCE_PATH_H
 
 #include "boost_dll_wrapper.h"
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "error_tags.h"
 #include <algorithm>
 #include <filesystem>

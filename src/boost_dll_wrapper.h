@@ -10,7 +10,7 @@
 #ifndef DF0_BOOST_DLL_WRAPPER_H
 #define DF0_BOOST_DLL_WRAPPER_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 
 #include <filesystem>
 

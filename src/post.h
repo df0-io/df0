@@ -11,7 +11,7 @@
 #define DF0_HTTP_POST_H
 
 #include "pipeline/element_base.hpp"
-#include "http_export.h"
+#include "df0/http/export.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/json_stream_auditor.hpp"
 #include "audit/with_auditor.hpp"

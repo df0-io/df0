@@ -10,7 +10,7 @@
 #ifndef DF0_XLS_NATIVE_INLINED_PARSER_HPP
 #define DF0_XLS_NATIVE_INLINED_PARSER_HPP
 
-#include "ole_office_formats_export.h"
+#include "df0/ole_office_formats/export.hpp"
 #include "pipeline/element_base.hpp"
 
 #include "audit/auditor_ref.hpp"

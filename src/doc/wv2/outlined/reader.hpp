@@ -12,7 +12,7 @@
 
 #include "attributes.h"
 #include "data_source.h"
-#include "ole_office_formats_export.h"
+#include "df0/ole_office_formats/export.hpp"
 
 #include <cstdint>
 #include <exception>

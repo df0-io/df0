@@ -29,5 +29,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_openai EXPORT_FILE_NAME openai_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/openai_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/openai")
+generate_export_header(df0_openai EXPORT_FILE_NAME df0/openai/export.hpp)
+
+target_include_directories(df0_openai PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/openai/export.hpp
+    DESTINATION include/df0/openai
+)

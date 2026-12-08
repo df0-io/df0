@@ -10,7 +10,7 @@
 #ifndef DF0_HTML_PARSER_H
 #define DF0_HTML_PARSER_H
 
-#include "html_export.h"
+#include "df0/html/export.hpp"
 #include "audit.hpp"
 #include "audit/json_stream_auditor.hpp"
 #include "pipeline/element_base.hpp"

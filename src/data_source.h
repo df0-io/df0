@@ -10,7 +10,7 @@
 #ifndef DF0_DATA_SOURCE_H
 #define DF0_DATA_SOURCE_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "file_extension.h"
 #include <algorithm>
 #include <filesystem>

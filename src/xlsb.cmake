@@ -11,5 +11,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_xlsb EXPORT_FILE_NAME xlsb_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/xlsb_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/xlsb")
+generate_export_header(df0_xlsb EXPORT_FILE_NAME df0/xlsb/export.hpp)
+
+target_include_directories(df0_xlsb PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/xlsb/export.hpp
+    DESTINATION include/df0/xlsb
+)

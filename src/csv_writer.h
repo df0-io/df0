@@ -10,7 +10,7 @@
 #ifndef DF0_CSV_WRITER_H
 #define DF0_CSV_WRITER_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <iostream>
 #include "writer.h"
 #include "document_elements.h"

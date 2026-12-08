@@ -13,5 +13,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_mail EXPORT_FILE_NAME mail_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/mail_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/mail")
+generate_export_header(df0_mail EXPORT_FILE_NAME df0/mail/export.hpp)
+
+target_include_directories(df0_mail PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/mail/export.hpp
+    DESTINATION include/df0/mail
+)

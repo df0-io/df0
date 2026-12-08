@@ -10,7 +10,7 @@
 #ifndef DF0_AI_CT2_CTRANSLATE2_OUTLINED_BACKEND_HPP
 #define DF0_AI_CT2_CTRANSLATE2_OUTLINED_BACKEND_HPP
 
-#include "ai_ct2_export.h"
+#include "df0/ai/ct2/export.hpp"
 #include "pimpl.h"
 #include <filesystem>
 #include <string>

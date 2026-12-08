@@ -10,7 +10,7 @@
 #ifndef DF0_WRITER_H
 #define DF0_WRITER_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "message.h"
 #include <ostream>
 #include <string>

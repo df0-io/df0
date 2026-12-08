@@ -10,7 +10,7 @@
 #ifndef DF0_XML_LIBXML2_OUTLINED_READER_HPP
 #define DF0_XML_LIBXML2_OUTLINED_READER_HPP
 
-#include "xml_export.h"
+#include "df0/xml/export.hpp"
 
 #include <exception>
 #include <memory>

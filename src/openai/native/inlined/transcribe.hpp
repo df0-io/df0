@@ -14,7 +14,7 @@
 #include "pipeline/element_base.hpp"
 #include "pipeline/input_element.hpp"
 #include "pipeline/output_element.hpp"
-#include "openai_export.h"
+#include "df0/openai/export.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
 #include "data_source.h"

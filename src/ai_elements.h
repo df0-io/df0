@@ -10,7 +10,7 @@
 #ifndef DF0_AI_ELEMENTS_H
 #define DF0_AI_ELEMENTS_H
 
-#include "ai_export.h"
+#include "df0/ai/export.hpp"
 #include <vector>
 
 namespace df0::ai

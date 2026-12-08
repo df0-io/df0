@@ -16,6 +16,12 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_http EXPORT_FILE_NAME http_export.h)
-target_include_directories(df0_http PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/http_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/http")
+generate_export_header(df0_http EXPORT_FILE_NAME df0/http/export.hpp)
+target_include_directories(df0_http PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<INSTALL_INTERFACE:include>)
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/http/export.hpp
+    DESTINATION include/df0/http
+)

@@ -10,7 +10,7 @@
 #ifndef DF0_AI_NATIVE_INLINED_TOKENIZER_HPP
 #define DF0_AI_NATIVE_INLINED_TOKENIZER_HPP
 
-#include "tokenization_export.h"
+#include "df0/tokenization/export.hpp"
 #include "../../sentencepiece/outlined/backend.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"

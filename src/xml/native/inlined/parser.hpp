@@ -21,7 +21,7 @@
 #include "pipeline/element_base.hpp"
 #include "serialization_message.h" // IWYU pragma: keep
 #include "xml_children.h"
-#include "xml_export.h"
+#include "df0/xml/export.hpp"
 #include "xml/reader.h"
 #include <concepts>
 #include <exception>

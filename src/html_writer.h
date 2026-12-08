@@ -10,7 +10,7 @@
 #ifndef DF0_HTML_WRITER_H
 #define DF0_HTML_WRITER_H
 
-#include "html_export.h"
+#include "df0/html/export.hpp"
 #include <iostream>
 
 #include "pimpl.h"

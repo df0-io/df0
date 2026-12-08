@@ -10,7 +10,7 @@
 #ifndef DF0_ZIP_READER_H
 #define DF0_ZIP_READER_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "data_source.h"
 #include "minizip_wrapper.h"
 #include <string>

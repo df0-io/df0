@@ -15,7 +15,7 @@
 #include "data_source.h"
 #include <filesystem>
 #include "language.h"
-#include "ocr_export.h"
+#include "df0/ocr/export.hpp"
 #include <concepts>
 #include <optional>
 #include "pimpl.h"

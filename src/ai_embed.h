@@ -10,7 +10,7 @@
 #ifndef DF0_AI_EMBED_H
 #define DF0_AI_EMBED_H
 
-#include "ai_export.h"
+#include "df0/ai/export.hpp"
 #include "ai_runner.h"
 #include "ai_elements.h"
 #include "pipeline/element_base.hpp"

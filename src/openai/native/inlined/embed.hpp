@@ -12,7 +12,7 @@
 
 #include "openai/embed_model.hpp"
 #include "pipeline/element_base.hpp"
-#include "openai_export.h"
+#include "df0/openai/export.hpp"
 #include "message.h"
 #include "pipeline/input_element.hpp"
 #include "pipeline/output_element.hpp"

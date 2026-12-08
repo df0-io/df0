@@ -20,8 +20,17 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_content_type EXPORT_FILE_NAME content_type_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/content_type_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/content_type")
+generate_export_header(df0_content_type EXPORT_FILE_NAME df0/content_type/export.hpp)
+
+target_include_directories(df0_content_type PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/content_type/export.hpp
+    DESTINATION include/df0/content_type
+)
 
 df0_find_resource(MAGIC_MGC_FULL_PATH REL_PATH "libmagic/misc/magic.mgc" REQUIRED)
 df0_target_resources(df0_content_type "libmagic/misc/magic.mgc" SOURCE "${MAGIC_MGC_FULL_PATH}")

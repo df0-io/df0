@@ -10,7 +10,7 @@
 #ifndef DF0_ERROR_TAGS_H
 #define DF0_ERROR_TAGS_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <string_view>
 
 namespace df0::errors

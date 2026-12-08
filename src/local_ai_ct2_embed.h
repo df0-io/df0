@@ -10,7 +10,7 @@
 #ifndef DF0_LOCAL_AI_CT2_EMBED_H
 #define DF0_LOCAL_AI_CT2_EMBED_H
 
-#include "ai_ct2_export.h"
+#include "df0/ai/ct2/export.hpp"
 #include "ai_embed.h"
 #include "local_ai_ct2_runner_factory.h"
 #include "audit/auditor_ref.hpp"

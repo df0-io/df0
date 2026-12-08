@@ -10,7 +10,7 @@
 #ifndef DF0_BOOST_JSON_WRAPPER_H
 #define DF0_BOOST_JSON_WRAPPER_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "serialization_base.h"
 
 namespace df0::serialization::detail

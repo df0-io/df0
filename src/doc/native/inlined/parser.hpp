@@ -10,7 +10,7 @@
 #ifndef DF0_DOC_NATIVE_INLINED_PARSER_H
 #define DF0_DOC_NATIVE_INLINED_PARSER_H
 
-#include "ole_office_formats_export.h"
+#include "df0/ole_office_formats/export.hpp"
 #include "pipeline/element_base.hpp"
 #include "../../wv2/outlined/reader.hpp"
 #include "xls/native/inlined/parser.hpp"

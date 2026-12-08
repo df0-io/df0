@@ -11,7 +11,7 @@
 #define DF0_RTF_NATIVE_INLINED_PARSER_HPP
 
 #include "pipeline/element_base.hpp"
-#include "rtf_export.h"
+#include "df0/rtf/export.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
 #include "convert_chrono.h" // IWYU pragma: keep

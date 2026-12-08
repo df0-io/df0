@@ -10,7 +10,7 @@
 #ifndef DF0_AI_LLAMA_CPP_MODELS_HPP
 #define DF0_AI_LLAMA_CPP_MODELS_HPP
 
-#include "ai_llama_export.h"
+#include "df0/ai/llama_cpp/export.hpp"
 
 #include <filesystem>
 #include <string_view>

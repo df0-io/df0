@@ -10,7 +10,7 @@
 #ifndef DF0_CHARSET_DETECTOR_HPP
 #define DF0_CHARSET_DETECTOR_HPP
 
-#include "core_export.h"
+#include "df0/export.hpp"
 
 #include <optional>
 #include <string>

@@ -11,5 +11,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_html EXPORT_FILE_NAME html_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/html_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/html")
+generate_export_header(df0_html EXPORT_FILE_NAME df0/html/export.hpp)
+
+target_include_directories(df0_html PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/html/export.hpp
+    DESTINATION include/df0/html
+)

@@ -15,8 +15,17 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_ocr EXPORT_FILE_NAME ocr_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/ocr_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/ocr")
+generate_export_header(df0_ocr EXPORT_FILE_NAME df0/ocr/export.hpp)
+
+target_include_directories(df0_ocr PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/ocr/export.hpp
+    DESTINATION include/df0/ocr
+)
 
 df0_find_resource(TESSDATA_FULL_PATH REL_PATH "tessdata-fast" REQUIRED)
 df0_target_resources(df0_ocr "tessdata-fast" SOURCE "${TESSDATA_FULL_PATH}")

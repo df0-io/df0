@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include "core_export.h"
+#include "df0/export.hpp"
 
 namespace df0::detail::iconv_wrapper
 {
