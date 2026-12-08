@@ -129,17 +129,6 @@ install(DIRECTORY doc/
 	PATTERN "*.hpp"
 )
 
-install(DIRECTORY ai/
-	DESTINATION include/df0/ai
-	FILES_MATCHING
-	PATTERN "*.h"
-	PATTERN "*.hpp"
-	PATTERN "ct2" EXCLUDE
-	PATTERN "llama_cpp" EXCLUDE
-	PATTERN "native" EXCLUDE
-	PATTERN "sentencepiece" EXCLUDE
-)
-
 if(DF0_TOKENIZATION)
 	install(DIRECTORY tokenization/
 		DESTINATION include/df0/tokenization
