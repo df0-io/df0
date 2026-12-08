@@ -10,14 +10,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/pdf")
-generate_export_header(df0_pdf EXPORT_FILE_NAME df0/pdf/export.hpp)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/pdf")
+generate_export_header(df0_pdf EXPORT_FILE_NAME generated/df0/pdf/export.hpp)
 
 target_include_directories(df0_pdf PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>)
 
 install(
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/pdf/export.hpp
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/pdf/export.hpp
     DESTINATION include/df0/pdf
 )

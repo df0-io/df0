@@ -18,14 +18,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/ole_office_formats")
-generate_export_header(df0_ole_office_formats EXPORT_FILE_NAME df0/ole_office_formats/export.hpp)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ole_office_formats")
+generate_export_header(df0_ole_office_formats EXPORT_FILE_NAME generated/df0/ole_office_formats/export.hpp)
 
 target_include_directories(df0_ole_office_formats PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>)
 
 install(
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/ole_office_formats/export.hpp
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ole_office_formats/export.hpp
     DESTINATION include/df0/ole_office_formats
 )

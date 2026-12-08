@@ -11,14 +11,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/base64")
-generate_export_header(df0_base64 EXPORT_FILE_NAME df0/base64/export.hpp)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/base64")
+generate_export_header(df0_base64 EXPORT_FILE_NAME generated/df0/base64/export.hpp)
 
 target_include_directories(df0_base64 PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>)
 
 install(
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/base64/export.hpp
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/base64/export.hpp
     DESTINATION include/df0/base64
 )

@@ -23,17 +23,17 @@ endif()
 
 include(GenerateExportHeader)
 
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/ai/llama_cpp")
-generate_export_header(df0_ai_llama EXPORT_FILE_NAME df0/ai/llama_cpp/export.hpp)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai/llama_cpp")
+generate_export_header(df0_ai_llama EXPORT_FILE_NAME generated/df0/ai/llama_cpp/export.hpp)
 
 target_include_directories(df0_ai_llama PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>
 )
 
 install(TARGETS df0_ai_llama EXPORT df0_targets)
 
 install(FILES
-    ${CMAKE_CURRENT_BINARY_DIR}/df0/ai/llama_cpp/export.hpp
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai/llama_cpp/export.hpp
     DESTINATION include/df0/ai/llama_cpp
 )

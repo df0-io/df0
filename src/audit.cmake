@@ -8,7 +8,7 @@ endif()
 
 target_include_directories(df0_audit PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>)
 
 install(TARGETS df0_audit EXPORT df0_targets)
@@ -17,10 +17,10 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/audit")
-generate_export_header(df0_audit EXPORT_FILE_NAME df0/audit/export.hpp)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/audit")
+generate_export_header(df0_audit EXPORT_FILE_NAME generated/df0/audit/export.hpp)
 
 install(
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/audit/export.hpp
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/audit/export.hpp
     DESTINATION include/df0/audit
 )

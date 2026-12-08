@@ -11,14 +11,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/archive")
-generate_export_header(df0_archives EXPORT_FILE_NAME df0/archive/export.hpp)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/archive")
+generate_export_header(df0_archives EXPORT_FILE_NAME generated/df0/archive/export.hpp)
 
 target_include_directories(df0_archives PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>)
 
 install(
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/archive/export.hpp
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/archive/export.hpp
     DESTINATION include/df0/archive
 )

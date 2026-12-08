@@ -24,21 +24,21 @@ endif()
 
 include(GenerateExportHeader)
 
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/ai/ct2")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai/ct2")
 
 generate_export_header(
     df0_ai_ct2
-    EXPORT_FILE_NAME df0/ai/ct2/export.hpp
+    EXPORT_FILE_NAME generated/df0/ai/ct2/export.hpp
 )
 
 target_include_directories(df0_ai_ct2 PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>
 )
 
 install(TARGETS df0_ai_ct2 EXPORT df0_targets)
 
 install(FILES
-    ${CMAKE_CURRENT_BINARY_DIR}/df0/ai/ct2/export.hpp
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai/ct2/export.hpp
     DESTINATION include/df0/ai/ct2
 )

@@ -8,14 +8,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/df0/rtf")
-generate_export_header(df0_rtf EXPORT_FILE_NAME df0/rtf/export.hpp)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/rtf")
+generate_export_header(df0_rtf EXPORT_FILE_NAME generated/df0/rtf/export.hpp)
 
 target_include_directories(df0_rtf PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>)
 
 install(
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/df0/rtf/export.hpp
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/rtf/export.hpp
     DESTINATION include/df0/rtf
 )
