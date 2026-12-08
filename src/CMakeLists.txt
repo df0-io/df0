@@ -57,16 +57,16 @@ include(http.cmake)
 include(openai.cmake)
 include(cli.cmake)
 
-file(GLOB HEADERS "*.h" "*.hpp")
+file(GLOB HEADERS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "*.h" "*.hpp")
 
 set(_df0_root_public_headers ${HEADERS})
 
 if(NOT DF0_CT2)
-	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^local_ai_ct2_.*\\.h$")
+	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^(local_ai_ct2_.*\\.h|ct2_runner\\.h)$")
 endif()
 
 if(NOT DF0_LLAMA)
-	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^local_ai_llama_.*\\.h$")
+	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^(local_ai_llama_.*\\.h|model_inference_config\\.h)$")
 endif()
 
 if(NOT DF0_CT2 AND NOT DF0_LLAMA)
