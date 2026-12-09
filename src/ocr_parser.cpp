@@ -417,9 +417,13 @@ void ocr_parser<auditor_type>::parse(
             "Failed to read image histogram",
             errors::uninterpretable_data{});
 
-        // calculating weighted average of shade
-        sum += (i + 1) * bin_count;
-        weight_sum += bin_count;
+        // calculating weighted average of shade.
+        // Promote before multiplying: bin_count can be very large for
+        // high-resolution images, and 32-bit signed multiplication
+        // (i + 1) * bin_count would overflow.
+        const double bin_count_d = static_cast<double>(bin_count);
+        sum += static_cast<double>(i + 1) * bin_count_d;
+        weight_sum += bin_count_d;
     }
 
     throw_if(weight_sum == 0, "Image histogram is empty", errors::uninterpretable_data{});
