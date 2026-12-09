@@ -158,26 +158,39 @@ Pix* binarizePix(Pix* pix, audit::auditor_ref<auditor_type> auditor)
 }
 
 template<typename auditor_type>
-Pix* scalePix(Pix* pix, audit::auditor_ref<auditor_type> auditor)
+Pix* scale_image_to_300_dpi(Pix* pix, audit::auditor_ref<auditor_type> auditor)
 {
     audit::scope audit_scope{auditor, audit::no_context};
-    Pix* scaled{ nullptr };
-    if(pix->xres && pix->yres)
-    {
-        // Calculate the scale-factors
-        constexpr float desired{ 301.f };
-        float xScaleFactor{}, yScaleFactor{};
 
-        xScaleFactor = desired / pix->xres;
-        yScaleFactor = desired / pix->yres;
-
-        scaled = pixScaleGrayLI(pix, xScaleFactor, yScaleFactor);
-    }
-    else
+    // Missing DPI metadata is common and not an error.
+    // No scaling can be performed; the caller keeps the original image.
+    if (!pix || pix->xres <= 0 || pix->yres <= 0)
     {
-        // For corrupted files
-        scaled = pixScale(pix, 4, 4);
+        return nullptr;
     }
+
+    constexpr float target_dpi{ 300.f };
+
+    // Already at or above the target resolution.
+    if (pix->xres >= target_dpi && pix->yres >= target_dpi)
+    {
+        return nullptr;
+    }
+
+    Pix* scaled = pixScaleGrayLI(
+        pix,
+        target_dpi / static_cast<float>(pix->xres),
+        target_dpi / static_cast<float>(pix->yres));
+
+    throw_if(
+        !scaled,
+        "Failed to scale image to 300 DPI",
+        errors::uninterpretable_data{});
+
+    // Leptonica scaling does not update xres/yres automatically.
+    // Tesseract uses these fields internally.
+    pixSetResolution(scaled, 300, 300);
+
     return scaled;
 }
 
@@ -322,6 +335,12 @@ void ocr_parser<auditor_type>::parse(
         gray.reset(pixToGrayscale(
             image.get(),
             auditor()));
+
+        if (Pix* scaled = scale_image_to_300_dpi(gray.get(), auditor()))
+        {
+            gray.reset(scaled);
+        }
+
         std::unique_ptr<NUMA, decltype([](NUMA* numa) { numaDestroy(&numa); })> histogram{ pixGetGrayHistogram(gray.get(), 1) };
 
         double weight_sum{ 0 };
