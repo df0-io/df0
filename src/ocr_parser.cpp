@@ -170,6 +170,17 @@ Pix* scale_low_dpi_image(Pix* pix, audit::auditor_ref<auditor_type> auditor)
         return nullptr;
     }
 
+    constexpr l_int32 max_side_length_for_scaling{ 999 };
+
+    // Already large low-DPI images usually contain enough pixels for
+    // Tesseract. Upscaling them can make small glyphs such as digits
+    // less recognizable and can cause valid words to be dropped.
+    if (pix->w >= max_side_length_for_scaling ||
+        pix->h >= max_side_length_for_scaling)
+    {
+        return nullptr;
+    }
+
     constexpr float min_dpi_to_scale{ 200.f };
     constexpr float target_dpi{ 300.f };
     constexpr float max_scale_factor{ 2.0f };
