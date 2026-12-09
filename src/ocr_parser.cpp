@@ -113,6 +113,7 @@ struct pimpl_impl<ocr_parser<auditor_type>>
 
     static bool cancel (void* data, int words)
     {
+        (void)words;
         auto context_ptr = reinterpret_cast<context*>(data);
         return context_ptr->emit_message(ocr::please_wait{}) == continuation::stop;
     }
@@ -125,6 +126,12 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
     Pix* output{};
     switch(pix->d)
     {
+    case 1:
+        // Monochrome (1-bit) inputs are valid PNG/TIFF payloads.
+        // Tesseract can consume them, but the rest of the pipeline expects
+        // 8-bit grayscale, so expand here with an explicit black/white mapping.
+        output = pixConvert1To8(nullptr, pix, 255, 0);
+        break;
     case 8:
         output = pixRemoveColormap(pix, REMOVE_CMAP_TO_GRAYSCALE); 
         break;
@@ -158,6 +165,22 @@ Pix* binarizePix(Pix* pix, audit::auditor_ref<auditor_type> auditor)
     return temp;
 }
 
+/**
+ * @brief Upscale low-DPI images before OCR when it is safe to do so.
+ *
+ * Tesseract's LSTM engine works best around 300 DPI, but aggressive
+ * upscaling amplifies interpolation artifacts and can make glyph shapes
+ * less recognizable. This policy therefore:
+ *   - does nothing when DPI metadata is missing (no scaling is possible),
+ *   - does nothing for already-large JPEGs (upscaling lossy artifacts hurts),
+ *   - does nothing for images whose lower DPI is already >= 200,
+ *   - otherwise scales by up to 2.0x toward 300 DPI. A 75 DPI image becomes
+ *     150 DPI, not 300; preserving glyph shape is more important than
+ *     reaching the nominal target exactly.
+ *
+ * @return A newly allocated Pix owned by the caller, or nullptr when no
+ *         scaling was applied.
+ */
 template<typename auditor_type>
 Pix* scale_low_dpi_image(
     Pix* pix,
@@ -358,50 +381,49 @@ void ocr_parser<auditor_type>::parse(
         auditor());
 
     // JPEG artifacts are amplified by upscaling. Detect the source format
-    // before converting the image so the scaling policy can treat lossy
-    // JPEG inputs differently from clean sources such as PNG.
-    const bool source_is_jpeg = image->informat == IFF_JFIF_JPEG;
+    // from the pipeline's MIME type rather than relying on Leptonica's
+    // internal format enum, so the scaling policy can treat lossy JPEG
+    // inputs differently from clean sources such as PNG.
+    const auto detected_mime = data.highest_confidence_mime_type();
+    const bool source_is_jpeg =
+        detected_mime && *detected_mime == mime_type{"image/jpeg"};
 
     pix_unique_ptr inverted{ nullptr };
-    try
+    gray.reset(pixToGrayscale(
+        image.get(),
+        auditor()));
+
+    if (Pix* scaled = scale_low_dpi_image(
+            gray.get(),
+            auditor(),
+            source_is_jpeg))
     {
-        gray.reset(pixToGrayscale(
-            image.get(),
-            auditor()));
-
-        if (Pix* scaled = scale_low_dpi_image(
-                gray.get(),
-                auditor(),
-                source_is_jpeg))
-        {
-            gray.reset(scaled);
-        }
-
-        std::unique_ptr<NUMA, decltype([](NUMA* numa) { numaDestroy(&numa); })> histogram{ pixGetGrayHistogram(gray.get(), 1) };
-
-        double weight_sum{ 0 };
-        double sum{ 0 };
-
-        constexpr int shadeScale{ 256 }; // where 0 - black, 255 - white
-        for(int i{ 0 }; i < shadeScale; ++i)
-        {
-            // calculating weighted average of shade
-            sum += (i+1) * histogram->array[i];
-            weight_sum += histogram->array[i];
-        }
-
-        if(static_cast<int>(sum / weight_sum) <= shadeScale / 2)
-        {
-            inverted.reset(pixInvert(nullptr, gray.get()));
-        }
-        else
-        {
-            inverted.reset(gray.release());
-        }
+        gray.reset(scaled);
     }
-    catch(const std::exception& e)
+
+    std::unique_ptr<NUMA, decltype([](NUMA* numa) { numaDestroy(&numa); })> histogram{ pixGetGrayHistogram(gray.get(), 1) };
+
+    double weight_sum{ 0 };
+    double sum{ 0 };
+
+    constexpr int shadeScale{ 256 }; // where 0 - black, 255 - white
+    for(int i{ 0 }; i < shadeScale; ++i)
     {
-        throw;
+        // calculating weighted average of shade
+        sum += (i+1) * histogram->array[i];
+        weight_sum += histogram->array[i];
+    }
+
+    if(static_cast<int>(sum / weight_sum) <= shadeScale / 2)
+    {
+        inverted.reset(pixInvert(nullptr, gray.get()));
+        throw_if(!inverted,
+            "Failed to invert image",
+            errors::uninterpretable_data{});
+    }
+    else
+    {
+        inverted.reset(gray.release());
     }
 
     api->SetImage(inverted.get());
@@ -414,7 +436,9 @@ void ocr_parser<auditor_type>::parse(
     monitor.cancel_this = reinterpret_cast<void*>(&impl().m_context_stack.top());
 
     // Recognize the image
-    api->Recognize(&monitor);
+    throw_if(api->Recognize(&monitor) != 0,
+        "Tesseract recognition failed",
+        errors::uninterpretable_data{});
 
     // Iterate through results and emit messages: Block -> Paragraph -> Line -> Word
     const float confidence_threshold = impl().m_ocr_confidence_threshold.v.value_or(75.0f);
@@ -457,14 +481,14 @@ void ocr_parser<auditor_type>::parse(
                             impl().emit_message(document::text{current_word_str});
                             current_line_had_high_confidence_text = true;
                             previous_word_on_line_was_high_confidence = true;
-                        } else {
-                            previous_word_on_line_was_high_confidence = false; // Reset if low-confidence word encountered
                         }
-                    } else { // Word was null (word_chars == nullptr) or became empty after trim
-                        // This represents a break in the flow of actual text words,
-                        // so reset the flag to prevent a space before the next actual word.
-                        previous_word_on_line_was_high_confidence = false;
+                        // Do not reset the flag on low-confidence words: it tracks
+                        // whether any word has already been emitted on this line,
+                        // so a skipped word must not suppress the space before the
+                        // next emitted word.
                     }
+                    // Empty words also leave the flag untouched: they must not
+                    // clear the "already emitted a word" state for the line.
 
                     // Regardless of word content, if the iterator is at the last word
                     // of the current structural RIL_TEXTLINE, break this word loop.
