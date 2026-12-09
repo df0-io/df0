@@ -138,6 +138,7 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
     case 16:
         {
             auto tmp = pixConvert16To8(pix, 0);
+            throw_if(!tmp, "Failed to convert 16-bit image", errors::uninterpretable_data{});
             output = pixRemoveColormap(tmp, REMOVE_CMAP_TO_GRAYSCALE); 
             pixDestroy(&tmp);
             break;
@@ -145,6 +146,7 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
     case 32:
         {
             auto tmp = pixRemoveAlpha(pix);
+            throw_if(!tmp, "Failed to remove alpha channel", errors::uninterpretable_data{});
             output = pixConvertRGBToGrayFast(tmp);
             pixDestroy(&tmp);
             break;	
