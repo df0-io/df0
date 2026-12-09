@@ -122,7 +122,8 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
 {
     audit::scope audit_scope{auditor, audit::no_context};
     Pix* output{};
-    switch(pix->d)
+    const l_int32 depth = pixGetDepth(pix);
+    switch(depth)
     {
     case 1:
         // Monochrome (1-bit) inputs are valid PNG/TIFF payloads.
@@ -152,7 +153,7 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
             break;	
         }
     default:
-        throw make_error("Format not supported", pix->d, errors::uninterpretable_data{});
+        throw make_error("Format not supported", depth, errors::uninterpretable_data{});
     }
     throw_if(!output, "Failed to convert image to grayscale", errors::uninterpretable_data{});
     return output;
@@ -182,12 +183,23 @@ Pix* scale_low_dpi_image(
 {
     audit::scope audit_scope{auditor, audit::no_context};
 
-    // Missing DPI metadata is common and not an error.
-    // No scaling can be performed; the caller keeps the original image.
-    if (!pix || pix->xres <= 0 || pix->yres <= 0)
+    if (!pix)
     {
         return nullptr;
     }
+
+    const l_int32 xres = pixGetXRes(pix);
+    const l_int32 yres = pixGetYRes(pix);
+
+    // Missing DPI metadata is common and not an error.
+    // No scaling can be performed; the caller keeps the original image.
+    if (xres <= 0 || yres <= 0)
+    {
+        return nullptr;
+    }
+
+    const l_int32 width = pixGetWidth(pix);
+    const l_int32 height = pixGetHeight(pix);
 
     constexpr l_int32 jpeg_max_side_length_for_scaling{ 999 };
 
@@ -195,8 +207,8 @@ Pix* scale_low_dpi_image(
     // enough pixels for Tesseract. Upscaling them can amplify compression
     // artifacts and make small glyphs such as digits less recognizable.
     if (source_is_jpeg &&
-        (pix->w >= jpeg_max_side_length_for_scaling ||
-         pix->h >= jpeg_max_side_length_for_scaling))
+        (width >= jpeg_max_side_length_for_scaling ||
+         height >= jpeg_max_side_length_for_scaling))
     {
         return nullptr;
     }
@@ -207,7 +219,7 @@ Pix* scale_low_dpi_image(
 
     // Use the lower DPI dimension to preserve aspect ratio.
     const float lower_dpi = static_cast<float>(
-        std::min(pix->xres, pix->yres));
+        std::min(xres, yres));
 
     if (lower_dpi >= min_dpi_to_scale)
     {
@@ -227,9 +239,9 @@ Pix* scale_low_dpi_image(
         errors::uninterpretable_data{});
 
     const l_int32 new_xres = static_cast<l_int32>(
-        static_cast<float>(pix->xres) * scale);
+        static_cast<float>(xres) * scale);
     const l_int32 new_yres = static_cast<l_int32>(
-        static_cast<float>(pix->yres) * scale);
+        static_cast<float>(yres) * scale);
 
     // Leptonica scaling does not update xres/yres automatically.
     // Tesseract uses these fields internally.
