@@ -33,6 +33,7 @@
 #include "lru_memory_cache.h"
 #include <mutex>
 #include "nested_exception.h"
+#include <algorithm>
 #include <numeric>
 #include "resource_path.h"
 #include "serialization_data_source.h" // IWYU pragma: keep
@@ -158,7 +159,7 @@ Pix* binarizePix(Pix* pix, audit::auditor_ref<auditor_type> auditor)
 }
 
 template<typename auditor_type>
-Pix* scale_image_to_300_dpi(Pix* pix, audit::auditor_ref<auditor_type> auditor)
+Pix* scale_low_dpi_image(Pix* pix, audit::auditor_ref<auditor_type> auditor)
 {
     audit::scope audit_scope{auditor, audit::no_context};
 
@@ -169,27 +170,39 @@ Pix* scale_image_to_300_dpi(Pix* pix, audit::auditor_ref<auditor_type> auditor)
         return nullptr;
     }
 
+    constexpr float min_dpi_to_scale{ 200.f };
     constexpr float target_dpi{ 300.f };
+    constexpr float max_scale_factor{ 2.0f };
 
-    // Already at or above the target resolution.
-    if (pix->xres >= target_dpi && pix->yres >= target_dpi)
+    // Use the lower DPI dimension to preserve aspect ratio.
+    const float lower_dpi = static_cast<float>(
+        std::min(pix->xres, pix->yres));
+
+    if (lower_dpi >= min_dpi_to_scale)
     {
         return nullptr;
     }
 
-    Pix* scaled = pixScaleGrayLI(
-        pix,
-        target_dpi / static_cast<float>(pix->xres),
-        target_dpi / static_cast<float>(pix->yres));
+    const float scale = std::clamp(
+        target_dpi / lower_dpi,
+        1.0f,
+        max_scale_factor);
+
+    Pix* scaled = pixScaleGrayLI(pix, scale, scale);
 
     throw_if(
         !scaled,
-        "Failed to scale image to 300 DPI",
+        "Failed to scale image",
         errors::uninterpretable_data{});
+
+    const l_int32 new_xres = static_cast<l_int32>(
+        static_cast<float>(pix->xres) * scale);
+    const l_int32 new_yres = static_cast<l_int32>(
+        static_cast<float>(pix->yres) * scale);
 
     // Leptonica scaling does not update xres/yres automatically.
     // Tesseract uses these fields internally.
-    pixSetResolution(scaled, 300, 300);
+    pixSetResolution(scaled, new_xres, new_yres);
 
     return scaled;
 }
@@ -336,7 +349,7 @@ void ocr_parser<auditor_type>::parse(
             image.get(),
             auditor()));
 
-        if (Pix* scaled = scale_image_to_300_dpi(gray.get(), auditor()))
+        if (Pix* scaled = scale_low_dpi_image(gray.get(), auditor()))
         {
             gray.reset(scaled);
         }
