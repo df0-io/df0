@@ -80,6 +80,7 @@ thread_local std::string leptonica_stderr_capturer::m_contents;
 struct context
 {
     const message_callbacks& emit_message;
+    bool cancel_requested{ false };
 };
 
 } // anonymous namespace
@@ -113,7 +114,12 @@ struct pimpl_impl<ocr_parser<auditor_type>>
     {
         (void)words;
         auto context_ptr = reinterpret_cast<context*>(data);
-        return context_ptr->emit_message(ocr::please_wait{}) == continuation::stop;
+        if (context_ptr->emit_message(ocr::please_wait{}) == continuation::stop)
+        {
+            context_ptr->cancel_requested = true;
+            return true;
+        }
+        return false;
     }
 };  
 
@@ -451,10 +457,24 @@ void ocr_parser<auditor_type>::parse(
     monitor.cancel = &pimpl_impl<ocr_parser>::cancel;
     monitor.cancel_this = reinterpret_cast<void*>(&impl().m_context_stack.top());
 
-    // Recognize the image
-    throw_if(api->Recognize(&monitor) != 0,
+    // Recognize the image.
+    // Tesseract has no distinct return code for consumer-requested
+    // cancellation: both a hard recognition failure and a cancelled
+    // recognition report a non-zero (typically negative) result. We
+    // therefore consult the cancel flag we set ourselves to avoid
+    // misreporting a graceful cancellation as a recognition error.
+    const int recognition_result = api->Recognize(&monitor);
+
+    throw_if(
+        recognition_result != 0 &&
+        !impl().m_context_stack.top().cancel_requested,
         "Tesseract recognition failed",
         errors::uninterpretable_data{});
+
+    if (impl().m_context_stack.top().cancel_requested)
+    {
+        return;
+    }
 
     // Iterate through results and emit messages: Block -> Paragraph -> Line -> Word
     const float confidence_threshold = impl().m_ocr_confidence_threshold.v.value_or(75.0f);
