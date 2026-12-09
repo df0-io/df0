@@ -13,6 +13,7 @@
 #include "message_matchers.h" // IWYU pragma: keep
 #include "ocr_parser.h"
 #include "pipeline/input_element.hpp"
+#include "pipeline/function_transformer.hpp"
 #include "pipeline/output_element.hpp"
 #include "plain_text_exporter.h"
 
@@ -81,4 +82,41 @@ TEST(ocr_parser, missing_dpi_png_does_not_throw)
         plain_text_exporter{} |
         output_stream
     );
+}
+
+TEST(ocr_parser, consumer_cancellation_during_ocr_does_not_throw)
+{
+    std::ifstream input{
+        "75dpi-eng.png",
+        std::ios::binary
+    };
+    ASSERT_TRUE(input.good());
+
+    std::ostringstream output_stream;
+
+    bool saw_please_wait = false;
+
+    auto cancel_on_please_wait =
+        [&saw_please_wait](message_ptr msg, const message_callbacks& emit_message) -> continuation
+        {
+            if (msg->is<ocr::please_wait>())
+            {
+                saw_please_wait = true;
+                return continuation::stop;
+            }
+
+            return emit_message(std::move(msg));
+        };
+
+    EXPECT_NO_THROW(
+        input |
+        content_type::detector{} |
+        ocr_parser{} |
+        cancel_on_please_wait |
+        plain_text_exporter{} |
+        output_stream
+    );
+
+    // Ensure the cancellation path was actually exercised.
+    EXPECT_TRUE(saw_please_wait);
 }
