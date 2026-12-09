@@ -159,7 +159,10 @@ Pix* binarizePix(Pix* pix, audit::auditor_ref<auditor_type> auditor)
 }
 
 template<typename auditor_type>
-Pix* scale_low_dpi_image(Pix* pix, audit::auditor_ref<auditor_type> auditor)
+Pix* scale_low_dpi_image(
+    Pix* pix,
+    audit::auditor_ref<auditor_type> auditor,
+    bool source_is_jpeg)
 {
     audit::scope audit_scope{auditor, audit::no_context};
 
@@ -170,13 +173,14 @@ Pix* scale_low_dpi_image(Pix* pix, audit::auditor_ref<auditor_type> auditor)
         return nullptr;
     }
 
-    constexpr l_int32 max_side_length_for_scaling{ 999 };
+    constexpr l_int32 jpeg_max_side_length_for_scaling{ 999 };
 
-    // Already large low-DPI images usually contain enough pixels for
-    // Tesseract. Upscaling them can make small glyphs such as digits
-    // less recognizable and can cause valid words to be dropped.
-    if (pix->w >= max_side_length_for_scaling ||
-        pix->h >= max_side_length_for_scaling)
+    // Lossy JPEG images that are already large enough usually contain
+    // enough pixels for Tesseract. Upscaling them can amplify compression
+    // artifacts and make small glyphs such as digits less recognizable.
+    if (source_is_jpeg &&
+        (pix->w >= jpeg_max_side_length_for_scaling ||
+         pix->h >= jpeg_max_side_length_for_scaling))
     {
         return nullptr;
     }
@@ -353,6 +357,11 @@ void ocr_parser<auditor_type>::parse(
         data,
         auditor());
 
+    // JPEG artifacts are amplified by upscaling. Detect the source format
+    // before converting the image so the scaling policy can treat lossy
+    // JPEG inputs differently from clean sources such as PNG.
+    const bool source_is_jpeg = image->informat == IFF_JFIF_JPEG;
+
     pix_unique_ptr inverted{ nullptr };
     try
     {
@@ -360,7 +369,10 @@ void ocr_parser<auditor_type>::parse(
             image.get(),
             auditor()));
 
-        if (Pix* scaled = scale_low_dpi_image(gray.get(), auditor()))
+        if (Pix* scaled = scale_low_dpi_image(
+                gray.get(),
+                auditor(),
+                source_is_jpeg))
         {
             gray.reset(scaled);
         }
