@@ -129,8 +129,10 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
         // Monochrome (1-bit) inputs are valid PNG/TIFF payloads.
         // Tesseract can consume them, but the rest of the pipeline expects
         // 8-bit grayscale, so expand here.
-        // Expand 1 bpp to 8 bpp while preserving polarity: background (0)
-        // maps to 255 (white) and foreground ink (1) maps to 0 (black).
+        // Convert 1 bpp to 8 bpp. Leptonica 1 bpp uses 0 for black and
+        // 1 for white. The args (255, 0) map 0 -> 255 (white) and
+        // 1 -> 0 (black), producing a standard dark-on-light grayscale
+        // image for the rest of the pipeline.
         output = pixConvert1To8(nullptr, pix, 255, 0);
         break;
     case 8:
@@ -203,9 +205,10 @@ Pix* scale_low_dpi_image(
 
     constexpr l_int32 jpeg_max_side_length_for_scaling{ 999 };
 
-    // Lossy JPEG images that are already large enough usually contain
-    // enough pixels for Tesseract. Upscaling them can amplify compression
-    // artifacts and make small glyphs such as digits less recognizable.
+    // Large low-DPI PNGs are still scaled because lossless sources
+    // benefit from upscaling. Large low-DPI JPEGs are skipped because
+    // upscaling amplifies compression artifacts and in practice drops
+    // valid glyphs such as the digits in "75".
     if (source_is_jpeg &&
         (width >= jpeg_max_side_length_for_scaling ||
          height >= jpeg_max_side_length_for_scaling))
@@ -421,6 +424,8 @@ void ocr_parser<auditor_type>::parse(
 
     throw_if(weight_sum == 0, "Image histogram is empty", errors::uninterpretable_data{});
 
+    // Invert only when the average shade is darker than mid-gray.
+    // This normalizes dark-background/light-text images before OCR.
     if(static_cast<int>(sum / weight_sum) <= shadeScale / 2)
     {
         inverted.reset(pixInvert(nullptr, gray.get()));
