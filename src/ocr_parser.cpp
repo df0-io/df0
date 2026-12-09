@@ -408,9 +408,15 @@ void ocr_parser<auditor_type>::parse(
     constexpr int shadeScale{ 256 }; // where 0 - black, 255 - white
     for(int i{ 0 }; i < shadeScale; ++i)
     {
+        l_int32 bin_count{ 0 };
+        throw_if(
+            numaGetIValue(histogram.get(), i, &bin_count) != 0,
+            "Failed to read image histogram",
+            errors::uninterpretable_data{});
+
         // calculating weighted average of shade
-        sum += (i+1) * histogram->array[i];
-        weight_sum += histogram->array[i];
+        sum += (i + 1) * bin_count;
+        weight_sum += bin_count;
     }
 
     throw_if(weight_sum == 0, "Image histogram is empty", errors::uninterpretable_data{});
