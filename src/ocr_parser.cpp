@@ -12,8 +12,6 @@
 #include "document_elements.h"
 #include "error_tags.h"
 #include <leptonica/allheaders.h>
-#include <leptonica/array_internal.h>
-#include <leptonica/pix_internal.h>
 #include <stack>
 #include <tesseract/baseapi.h>
 #include <tesseract/ocrclass.h>
@@ -129,7 +127,9 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
     case 1:
         // Monochrome (1-bit) inputs are valid PNG/TIFF payloads.
         // Tesseract can consume them, but the rest of the pipeline expects
-        // 8-bit grayscale, so expand here with an explicit black/white mapping.
+        // 8-bit grayscale, so expand here.
+        // Expand 1 bpp to 8 bpp while preserving polarity: background (0)
+        // maps to 255 (white) and foreground ink (1) maps to 0 (black).
         output = pixConvert1To8(nullptr, pix, 255, 0);
         break;
     case 8:
@@ -152,17 +152,8 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
     default:
         throw make_error("Format not supported", pix->d, errors::uninterpretable_data{});
     }
+    throw_if(!output, "Failed to convert image to grayscale", errors::uninterpretable_data{});
     return output;
-}
-
-template<typename auditor_type>
-Pix* binarizePix(Pix* pix, audit::auditor_ref<auditor_type> auditor)
-{
-    audit::scope audit_scope{auditor, audit::no_context};
-    Pix* temp{ NULL };
-    // 200x200 - size of the binarized tiles; 0, 0 - no smoothing; 0.1 - typical scorefract
-    pixOtsuAdaptiveThreshold(pix, 200, 200, 0, 0, 0.1, NULL, &temp);
-    return temp;
 }
 
 /**
@@ -351,14 +342,7 @@ void ocr_parser<auditor_type>::parse(
     }};
 
     tessAPIWrapper api{ nullptr, tessAPIDeleter };
-    try
-    {
-        api.reset(new TessBaseAPI{});
-    }
-    catch(const std::bad_alloc& exc)
-    {
-        throw;
-    }
+    api.reset(new TessBaseAPI{});
 
     std::string langs = std::accumulate(languages.begin(), languages.end(), std::string{},
       [](const std::string& acc, const language& lang)
@@ -402,6 +386,7 @@ void ocr_parser<auditor_type>::parse(
     }
 
     std::unique_ptr<NUMA, decltype([](NUMA* numa) { numaDestroy(&numa); })> histogram{ pixGetGrayHistogram(gray.get(), 1) };
+    throw_if(!histogram, "Failed to compute image histogram", errors::uninterpretable_data{});
 
     double weight_sum{ 0 };
     double sum{ 0 };
@@ -413,6 +398,8 @@ void ocr_parser<auditor_type>::parse(
         sum += (i+1) * histogram->array[i];
         weight_sum += histogram->array[i];
     }
+
+    throw_if(weight_sum == 0, "Image histogram is empty", errors::uninterpretable_data{});
 
     if(static_cast<int>(sum / weight_sum) <= shadeScale / 2)
     {
@@ -444,10 +431,7 @@ void ocr_parser<auditor_type>::parse(
     const float confidence_threshold = impl().m_ocr_confidence_threshold.v.value_or(75.0f);
 
     std::unique_ptr<tesseract::ResultIterator> rit(api->GetIterator());
-    if (!rit) {
-        audit::entry(auditor(), audit::no_context);
-        return;
-    }
+    throw_if(!rit, "Could not obtain OCR result iterator", errors::uninterpretable_data{});
 
     rit->Begin(); // Start at page level
     do { // Iterate Blocks (RIL_BLOCK)
