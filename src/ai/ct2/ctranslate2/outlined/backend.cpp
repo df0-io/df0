@@ -102,7 +102,7 @@ struct pimpl_impl<ai::ct2::ctranslate2::outlined::backend>
 
         const std::vector<std::vector<std::string>> token_batch{input_tokens};
         ::ctranslate2::EncoderForwardOutput encoder_output =
-            encoder_ptr->forward_batch(token_batch);
+            encoder_ptr->forward_batch_async(token_batch).get();
         ::ctranslate2::StorageView& last_hidden_state = encoder_output.last_hidden_state;
 
         const size_t actual_length = token_batch.front().size();
