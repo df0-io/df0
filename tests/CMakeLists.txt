@@ -40,6 +40,10 @@ if(TARGET df0_local_ai)
     target_link_libraries(df0_tests PRIVATE df0_local_ai)
 endif()
 
+if(TARGET df0_tokenization)
+    target_link_libraries(df0_tests PRIVATE df0_tokenization)
+endif()
+
 target_compile_definitions(df0_tests PRIVATE DF0_ENABLE_SHORT_MACRO_NAMES)
 target_include_directories(df0_tests PRIVATE ${Boost_INCLUDE_DIRS})
 
