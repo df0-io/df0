@@ -10,7 +10,17 @@ target_compile_definitions(df0_ai_ct2 PUBLIC DF0_CT2)
 find_package(Boost REQUIRED COMPONENTS filesystem system json)
 find_package(ctranslate2 CONFIG REQUIRED)
 
-target_link_libraries(df0_ai_ct2 PRIVATE df0_core df0_ai Boost::filesystem Boost::system Boost::json CTranslate2::ctranslate2 df0_tokenization)
+target_link_libraries(df0_ai_ct2
+    PRIVATE
+        df0_core
+        df0_ai
+        Boost::filesystem
+        Boost::system
+        Boost::json
+        CTranslate2::ctranslate2
+    PUBLIC
+        df0_tokenization
+)
 
 df0_find_resource(FLAN_T5_FULL_PATH REL_PATH "flan-t5-large-ct2-int8" REQUIRED)
 df0_target_resources(df0_ai_ct2 "flan-t5-large-ct2-int8" SOURCE "${FLAN_T5_FULL_PATH}")
