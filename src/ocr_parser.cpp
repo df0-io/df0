@@ -12,8 +12,6 @@
 #include "document_elements.h"
 #include "error_tags.h"
 #include <leptonica/allheaders.h>
-#include <leptonica/array_internal.h>
-#include <leptonica/pix_internal.h>
 #include <stack>
 #include <tesseract/baseapi.h>
 #include <tesseract/ocrclass.h>
@@ -33,6 +31,7 @@
 #include "lru_memory_cache.h"
 #include <mutex>
 #include "nested_exception.h"
+#include <algorithm>
 #include <numeric>
 #include "resource_path.h"
 #include "serialization_data_source.h" // IWYU pragma: keep
@@ -81,6 +80,7 @@ thread_local std::string leptonica_stderr_capturer::m_contents;
 struct context
 {
     const message_callbacks& emit_message;
+    bool cancel_requested{ false };
 };
 
 } // anonymous namespace
@@ -112,8 +112,14 @@ struct pimpl_impl<ocr_parser<auditor_type>>
 
     static bool cancel (void* data, int words)
     {
+        (void)words;
         auto context_ptr = reinterpret_cast<context*>(data);
-        return context_ptr->emit_message(ocr::please_wait{}) == continuation::stop;
+        if (context_ptr->emit_message(ocr::please_wait{}) == continuation::stop)
+        {
+            context_ptr->cancel_requested = true;
+            return true;
+        }
+        return false;
     }
 };  
 
@@ -122,14 +128,26 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
 {
     audit::scope audit_scope{auditor, audit::no_context};
     Pix* output{};
-    switch(pix->d)
+    const l_int32 depth = pixGetDepth(pix);
+    switch(depth)
     {
+    case 1:
+        // Monochrome (1-bit) inputs are valid PNG/TIFF payloads.
+        // Tesseract can consume them, but the rest of the pipeline expects
+        // 8-bit grayscale, so expand here.
+        // Convert 1 bpp to 8 bpp. Leptonica 1 bpp uses 0 for black and
+        // 1 for white. The args (255, 0) map 0 -> 255 (white) and
+        // 1 -> 0 (black), producing a standard dark-on-light grayscale
+        // image for the rest of the pipeline.
+        output = pixConvert1To8(nullptr, pix, 255, 0);
+        break;
     case 8:
         output = pixRemoveColormap(pix, REMOVE_CMAP_TO_GRAYSCALE); 
         break;
     case 16:
         {
             auto tmp = pixConvert16To8(pix, 0);
+            throw_if(!tmp, "Failed to convert 16-bit image", errors::uninterpretable_data{});
             output = pixRemoveColormap(tmp, REMOVE_CMAP_TO_GRAYSCALE); 
             pixDestroy(&tmp);
             break;
@@ -137,47 +155,107 @@ Pix* pixToGrayscale(Pix* pix, audit::auditor_ref<auditor_type> auditor)
     case 32:
         {
             auto tmp = pixRemoveAlpha(pix);
+            throw_if(!tmp, "Failed to remove alpha channel", errors::uninterpretable_data{});
             output = pixConvertRGBToGrayFast(tmp);
             pixDestroy(&tmp);
             break;	
         }
     default:
-        throw make_error("Format not supported", pix->d, errors::uninterpretable_data{});
+        throw make_error("Format not supported", depth, errors::uninterpretable_data{});
     }
+    throw_if(!output, "Failed to convert image to grayscale", errors::uninterpretable_data{});
     return output;
 }
 
+/**
+ * @brief Upscale low-DPI images before OCR when it is safe to do so.
+ *
+ * Tesseract's LSTM engine works best around 300 DPI, but aggressive
+ * upscaling amplifies interpolation artifacts and can make glyph shapes
+ * less recognizable. This policy therefore:
+ *   - does nothing when DPI metadata is missing (no scaling is possible),
+ *   - does nothing for already-large JPEGs (upscaling lossy artifacts hurts),
+ *   - does nothing for images whose lower DPI is already >= 200,
+ *   - otherwise scales by up to 2.0x toward 300 DPI. A 75 DPI image becomes
+ *     150 DPI, not 300; preserving glyph shape is more important than
+ *     reaching the nominal target exactly.
+ *
+ * @return A newly allocated Pix owned by the caller, or nullptr when no
+ *         scaling was applied.
+ */
 template<typename auditor_type>
-Pix* binarizePix(Pix* pix, audit::auditor_ref<auditor_type> auditor)
+Pix* scale_low_dpi_image(
+    Pix* pix,
+    audit::auditor_ref<auditor_type> auditor,
+    bool source_is_jpeg)
 {
     audit::scope audit_scope{auditor, audit::no_context};
-    Pix* temp{ NULL };
-    // 200x200 - size of the binarized tiles; 0, 0 - no smoothing; 0.1 - typical scorefract
-    pixOtsuAdaptiveThreshold(pix, 200, 200, 0, 0, 0.1, NULL, &temp);
-    return temp;
-}
 
-template<typename auditor_type>
-Pix* scalePix(Pix* pix, audit::auditor_ref<auditor_type> auditor)
-{
-    audit::scope audit_scope{auditor, audit::no_context};
-    Pix* scaled{ nullptr };
-    if(pix->xres && pix->yres)
+    if (!pix)
     {
-        // Calculate the scale-factors
-        constexpr float desired{ 301.f };
-        float xScaleFactor{}, yScaleFactor{};
-
-        xScaleFactor = desired / pix->xres;
-        yScaleFactor = desired / pix->yres;
-
-        scaled = pixScaleGrayLI(pix, xScaleFactor, yScaleFactor);
+        return nullptr;
     }
-    else
+
+    const l_int32 xres = pixGetXRes(pix);
+    const l_int32 yres = pixGetYRes(pix);
+
+    // Missing DPI metadata is common and not an error.
+    // No scaling can be performed; the caller keeps the original image.
+    if (xres <= 0 || yres <= 0)
     {
-        // For corrupted files
-        scaled = pixScale(pix, 4, 4);
+        return nullptr;
     }
+
+    const l_int32 width = pixGetWidth(pix);
+    const l_int32 height = pixGetHeight(pix);
+
+    constexpr l_int32 jpeg_max_side_length_for_scaling{ 999 };
+
+    // Large low-DPI PNGs are still scaled because lossless sources
+    // benefit from upscaling. Large low-DPI JPEGs are skipped because
+    // upscaling amplifies compression artifacts and in practice drops
+    // valid glyphs such as the digits in "75".
+    if (source_is_jpeg &&
+        (width >= jpeg_max_side_length_for_scaling ||
+         height >= jpeg_max_side_length_for_scaling))
+    {
+        return nullptr;
+    }
+
+    constexpr float min_dpi_to_scale{ 200.f };
+    constexpr float target_dpi{ 300.f };
+    constexpr float max_scale_factor{ 2.0f };
+
+    // Use the lower DPI dimension to preserve aspect ratio.
+    const float lower_dpi = static_cast<float>(
+        std::min(xres, yres));
+
+    if (lower_dpi >= min_dpi_to_scale)
+    {
+        return nullptr;
+    }
+
+    const float scale = std::clamp(
+        target_dpi / lower_dpi,
+        1.0f,
+        max_scale_factor);
+
+    Pix* scaled = pixScaleGrayLI(pix, scale, scale);
+
+    throw_if(
+        !scaled,
+        "Failed to scale image",
+        errors::uninterpretable_data{});
+
+    const l_int32 new_xres = static_cast<l_int32>(
+        static_cast<float>(xres) * scale);
+    const l_int32 new_yres = static_cast<l_int32>(
+        static_cast<float>(yres) * scale);
+
+    // Leptonica scaling does not update xres/yres automatically.
+    // Tesseract uses these fields internally.
+    pixSetResolution(scaled, new_xres, new_yres);
+
     return scaled;
 }
 
@@ -287,14 +365,7 @@ void ocr_parser<auditor_type>::parse(
     }};
 
     tessAPIWrapper api{ nullptr, tessAPIDeleter };
-    try
-    {
-        api.reset(new TessBaseAPI{});
-    }
-    catch(const std::bad_alloc& exc)
-    {
-        throw;
-    }
+    api.reset(new TessBaseAPI{});
 
     std::string langs = std::accumulate(languages.begin(), languages.end(), std::string{},
       [](const std::string& acc, const language& lang)
@@ -316,37 +387,65 @@ void ocr_parser<auditor_type>::parse(
         data,
         auditor());
 
+    // JPEG artifacts are amplified by upscaling. Detect the source format
+    // from the pipeline's MIME type rather than relying on Leptonica's
+    // internal format enum, so the scaling policy can treat lossy JPEG
+    // inputs differently from clean sources such as PNG.
+    const auto detected_mime = data.highest_confidence_mime_type();
+    const bool source_is_jpeg =
+        detected_mime && *detected_mime == mime_type{"image/jpeg"};
+
     pix_unique_ptr inverted{ nullptr };
-    try
+    gray.reset(pixToGrayscale(
+        image.get(),
+        auditor()));
+
+    if (Pix* scaled = scale_low_dpi_image(
+            gray.get(),
+            auditor(),
+            source_is_jpeg))
     {
-        gray.reset(pixToGrayscale(
-            image.get(),
-            auditor()));
-        std::unique_ptr<NUMA, decltype([](NUMA* numa) { numaDestroy(&numa); })> histogram{ pixGetGrayHistogram(gray.get(), 1) };
-
-        double weight_sum{ 0 };
-        double sum{ 0 };
-
-        constexpr int shadeScale{ 256 }; // where 0 - black, 255 - white
-        for(int i{ 0 }; i < shadeScale; ++i)
-        {
-            // calculating weighted average of shade
-            sum += (i+1) * histogram->array[i];
-            weight_sum += histogram->array[i];
-        }
-
-        if(static_cast<int>(sum / weight_sum) <= shadeScale / 2)
-        {
-            inverted.reset(pixInvert(nullptr, gray.get()));
-        }
-        else
-        {
-            inverted.reset(gray.release());
-        }
+        gray.reset(scaled);
     }
-    catch(const std::exception& e)
+
+    std::unique_ptr<NUMA, decltype([](NUMA* numa) { numaDestroy(&numa); })> histogram{ pixGetGrayHistogram(gray.get(), 1) };
+    throw_if(!histogram, "Failed to compute image histogram", errors::uninterpretable_data{});
+
+    double weight_sum{ 0 };
+    double sum{ 0 };
+
+    constexpr int shadeScale{ 256 }; // where 0 - black, 255 - white
+    for(int i{ 0 }; i < shadeScale; ++i)
     {
-        throw;
+        l_int32 bin_count{ 0 };
+        throw_if(
+            numaGetIValue(histogram.get(), i, &bin_count) != 0,
+            "Failed to read image histogram",
+            errors::uninterpretable_data{});
+
+        // calculating weighted average of shade.
+        // Promote before multiplying: bin_count can be very large for
+        // high-resolution images, and 32-bit signed multiplication
+        // (i + 1) * bin_count would overflow.
+        const double bin_count_d = static_cast<double>(bin_count);
+        sum += static_cast<double>(i + 1) * bin_count_d;
+        weight_sum += bin_count_d;
+    }
+
+    throw_if(weight_sum == 0, "Image histogram is empty", errors::uninterpretable_data{});
+
+    // Invert only when the average shade is darker than mid-gray.
+    // This normalizes dark-background/light-text images before OCR.
+    if(static_cast<int>(sum / weight_sum) <= shadeScale / 2)
+    {
+        inverted.reset(pixInvert(nullptr, gray.get()));
+        throw_if(!inverted,
+            "Failed to invert image",
+            errors::uninterpretable_data{});
+    }
+    else
+    {
+        inverted.reset(gray.release());
     }
 
     api->SetImage(inverted.get());
@@ -358,17 +457,30 @@ void ocr_parser<auditor_type>::parse(
     monitor.cancel = &pimpl_impl<ocr_parser>::cancel;
     monitor.cancel_this = reinterpret_cast<void*>(&impl().m_context_stack.top());
 
-    // Recognize the image
-    api->Recognize(&monitor);
+    // Recognize the image.
+    // Tesseract has no distinct return code for consumer-requested
+    // cancellation: both a hard recognition failure and a cancelled
+    // recognition report a non-zero (typically negative) result. We
+    // therefore consult the cancel flag we set ourselves to avoid
+    // misreporting a graceful cancellation as a recognition error.
+    const int recognition_result = api->Recognize(&monitor);
+
+    throw_if(
+        recognition_result != 0 &&
+        !impl().m_context_stack.top().cancel_requested,
+        "Tesseract recognition failed",
+        errors::uninterpretable_data{});
+
+    if (impl().m_context_stack.top().cancel_requested)
+    {
+        return;
+    }
 
     // Iterate through results and emit messages: Block -> Paragraph -> Line -> Word
     const float confidence_threshold = impl().m_ocr_confidence_threshold.v.value_or(75.0f);
 
     std::unique_ptr<tesseract::ResultIterator> rit(api->GetIterator());
-    if (!rit) {
-        audit::entry(auditor(), audit::no_context);
-        return;
-    }
+    throw_if(!rit, "Could not obtain OCR result iterator", errors::uninterpretable_data{});
 
     rit->Begin(); // Start at page level
     do { // Iterate Blocks (RIL_BLOCK)
@@ -402,14 +514,14 @@ void ocr_parser<auditor_type>::parse(
                             impl().emit_message(document::text{current_word_str});
                             current_line_had_high_confidence_text = true;
                             previous_word_on_line_was_high_confidence = true;
-                        } else {
-                            previous_word_on_line_was_high_confidence = false; // Reset if low-confidence word encountered
                         }
-                    } else { // Word was null (word_chars == nullptr) or became empty after trim
-                        // This represents a break in the flow of actual text words,
-                        // so reset the flag to prevent a space before the next actual word.
-                        previous_word_on_line_was_high_confidence = false;
+                        // Do not reset the flag on low-confidence words: it tracks
+                        // whether any word has already been emitted on this line,
+                        // so a skipped word must not suppress the space before the
+                        // next emitted word.
                     }
+                    // Empty words also leave the flag untouched: they must not
+                    // clear the "already emitted a word" state for the line.
 
                     // Regardless of word content, if the iterator is at the last word
                     // of the current structural RIL_TEXTLINE, break this word loop.
