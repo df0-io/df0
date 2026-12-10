@@ -13,7 +13,7 @@
 #include "df0/ai/ct2/export.hpp"
 #include "../../ai_runner.h"
 #include "ctranslate2/outlined/backend.hpp"
-#include "tokenizer.h"
+#include "../../tokenization/native/inlined/tokenizer.hpp"
 #include "../../audit/auditor_ref.hpp"
 #include "../../audit/scope.hpp"
 #include "../../audit/with_auditor.hpp"
@@ -25,6 +25,8 @@
 
 namespace df0::ai::ct2
 {
+
+using df0::tokenization::native::inlined::tokenizer;
 
 /**
  * @brief Runs a CTranslate2 model loaded from a model data directory.
