@@ -23,7 +23,7 @@
 #include "tokenization.hpp"
 #endif
 #ifdef DF0_CT2
-#include "ct2_runner.h"
+#include "ai/ct2/runner.hpp"
 #include "local_ai_ct2_embed.h"
 #include "local_ai_ct2_find.h"
 #include "local_ai_ct2_runner_factory.h"

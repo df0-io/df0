@@ -11,7 +11,7 @@
 #include "model_chain_element.h"
 #include "model_inference_config.h"
 #ifdef DF0_CT2
-#include "ct2_runner.h"
+#include "ai/ct2/runner.hpp"
 #include "local_ai_ct2_embed.h"
 #include "local_ai_ct2_runner_factory.h"
 #endif
@@ -127,7 +127,7 @@ create_local_runner(
             #endif
         }
         #ifdef DF0_CT2
-            return std::make_shared<ai::ct2::ct2_runner<auditor_type>>(
+            return std::make_shared<ai::ct2::runner<auditor_type>>(
                 model_path,
                 auditor);
         #else

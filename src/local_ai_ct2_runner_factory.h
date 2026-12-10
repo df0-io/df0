@@ -11,7 +11,7 @@
 #define DF0_LOCAL_AI_CT2_RUNNER_FACTORY_H
 
 #include "ai_runner.h"
-#include "ct2_runner.h"
+#include "ai/ct2/runner.hpp"
 #include "resource_path.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/core.hpp"

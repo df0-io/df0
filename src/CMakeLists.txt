@@ -62,7 +62,7 @@ file(GLOB HEADERS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "*.h" "*.hpp")
 set(_df0_root_public_headers ${HEADERS})
 
 if(NOT DF0_CT2)
-	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^(local_ai_ct2_.*\\.h|ct2_runner\\.h)$")
+	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^local_ai_ct2_.*\\.h$")
 endif()
 
 if(NOT DF0_LLAMA)
