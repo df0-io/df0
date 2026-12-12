@@ -61,6 +61,13 @@ file(GLOB HEADERS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "*.h" "*.hpp")
 
 set(_df0_root_public_headers ${HEADERS})
 
+# httplib_patched.h is a private cpp-httplib adapter. It carries cpp-httplib
+# compile-time configuration macros and must never be installed as public API.
+# Mixing cpp-httplib configuration across translation units that include the
+# umbrella can break HTTP at runtime even when the client/server code itself
+# is correct.
+list(FILTER _df0_root_public_headers EXCLUDE REGEX "^httplib_patched\\.h$")
+
 if(NOT DF0_CT2)
 	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^local_ai_ct2_.*\\.h$")
 endif()

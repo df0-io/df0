@@ -90,7 +90,6 @@
 #include "http/post.hpp"
 #include "http_listener.h"
 #include "http_server.h"
-#include "httplib_patched.h"
 #include "invocation_concepts.h"
 #include "invocation_traits.h"
 #include "lru_memory_cache.h"
