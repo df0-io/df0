@@ -11,7 +11,7 @@
 #define DF0_LOCAL_AI_EMBED_H
 
 #include "ai_embed.h"
-#include "local_ai_export.h"
+#include "df0/ai/local/export.hpp"
 #include "ai/ct2/runner.hpp"
 #include "resource_path.h"
 #include "audit/auditor_ref.hpp"
