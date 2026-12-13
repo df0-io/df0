@@ -116,8 +116,8 @@ public:
 private:
     friend class object;
     friend class array;
-    friend value parse(std::string_view text);
-    friend std::string serialize(const value& v);
+    friend DF0_CORE_EXPORT value parse(std::string_view text);
+    friend DF0_CORE_EXPORT std::string serialize(const value& v);
 
     using with_pimpl<value>::impl;
 };
