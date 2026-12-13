@@ -31,6 +31,7 @@
 #include "local_ai_ct2_translate.h"
 #include "local_ai_ct2_task.h"
 #include "local_ai_ct2_detect_sentiment.h"
+#include "local_ai_embed.h"
 #endif
 #ifdef DF0_LLAMA
 #include "ai/llama_cpp/inlined/runner.hpp"

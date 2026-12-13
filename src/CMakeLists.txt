@@ -46,7 +46,7 @@ if(DF0_LLAMA)
     include(ai_llama.cmake)
 endif()
 
-if(DF0_CT2 OR DF0_LLAMA)
+if(DF0_CT2)
     include(local_ai.cmake)
 endif()
 
@@ -69,7 +69,7 @@ set(_df0_root_public_headers ${HEADERS})
 list(FILTER _df0_root_public_headers EXCLUDE REGEX "^httplib_patched\\.h$")
 
 if(NOT DF0_CT2)
-	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^local_ai_ct2_.*\\.h$")
+	list(FILTER _df0_root_public_headers EXCLUDE REGEX "^(local_ai_ct2_.*\\.h|local_ai_embed\\.h)$")
 endif()
 
 if(NOT DF0_LLAMA)
