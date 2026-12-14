@@ -8,10 +8,3 @@
 /**************************************************************************/
 
 #include "runner.hpp"
-
-namespace df0::ai::ct2
-{
-
-template class runner<df0::audit::null_auditor>;
-
-} // namespace df0::ai::ct2

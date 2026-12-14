@@ -8,6 +8,3 @@
 /**************************************************************************/
 
 #include "local_ai_embed.h"
-
-template class df0::ai::local::passage::embedder<df0::audit::null_auditor>;
-template class df0::ai::local::query::embedder<df0::audit::null_auditor>;
