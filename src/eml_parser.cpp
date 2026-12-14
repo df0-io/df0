@@ -664,7 +664,7 @@ continuation eml_parser<auditor_type>::operator()(
 		mailio::message mime_entity = parse_message(
 			data,
 			[emit_message](std::exception_ptr e) { emit_message(std::move(e)); },
-			auditor());
+			impl().auditor());
 		emit_message(document::document
 			{
 				.metadata = [&mime_entity, this]()
