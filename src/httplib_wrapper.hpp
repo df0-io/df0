@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "df0/http/export.hpp"
+
 namespace df0::http::detail
 {
 
@@ -24,7 +26,7 @@ struct multipart_item
     std::string content_type;
 };
 
-class http_client
+class DF0_HTTP_EXPORT http_client
 {
 public:
     http_client(
