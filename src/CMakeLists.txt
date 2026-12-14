@@ -8,7 +8,6 @@ add_subdirectory(wv2)
 include(df0_resources.cmake)
 
 include(core.cmake)
-include(ole_utils.cmake)
 include(base64.cmake)
 include(odf_ooxml.cmake)
 include(ole_office_formats.cmake)

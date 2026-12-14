@@ -6,8 +6,7 @@ target_link_libraries(df0_ole_office_formats
         df0_audit
     PRIVATE
         df0_wv2
-        df0_core
-        df0_ole_utils)
+        df0_core)
 
 install(TARGETS df0_ole_office_formats EXPORT df0_targets)
 if(MSVC)

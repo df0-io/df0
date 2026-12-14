@@ -445,21 +445,6 @@ void parse_oshared_document_summary_info(
 	DF0_THROW_IF (!reader->isValid());
 }
 
-extern template void parse_oshared_summary_info<audit::null_auditor>(
-    ole_storage&,
-    attributes::metadata&,
-    const std::function<void(std::exception_ptr)>&,
-    audit::auditor_ref<audit::null_auditor>);
-
-extern template void parse_oshared_document_summary_info<audit::null_auditor>(
-    ole_storage&,
-    int&,
-    audit::auditor_ref<audit::null_auditor>);
-
-extern template std::string get_codepage_from_document_summary_info<audit::null_auditor>(
-    ole_storage&,
-    audit::auditor_ref<audit::null_auditor>);
-
 } // namespace df0
 
 #endif // DF0_OSHARED_H
