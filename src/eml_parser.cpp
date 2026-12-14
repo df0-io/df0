@@ -284,8 +284,7 @@ struct pimpl_impl<eml_parser<auditor_type>>
 
 template<typename auditor_type>
 eml_parser<auditor_type>::eml_parser(audit::auditor_ref<auditor_type> auditor)
-	: with_pimpl<eml_parser<auditor_type>>(auditor),
-	  audit::with_auditor<auditor_type>(auditor)
+	: with_pimpl<eml_parser<auditor_type>>(auditor)
 {}
 
 namespace
@@ -646,7 +645,7 @@ continuation eml_parser<auditor_type>::operator()(
 	message_ptr msg,
 	const message_callbacks& emit_message)
 {
-	audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
+	audit::scope audit_scope{impl().auditor(), [&]{ return "msg"_v = msg; }};
 	if (!msg->is<data_source>())
 		return emit_message(std::move(msg));
 
@@ -656,7 +655,7 @@ continuation eml_parser<auditor_type>::operator()(
 	if (!data.has_highest_confidence_mime_type_in(supported_mime_types))
 		return emit_message(std::move(msg));
 
-	audit::entry(auditor(), audit::no_context);
+	audit::entry(impl().auditor(), audit::no_context);
 	try
 	{
 		message_counters counters;
@@ -670,7 +669,7 @@ continuation eml_parser<auditor_type>::operator()(
 			{
 				.metadata = [&mime_entity, this]()
 				{
-					return metaData(mime_entity, auditor());
+					return metaData(mime_entity, impl().auditor());
 				}
 			});
 		impl().extractPlainText(mime_entity);

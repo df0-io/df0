@@ -545,8 +545,7 @@ void pimpl_impl<pst_parser<auditor_type>>::parse(std::shared_ptr<std::istream> s
 
 template<typename auditor_type>
 pst_parser<auditor_type>::pst_parser(audit::auditor_ref<auditor_type> auditor)
-	: with_pimpl<pst_parser<auditor_type>>(auditor),
-	  audit::with_auditor<auditor_type>(auditor)
+	: with_pimpl<pst_parser<auditor_type>>(auditor)
 {}
 
 template<typename auditor_type>
@@ -554,7 +553,7 @@ continuation pst_parser<auditor_type>::operator()(
 	message_ptr msg,
 	const message_callbacks& emit_message)
 {
-	audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
+	audit::scope audit_scope{impl().auditor(), [&]{ return "msg"_v = msg; }};
 
     if (!msg->is<data_source>())
         return emit_message(std::move(msg));
@@ -565,7 +564,7 @@ continuation pst_parser<auditor_type>::operator()(
     if (!data.has_highest_confidence_mime_type_in(supported_mime_types))
         return emit_message(std::move(msg));
 
-    audit::entry(auditor(), audit::no_context);
+    audit::entry(impl().auditor(), audit::no_context);
     try
     {
         std::shared_ptr<std::istream> stream = data.istream();

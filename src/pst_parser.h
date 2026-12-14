@@ -17,7 +17,6 @@
 #include "pimpl.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/json_stream_auditor.hpp"
-#include "audit/with_auditor.hpp"
 #include <concepts>
 
 namespace df0
@@ -26,12 +25,10 @@ namespace df0
 template<typename auditor_type = audit::null_auditor>
 class DF0_MAIL_EXPORT pst_parser
     : public pipeline::transformer_element<pst_parser<auditor_type>>,
-      public with_pimpl<pst_parser<auditor_type>>,
-      private audit::with_auditor<auditor_type>
+      public with_pimpl<pst_parser<auditor_type>>
 {
 private:
   using with_pimpl<pst_parser<auditor_type>>::impl;
-  using audit::with_auditor<auditor_type>::auditor;
   friend pimpl_impl<pst_parser<auditor_type>>;
 
 public:
