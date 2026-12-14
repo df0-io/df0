@@ -1,10 +1,10 @@
 add_library(df0_odf_ooxml SHARED
     common_xml_document_parser.cpp)
 
-target_link_libraries(df0_odf_ooxml PRIVATE
-    df0_xml
-    df0_core
-    df0_ole_utils)
+target_link_libraries(df0_odf_ooxml
+    PUBLIC
+        df0_xml
+        df0_core)
 
 install(TARGETS df0_odf_ooxml EXPORT df0_targets)
 if(MSVC)
