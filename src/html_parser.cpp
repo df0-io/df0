@@ -882,9 +882,14 @@ void pimpl_impl<html_parser<auditor_type>>::process_tag(const lxb_dom_node_t* no
 
 template<typename auditor_type>
 html_parser<auditor_type>::html_parser(audit::auditor_ref<auditor_type> auditor)
-    : with_pimpl<html_parser<auditor_type>>(auditor),
-      audit::with_auditor<auditor_type>(auditor)
+    : with_pimpl<html_parser<auditor_type>>(auditor)
 {
+}
+
+template<typename auditor_type>
+audit::auditor_ref<auditor_type> html_parser<auditor_type>::auditor()
+{
+	return impl().auditor();
 }
 
 template<typename auditor_type>
