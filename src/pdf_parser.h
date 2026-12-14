@@ -24,12 +24,13 @@ namespace df0
 template<typename auditor_type = audit::null_auditor>
 class DF0_PDF_EXPORT pdf_parser
     : public pipeline::transformer_element<pdf_parser<auditor_type>>,
-      public with_pimpl<pdf_parser<auditor_type>>,
-      private audit::with_auditor<auditor_type>
+      public with_pimpl<pdf_parser<auditor_type>>
 {
 private:
 	using with_pimpl<pdf_parser<auditor_type>>::impl;
-	using audit::with_auditor<auditor_type>::auditor;
+
+	audit::auditor_ref<auditor_type> auditor();
+
 	friend pimpl_impl<pdf_parser<auditor_type>>;
 
 public:

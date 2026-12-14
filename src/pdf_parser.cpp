@@ -674,8 +674,7 @@ struct pimpl_impl<pdf_parser<auditor_type>>
 
 template<typename auditor_type>
 pdf_parser<auditor_type>::pdf_parser(audit::auditor_ref<auditor_type> auditor)
-	: with_pimpl<pdf_parser<auditor_type>>(auditor),
-	  audit::with_auditor<auditor_type>(auditor)
+	: with_pimpl<pdf_parser<auditor_type>>(auditor)
 {
 }
 
@@ -732,6 +731,12 @@ continuation pdf_parser<auditor_type>::operator()(message_ptr msg, const message
 		std::throw_with_nested(make_error("PDF parsing failed"));
 	}
 	return continuation::proceed;
+}
+
+template<typename auditor_type>
+audit::auditor_ref<auditor_type> pdf_parser<auditor_type>::auditor()
+{
+	return impl().auditor();
 }
 
 template class pdf_parser<df0::audit::null_auditor>;
