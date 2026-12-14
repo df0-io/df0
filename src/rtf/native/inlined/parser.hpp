@@ -404,7 +404,7 @@ std::chrono::sys_seconds parse_dttm_time(int dttm, audit::auditor_ref<auditor_ty
 	return sys_days{ymd} + hours{hour} + minutes{min};
 }
 
-template<typename auditor_type>
+template<typename auditor_type, typename NonFatalErrorHandler>
 void execCommand(
 	data_stream& data_stream,
 	std::string& text,
@@ -413,7 +413,7 @@ void execCommand(
 	rtf_command cmd,
 	long int arg,
 	std::unique_ptr<charset_converter>& converter,
-	const std::function<void(std::exception_ptr)>& non_fatal_error_handler,
+	NonFatalErrorHandler&& non_fatal_error_handler,
 	audit::auditor_ref<auditor_type> auditor)
 {
 	audit::scope audit_scope{auditor, [&]{
