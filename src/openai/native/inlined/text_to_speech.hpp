@@ -13,7 +13,6 @@
 #include "../../text_to_speech_model.hpp"
 #include "../../../pipeline/input_element.hpp"
 #include "../../../pipeline/output_element.hpp"
-#include "df0/openai/export.hpp"
 #include "../../../message.h"
 #include "../../../audit/auditor_ref.hpp"
 #include "../../../audit/with_auditor.hpp"
