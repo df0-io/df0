@@ -41,13 +41,12 @@ struct ocr_timeout { std::optional<int32_t> v; };
 template<typename auditor_type = audit::null_auditor>
 class DF0_OCR_EXPORT ocr_parser
     : public pipeline::transformer_element<ocr_parser<auditor_type>>,
-      public with_pimpl<ocr_parser<auditor_type>>,
-      private audit::with_auditor<auditor_type>
+      public with_pimpl<ocr_parser<auditor_type>>
 {
 private:
     using with_pimpl<ocr_parser<auditor_type>>::impl;
-    using audit::with_auditor<auditor_type>::auditor;
-    friend pimpl_impl<ocr_parser<auditor_type>>;
+
+    audit::auditor_ref<auditor_type> auditor();
 
 public:
 
