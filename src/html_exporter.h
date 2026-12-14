@@ -29,7 +29,7 @@ namespace df0
  * @brief Exports data to HTML format.
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_HTML_EXPORT html_exporter
+class html_exporter
     : public pipeline::transformer_element<html_exporter<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -92,8 +92,6 @@ continuation html_exporter<auditor_type>::operator()(message_ptr msg, const mess
 	}
 	return continuation::proceed;
 }
-
-extern template class DF0_HTML_EXPORT html_exporter<df0::audit::null_auditor>;
 
 } // namespace df0
 

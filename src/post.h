@@ -54,7 +54,7 @@ namespace http
 struct ssl_verify_peer { bool v; };
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_HTTP_EXPORT post
+class post
     : public pipeline::transformer_element<post<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -331,9 +331,6 @@ catch (const std::exception&)
 {
 	std::throw_with_nested(DF0_MAKE_ERROR(m_url));
 }
-
-extern template class DF0_HTTP_EXPORT post<df0::audit::null_auditor>;
-extern template class DF0_HTTP_EXPORT post<df0::audit::json_stream_auditor>;
 
 } // namespace http
 } // namespace df0

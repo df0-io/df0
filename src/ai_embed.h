@@ -34,7 +34,7 @@ namespace df0::ai
 {
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_AI_EXPORT embed
+class embed
     : public pipeline::transformer_element<embed<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -111,8 +111,6 @@ continuation embed<auditor_type>::operator()(
     std::vector<double> embedding_vector = m_model_runner->embed(prefixed_input);
     return emit_message(ai::embedding{std::move(embedding_vector)});
 }
-
-extern template class DF0_AI_EXPORT df0::ai::embed<df0::audit::null_auditor>;
 
 } // namespace df0::ai
 

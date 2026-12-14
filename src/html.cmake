@@ -1,4 +1,4 @@
-add_library(df0_html SHARED html_parser.cpp html_writer.cpp html_exporter.cpp)
+add_library(df0_html SHARED html_parser.cpp html_writer.cpp)
 
 find_library(lexbor lexbor REQUIRED)
 target_link_libraries(df0_html PRIVATE ${lexbor} df0_core df0_base64)
