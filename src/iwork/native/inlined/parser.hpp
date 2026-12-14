@@ -10,7 +10,6 @@
 #ifndef DF0_IWORK_NATIVE_INLINED_PARSER_HPP
 #define DF0_IWORK_NATIVE_INLINED_PARSER_HPP
 
-#include "df0/iwork/export.hpp"
 #include "../../../pipeline/element_base.hpp"
 
 #include "../../../attributes.h"

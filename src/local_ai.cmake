@@ -21,9 +21,3 @@
         target_compile_definitions(df0_local_ai INTERFACE DF0_LLAMA)
     endif()
     install(TARGETS df0_local_ai EXPORT df0_targets)
-
-    include(GenerateExportHeader)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai/local")
-    generate_export_header(df0_local_ai EXPORT_FILE_NAME generated/df0/ai/local/export.hpp)
-    target_include_directories(df0_local_ai INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>)
-    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai/local/export.hpp DESTINATION include/df0/ai/local)
