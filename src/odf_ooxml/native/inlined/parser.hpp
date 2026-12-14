@@ -218,6 +218,11 @@ public:
 
 	explicit parser(audit::auditor_ref<auditor_type> auditor);
 
+	parser(const parser&) = delete;
+	parser& operator=(const parser&) = delete;
+	parser(parser&&) noexcept = default;
+	parser& operator=(parser&&) = delete;
+
 	continuation operator()(message_ptr msg, const message_callbacks& emit_message);
 
 	int lastOOXMLRowNum();
