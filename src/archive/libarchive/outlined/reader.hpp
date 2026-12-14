@@ -17,6 +17,8 @@
 #include <streambuf>
 #include <string>
 
+#include "df0/archive/export.hpp"
+
 namespace df0::archive::libarchive::outlined
 {
 
@@ -30,7 +32,7 @@ namespace df0::archive::libarchive::outlined
  * It performs no DF-0 business logic, error categorization, auditing,
  * allocator selection, or policy decisions.
  */
-class reader
+class DF0_ARCHIVES_EXPORT reader
 {
 public:
     /**
@@ -40,7 +42,7 @@ public:
      * lifetime is tied to the reader that produced them; the reader must
      * outlive every entry it returns.
      */
-    class entry
+    class DF0_ARCHIVES_EXPORT entry
     {
     public:
         entry() = default;
@@ -73,7 +75,7 @@ public:
      * The streambuf does not own the reader. The owner reader must outlive
      * the streambuf and any std::istream constructed from it.
      */
-    class stream_buf : public std::streambuf
+    class DF0_ARCHIVES_EXPORT stream_buf : public std::streambuf
     {
     public:
         explicit stream_buf(reader* owner);
