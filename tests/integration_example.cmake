@@ -4,6 +4,10 @@ project(integration_example LANGUAGES CXX)
 
 add_executable(integration_example integration_example.cpp)
 
+if(MSVC)
+    target_compile_options(integration_example PRIVATE /bigobj)
+endif()
+
 # Find the DF-0 package.
 # This requires CMAKE_TOOLCHAIN_FILE to be set (e.g. for vcpkg) or CMAKE_PREFIX_PATH to point to the installation.
 find_package(df0 CONFIG REQUIRED)
