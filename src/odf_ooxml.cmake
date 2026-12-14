@@ -1,25 +1,7 @@
-add_library(df0_odf_ooxml SHARED
-    common_xml_document_parser.cpp)
+add_library(df0_odf_ooxml INTERFACE)
 
-target_link_libraries(df0_odf_ooxml
-    PUBLIC
-        df0_xml
-        df0_core)
+target_link_libraries(df0_odf_ooxml INTERFACE
+    df0_xml
+    df0_core)
 
 install(TARGETS df0_odf_ooxml EXPORT df0_targets)
-if(MSVC)
-	install(FILES $<TARGET_PDB_FILE:df0_odf_ooxml> DESTINATION bin CONFIGURATIONS Debug)
-endif()
-
-include(GenerateExportHeader)
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/odf_ooxml")
-generate_export_header(df0_odf_ooxml EXPORT_FILE_NAME generated/df0/odf_ooxml/export.hpp)
-
-target_include_directories(df0_odf_ooxml PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
-    $<INSTALL_INTERFACE:include>)
-
-install(
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/odf_ooxml/export.hpp
-    DESTINATION include/df0/odf_ooxml
-)

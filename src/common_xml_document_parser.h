@@ -27,7 +27,6 @@
 #include "nested_exception.h"
 #include "convert_chrono.h"
 #include "convert_numeric.h"
-#include "df0/odf_ooxml/export.hpp"
 #include <algorithm>
 #include <concepts>
 #include <exception>
@@ -260,6 +259,11 @@ class common_xml_document_parser
 		{}
 
 		explicit common_xml_document_parser(audit::auditor_ref<auditor_type> auditor);
+
+		common_xml_document_parser(const common_xml_document_parser&) = delete;
+		common_xml_document_parser& operator=(const common_xml_document_parser&) = delete;
+		common_xml_document_parser(common_xml_document_parser&&) noexcept = default;
+		common_xml_document_parser& operator=(common_xml_document_parser&&) = delete;
 
 	protected:
 		/**
@@ -1130,9 +1134,6 @@ common_xml_document_parser<safety_level, auditor_type>::scoped_context_stack_pus
 	audit::scope audit_scope{m_parser.auditor(), audit::no_context};
 	m_parser.m_context_stack.pop();
 }
-
-extern template class DF0_ODF_OOXML_EXPORT common_xml_document_parser<strict, audit::null_auditor>;
-extern template class DF0_ODF_OOXML_EXPORT common_xml_document_parser<relaxed, audit::null_auditor>;
 
 } // namespace df0
 
