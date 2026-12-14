@@ -1,5 +1,4 @@
 add_library(df0_tokenization SHARED
-    tokenization/native/inlined/tokenizer.cpp
     tokenization/sentencepiece/outlined/backend.cpp
 )
 

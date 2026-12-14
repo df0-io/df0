@@ -2,7 +2,6 @@
 message(STATUS "DF0_CT2 enabled: Building CT2 backend.")
 
 add_library(df0_ai_ct2 SHARED
-    ai/ct2/runner.cpp
     ai/ct2/ctranslate2/outlined/backend.cpp)
 
 target_compile_definitions(df0_ai_ct2 PUBLIC DF0_CT2)

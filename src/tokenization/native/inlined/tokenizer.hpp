@@ -150,7 +150,7 @@ inline void load_vocabulary(
  * @tparam auditor_type Injected auditor type for structured telemetry.
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_TOKENIZATION_EXPORT tokenizer
+class tokenizer
     : private audit::with_auditor<auditor_type>
 {
 public:
@@ -258,8 +258,6 @@ std::string tokenizer<auditor_type>::detokenize(const std::vector<std::string>& 
     audit::scope audit_scope{this->auditor(), [&]{ return "output_tokens"_v = output_tokens; }};
     return m_backend.detokenize(output_tokens);
 }
-
-extern template class DF0_TOKENIZATION_EXPORT df0::tokenization::native::inlined::tokenizer<df0::audit::null_auditor>;
 
 } // namespace df0::tokenization::native::inlined
 

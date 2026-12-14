@@ -56,7 +56,7 @@ namespace odfxml::native::inlined
  */
 template <safety_policy safety_level = default_safety_level,
           typename auditor_type = audit::null_auditor>
-class DF0_ODF_OOXML_EXPORT parser
+class parser
     : public common_xml_document_parser<safety_level, auditor_type>,
       public pipeline::transformer_element<parser<safety_level, auditor_type>>
 {
@@ -252,9 +252,6 @@ continuation parser<safety_level, auditor_type>::operator()(
 
     return continuation::proceed;
 }
-
-extern template class DF0_ODF_OOXML_EXPORT parser<strict, audit::null_auditor>;
-extern template class DF0_ODF_OOXML_EXPORT parser<relaxed, audit::null_auditor>;
 
 } // namespace odfxml::native::inlined
 

@@ -40,7 +40,7 @@ using df0::tokenization::native::inlined::tokenizer;
  * the model memory footprint.
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_AI_CT2_EXPORT runner
+class runner
     : public ai_runner,
       private audit::with_auditor<auditor_type>
 {
@@ -125,8 +125,6 @@ void runner<auditor_type>::unload()
     audit::scope audit_scope{auditor(), audit::no_context};
     m_backend.unload();
 }
-
-extern template class DF0_AI_CT2_EXPORT runner<df0::audit::null_auditor>;
 
 } // namespace df0::ai::ct2
 

@@ -1,8 +1,5 @@
 add_library(df0_ole_office_formats SHARED
-    doc/native/inlined/parser.cpp
-    doc/wv2/outlined/reader.cpp
-    ppt/native/inlined/parser.cpp
-    xls/native/inlined/parser.cpp)
+    doc/wv2/outlined/reader.cpp)
 
 target_link_libraries(df0_ole_office_formats
     PUBLIC

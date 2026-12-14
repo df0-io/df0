@@ -127,7 +127,7 @@ namespace plain_text::native::inlined
  * @tparam auditor_type Injected auditor type.
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_PLAIN_TEXT_EXPORT parser
+class parser
     : public pipeline::transformer_element<parser<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -348,8 +348,6 @@ continuation parser<auditor_type>::operator()(message_ptr msg, const message_cal
   }
   return continuation::proceed;
 }
-
-extern template class DF0_PLAIN_TEXT_EXPORT parser<df0::audit::null_auditor>;
 
 } // namespace plain_text::native::inlined
 

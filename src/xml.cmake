@@ -1,7 +1,6 @@
 add_library(df0_xml SHARED
     xml_fixer.cpp
-    xml/libxml2/outlined/reader.cpp
-    xml/native/inlined/parser.cpp)
+    xml/libxml2/outlined/reader.cpp)
 
 find_package(LibXml2 REQUIRED)
 find_package(Boost REQUIRED COMPONENTS algorithm)

@@ -45,7 +45,7 @@ namespace df0::ai::local::passage
  * is applied automatically. No model-specific knowledge required at the call site.
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_LOCAL_AI_EXPORT embedder
+class embedder
     : public df0::pipeline::transformer_element<embedder<auditor_type>>
     , public df0::ai::embed<auditor_type>
 {
@@ -77,8 +77,6 @@ embedder<auditor_type>::embedder(df0::audit::auditor_ref<auditor_type> auditor)
           auditor)
 {}
 
-extern template class DF0_LOCAL_AI_EXPORT embedder<df0::audit::null_auditor>;
-
 } // namespace df0::ai::local::passage
 
 namespace df0::ai::local::query
@@ -91,7 +89,7 @@ namespace df0::ai::local::query
 
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_LOCAL_AI_EXPORT embedder
+class embedder
     : public df0::pipeline::transformer_element<embedder<auditor_type>>
     , public df0::ai::embed<auditor_type>
 {
@@ -122,8 +120,6 @@ embedder<auditor_type>::embedder(df0::audit::auditor_ref<auditor_type> auditor)
           std::string{df0::ai::local::detail::default_query_prefix},
           auditor)
 {}
-
-extern template class DF0_LOCAL_AI_EXPORT embedder<df0::audit::null_auditor>;
 
 } // namespace df0::ai::local::query
 

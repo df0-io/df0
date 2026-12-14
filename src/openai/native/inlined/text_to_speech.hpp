@@ -116,7 +116,7 @@ std::string post_speech_request(
 } // namespace detail::text_to_speech
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_OPENAI_EXPORT text_to_speech
+class text_to_speech
     : public pipeline::transformer_element<text_to_speech<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -198,8 +198,6 @@ continuation text_to_speech<auditor_type>::operator()(
 			auditor_ref);
 	return emit_message(data_source{content});
 }
-
-extern template class DF0_OPENAI_EXPORT text_to_speech<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 

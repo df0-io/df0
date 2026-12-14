@@ -33,7 +33,7 @@ namespace df0::ai::llama_cpp::inlined
  * mean-pooled, L2-normalized embeddings.
  */
 template<typename auditor_type = df0::audit::null_auditor>
-class DF0_AI_LLAMA_EXPORT runner
+class runner
     : public df0::ai::ai_runner,
       private df0::audit::with_auditor<auditor_type>
 {
@@ -106,9 +106,6 @@ void runner<auditor_type>::unload()
     df0::audit::scope audit_scope{this->auditor(), df0::audit::no_context};
     m_backend.unload();
 }
-
-extern template class DF0_AI_LLAMA_EXPORT
-    df0::ai::llama_cpp::inlined::runner<df0::audit::null_auditor>;
 
 } // namespace df0::ai::llama_cpp::inlined
 

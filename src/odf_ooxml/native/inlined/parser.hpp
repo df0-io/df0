@@ -114,7 +114,7 @@ struct context
  */
 template <safety_policy safety_level = default_safety_level,
           typename auditor_type = audit::null_auditor>
-class DF0_ODF_OOXML_EXPORT parser
+class parser
     : public df0::common_xml_document_parser<safety_level, auditor_type>,
       public df0::pipeline::transformer_element<parser<safety_level, auditor_type>>
 {
@@ -857,10 +857,5 @@ continuation parser<safety_level, auditor_type>::operator()(message_ptr msg, con
 }
 
 } // namespace df0::odf_ooxml::native::inlined
-
-extern template class DF0_ODF_OOXML_EXPORT
-	df0::odf_ooxml::native::inlined::parser<df0::strict, df0::audit::null_auditor>;
-extern template class DF0_ODF_OOXML_EXPORT
-	df0::odf_ooxml::native::inlined::parser<df0::relaxed, df0::audit::null_auditor>;
 
 #endif // DF0_ODF_OOXML_NATIVE_INLINED_PARSER_HPP

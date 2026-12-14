@@ -64,7 +64,7 @@ namespace df0::rtf::native::inlined
 {
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_RTF_EXPORT parser
+class parser
     : public pipeline::transformer_element<parser<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -980,8 +980,6 @@ continuation parser<auditor_type>::operator()(
 	}
 	return continuation::proceed;
 }
-
-extern template class DF0_RTF_EXPORT parser<df0::audit::null_auditor>;
 
 } // namespace df0::rtf::native::inlined
 

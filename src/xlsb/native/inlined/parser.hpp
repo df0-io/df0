@@ -139,7 +139,7 @@ namespace df0::xlsb::native::inlined
  * @tparam auditor_type Injected auditor type.
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_XLSB_EXPORT parser
+class parser
     : public pipeline::transformer_element<parser<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -781,8 +781,6 @@ private:
 
 // Deduction guide for CTAD
 parser() -> parser<audit::null_auditor>;
-
-extern template class DF0_XLSB_EXPORT parser<df0::audit::null_auditor>;
 
 } // namespace df0::xlsb::native::inlined
 

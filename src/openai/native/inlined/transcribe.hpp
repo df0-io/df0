@@ -55,7 +55,7 @@ inline std::string model_to_string(openai::transcribe_model m)
 } // namespace detail::transcribe
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_OPENAI_EXPORT transcribe
+class transcribe
     : public pipeline::transformer_element<transcribe<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -149,8 +149,6 @@ continuation transcribe<auditor_type>::operator()(
     if (cont == continuation::stop) return cont;
     return emit_message(document::close_document{});
 }
-
-extern template class DF0_OPENAI_EXPORT transcribe<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 

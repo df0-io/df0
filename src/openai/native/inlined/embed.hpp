@@ -133,7 +133,7 @@ std::vector<double> parse_embedding_response(
 } // namespace detail::embed
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_OPENAI_EXPORT embed
+class embed
     : public pipeline::transformer_element<embed<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -214,8 +214,6 @@ continuation embed<auditor_type>::operator()(
 			auditor_ref);
 	return emit_message(ai::embedding{std::move(embedding_vector)});
 }
-
-extern template class DF0_OPENAI_EXPORT embed<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 

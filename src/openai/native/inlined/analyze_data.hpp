@@ -27,7 +27,7 @@ namespace df0::openai::native::inlined
 {
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_OPENAI_EXPORT analyze_data
+class analyze_data
     : public pipeline::transformer_element<analyze_data<auditor_type>>,
       public chat<auditor_type>
 {
@@ -79,8 +79,6 @@ analyze_data<auditor_type>::analyze_data(
 			"image_detail"_v = image_detail;
 	}};
 }
-
-extern template class DF0_OPENAI_EXPORT analyze_data<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 

@@ -54,7 +54,7 @@ namespace df0::doc::native::inlined
  * @tparam auditor_type Injected auditor type used for diagnostics.
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_OLE_OFFICE_FORMATS_EXPORT parser
+class parser
     : public pipeline::transformer_element<parser<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {

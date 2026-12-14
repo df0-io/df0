@@ -194,7 +194,7 @@ std::string parse_response(
 } // namespace detail::chat
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_OPENAI_EXPORT chat
+class chat
     : public pipeline::transformer_element<chat<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
@@ -331,8 +331,6 @@ continuation chat<auditor_type>::operator()(
 
 	return emit_message(data_source{content});
 }
-
-extern template class DF0_OPENAI_EXPORT chat<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 

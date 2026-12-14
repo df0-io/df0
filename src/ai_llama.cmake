@@ -3,7 +3,6 @@ message(STATUS "DF0_LLAMA enabled: building llama backend")
 
 add_library(df0_ai_llama SHARED
     ai/llama_cpp/outlined/backend.cpp
-    ai/llama_cpp/inlined/runner.cpp
     ai/llama_cpp/models.cpp)
 
 find_package(llama CONFIG REQUIRED)

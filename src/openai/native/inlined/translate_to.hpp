@@ -23,7 +23,7 @@ using df0::openai::model;
 using df0::openai::image_detail;
 
 template<typename auditor_type = audit::null_auditor>
-class DF0_OPENAI_EXPORT translate_to
+class translate_to
     : public pipeline::transformer_element<translate_to<auditor_type>>,
       public chat<auditor_type>
 {
@@ -79,8 +79,6 @@ translate_to<auditor_type>::translate_to(
 			"image_detail"_v = image_detail;
 	}};
 }
-
-extern template class DF0_OPENAI_EXPORT translate_to<df0::audit::null_auditor>;
 
 } // namespace df0::openai::native::inlined
 
