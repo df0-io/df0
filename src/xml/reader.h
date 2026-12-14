@@ -66,7 +66,7 @@ enum class node_type
  * @sa @ref xml_parsing_example.cpp "XML parsing example"
  */
 template <safety_policy safety_level = default_safety_level>
-class DF0_XML_EXPORT reader
+class reader
 {
 public:
 	/**
@@ -220,9 +220,6 @@ node_type reader<safety_level>::type() const
 	const ranged<0, 17, int, safety_level> valid_result{api_result};
 	return static_cast<xml::node_type>(valid_result.get());
 }
-
-extern template class DF0_XML_EXPORT reader<strict>;
-extern template class DF0_XML_EXPORT reader<relaxed>;
 
 } // namespace df0::xml
 

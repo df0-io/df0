@@ -1,6 +1,5 @@
 add_library(df0_xml SHARED
     xml_fixer.cpp
-    xml/reader.cpp
     xml/libxml2/outlined/reader.cpp
     xml/native/inlined/parser.cpp)
 

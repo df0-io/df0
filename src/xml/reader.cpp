@@ -8,11 +8,3 @@
 /**************************************************************************/
 
 #include "reader.h"
-
-namespace df0::xml
-{
-
-template class reader<strict>;
-template class reader<relaxed>;
-
-}
