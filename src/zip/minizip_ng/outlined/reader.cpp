@@ -13,8 +13,10 @@
 #include <mz_strm.h>
 #include <mz_strm_mem.h>
 #include <mz_zip.h>
-#include <mz_zip_rw.h>
 
+#include <zlib-ng.h>
+
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <ios>
@@ -144,6 +146,13 @@ struct pimpl_impl<reader> : pimpl_impl_base
         stream
     };
 
+    enum class entry_method
+    {
+        none,
+        store,
+        deflate
+    };
+
     source_kind kind = source_kind::span;
     std::span<const std::byte> source_span{};
     std::istream* source_stream{nullptr};
@@ -152,6 +161,13 @@ struct pimpl_impl<reader> : pimpl_impl_base
     void* archive{nullptr};
     void* stream_handle{nullptr};
     bool opened_for_chunks{false};
+
+    // Decompression state. All scratch buffers live inside this pimpl
+    // object, so their sizes are fixed and independent of entry size.
+    entry_method method = entry_method::none;
+    std::array<std::byte, 1024> raw_buffer{};
+    zng_stream inflate_stream{};
+    bool inflate_initialized = false;
 
     explicit pimpl_impl(std::span<const std::byte> source)
         : kind{source_kind::span},
@@ -168,13 +184,19 @@ struct pimpl_impl<reader> : pimpl_impl_base
 
     ~pimpl_impl() override
     {
+        if (inflate_initialized)
+        {
+            zng_inflateEnd(&inflate_stream);
+            inflate_initialized = false;
+        }
+
         if (archive != nullptr)
         {
             if (opened_for_chunks)
-                mz_zip_reader_entry_close(archive);
+                mz_zip_entry_read_close(archive);
 
-            mz_zip_reader_close(archive);
-            mz_zip_reader_delete(&archive);
+            mz_zip_close(archive);
+            mz_zip_delete(&archive);
             archive = nullptr;
         }
 
@@ -234,19 +256,19 @@ void reader::open()
             "Could not configure minizip-ng istream adapter");
     }
 
-    void* archive = mz_zip_reader_create();
+    void* archive = mz_zip_create();
 
     try
     {
-        DF0_THROW_IF(archive == nullptr, "Could not create minizip-ng ZIP reader");
+        DF0_THROW_IF(archive == nullptr, "Could not create minizip-ng ZIP handle");
         DF0_THROW_IF(
-            mz_zip_reader_open(archive, stream) != MZ_OK,
+            mz_zip_open(archive, stream, MZ_OPEN_MODE_READ) != MZ_OK,
             "Could not open ZIP archive");
     }
     catch (...)
     {
         if (archive != nullptr)
-            mz_zip_reader_delete(&archive);
+            mz_zip_delete(&archive);
         if (stream != nullptr)
         {
             if (st.kind == pimpl_impl<reader>::source_kind::span)
@@ -268,7 +290,7 @@ bool reader::exists(const std::string& file_name) const
     if (archive == nullptr)
         return false;
 
-    return mz_zip_reader_locate_entry(archive, file_name.c_str(), ignore_case) == MZ_OK;
+    return mz_zip_locate_entry(archive, file_name.c_str(), ignore_case) == MZ_OK;
 }
 
 bool reader::get_file_size(const std::string& file_name, std::size_t& file_size)
@@ -278,11 +300,11 @@ bool reader::get_file_size(const std::string& file_name, std::size_t& file_size)
     if (archive == nullptr)
         return false;
 
-    if (mz_zip_reader_locate_entry(archive, file_name.c_str(), ignore_case) != MZ_OK)
+    if (mz_zip_locate_entry(archive, file_name.c_str(), ignore_case) != MZ_OK)
         return false;
 
     mz_zip_file* info = nullptr;
-    if (mz_zip_reader_entry_get_info(archive, &info) != MZ_OK || info == nullptr)
+    if (mz_zip_entry_get_info(archive, &info) != MZ_OK || info == nullptr)
         return false;
 
     file_size = static_cast<std::size_t>(info->uncompressed_size);
@@ -306,36 +328,133 @@ bool reader::read_chunk(
 
     if (!st.opened_for_chunks)
     {
-        if (mz_zip_reader_locate_entry(archive, file_name.c_str(), ignore_case) != MZ_OK)
+        if (mz_zip_locate_entry(archive, file_name.c_str(), ignore_case) != MZ_OK)
             return false;
 
-        if (mz_zip_reader_entry_open(archive) != MZ_OK)
+        mz_zip_file* info = nullptr;
+        if (mz_zip_entry_get_info(archive, &info) != MZ_OK || info == nullptr)
+            return false;
+
+        if (info->compression_method == MZ_COMPRESS_METHOD_STORE)
+        {
+            st.method = pimpl_impl<reader>::entry_method::store;
+        }
+        else if (info->compression_method == MZ_COMPRESS_METHOD_DEFLATE)
+        {
+            st.method = pimpl_impl<reader>::entry_method::deflate;
+        }
+        else
+        {
+            // Unsupported compression method. We only handle STORE and
+            // DEFLATE natively via zlib-ng.
+            return false;
+        }
+
+        // Open the entry in raw mode: minizip-ng exposes the compressed
+        // bytes unmodified and does not invoke its bundled zlib for
+        // decompression. We drive zlib-ng ourselves below.
+        if (mz_zip_entry_read_open(archive, 1, nullptr) != MZ_OK)
             return false;
 
         st.opened_for_chunks = true;
+
+        if (st.method == pimpl_impl<reader>::entry_method::deflate)
+        {
+            std::memset(&st.inflate_stream, 0, sizeof(st.inflate_stream));
+
+            // ZIP raw DEFLATE has no zlib header; windowBits = -15.
+            if (zng_inflateInit2(&st.inflate_stream, -15) != Z_OK)
+            {
+                st.inflate_initialized = false;
+                mz_zip_entry_read_close(archive);
+                st.opened_for_chunks = false;
+                return false;
+            }
+
+            st.inflate_initialized = true;
+        }
     }
 
-    const int32_t bytes =
-        mz_zip_reader_entry_read(
+    if (st.method == pimpl_impl<reader>::entry_method::store)
+    {
+        // No decompression; the raw entry bytes are already uncompressed.
+        const int32_t raw_bytes = mz_zip_entry_read(
             archive,
             reinterpret_cast<char*>(dest.data()),
             static_cast<int32_t>(dest.size()));
 
-    if (bytes < 0)
-    {
-        mz_zip_reader_entry_close(archive);
-        st.opened_for_chunks = false;
-        return false;
+        if (raw_bytes < 0)
+        {
+            mz_zip_entry_read_close(archive);
+            st.opened_for_chunks = false;
+            return false;
+        }
+
+        bytes_read = static_cast<std::size_t>(raw_bytes);
+
+        if (raw_bytes < static_cast<int32_t>(dest.size()))
+        {
+            mz_zip_entry_read_close(archive);
+            st.opened_for_chunks = false;
+        }
+
+        return true;
     }
 
-    bytes_read = static_cast<std::size_t>(bytes);
+    // DEFLATE path: stream raw compressed bytes through zlib-ng into dest.
+    st.inflate_stream.next_out = reinterpret_cast<zng_Bytef*>(dest.data());
+    st.inflate_stream.avail_out = static_cast<unsigned int>(dest.size());
 
-    if (bytes_read < dest.size())
+    while (st.inflate_stream.avail_out > 0)
     {
-        mz_zip_reader_entry_close(archive);
-        st.opened_for_chunks = false;
+        if (st.inflate_stream.avail_in == 0)
+        {
+            const int32_t raw_bytes = mz_zip_entry_read(
+                archive,
+                reinterpret_cast<char*>(st.raw_buffer.data()),
+                static_cast<int32_t>(st.raw_buffer.size()));
+
+            if (raw_bytes <= 0)
+            {
+                // raw_bytes < 0: minizip-ng error.
+                // raw_bytes == 0: unexpected EOF while inflate still expects input.
+                zng_inflateEnd(&st.inflate_stream);
+                st.inflate_initialized = false;
+                mz_zip_entry_read_close(archive);
+                st.opened_for_chunks = false;
+                return false;
+            }
+
+            st.inflate_stream.next_in =
+                reinterpret_cast<zng_Bytef*>(st.raw_buffer.data());
+            st.inflate_stream.avail_in = static_cast<unsigned int>(raw_bytes);
+        }
+
+        const int ret = zng_inflate(&st.inflate_stream, Z_NO_FLUSH);
+
+        if (ret == Z_STREAM_END)
+        {
+            bytes_read = dest.size() - st.inflate_stream.avail_out;
+
+            zng_inflateEnd(&st.inflate_stream);
+            st.inflate_initialized = false;
+
+            mz_zip_entry_read_close(archive);
+            st.opened_for_chunks = false;
+            return true;
+        }
+
+        if (ret != Z_OK)
+        {
+            zng_inflateEnd(&st.inflate_stream);
+            st.inflate_initialized = false;
+            mz_zip_entry_read_close(archive);
+            st.opened_for_chunks = false;
+            return false;
+        }
     }
 
+    bytes_read = dest.size() - st.inflate_stream.avail_out;
     return true;
 }
 
@@ -345,8 +464,14 @@ void reader::close_reading_file()
     if (!st.opened_for_chunks)
         return;
 
+    if (st.inflate_initialized)
+    {
+        zng_inflateEnd(&st.inflate_stream);
+        st.inflate_initialized = false;
+    }
+
     if (st.archive != nullptr)
-        mz_zip_reader_entry_close(st.archive);
+        mz_zip_entry_read_close(st.archive);
 
     st.opened_for_chunks = false;
 }
