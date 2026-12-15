@@ -873,7 +873,15 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFObject(
 	std::string_view href = attribute_value(xml_node, "href").value_or("");
 	std::string content_fn = std::string{href.substr(0, 2) == "./" ? href.substr(2) : href} + "/content.xml";
 	std::string content;
-	if (!zipfile->read(content_fn, &content))
+	const bool content_read_ok = zipfile->read_into(
+		content_fn,
+		[&content](std::span<const std::byte> chunk)
+		{
+			content.append(
+				reinterpret_cast<const char*>(chunk.data()),
+				chunk.size());
+		});
+	if (!content_read_ok)
 	{
 		emit_message_impl(DF0_MAKE_ERROR_PTR("Error reading file", content_fn));
 		return;

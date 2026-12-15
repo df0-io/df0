@@ -666,7 +666,15 @@ private:
     {
         audit::scope audit_scope{auditor(), audit::no_context};
         std::string data;
-        DF0_THROW_IF (!unzip.read("docProps/app.xml", &data), "Error reading docProps/app.xml", errors::uninterpretable_data{});
+        const bool app_xml_read = unzip.read_into(
+            "docProps/app.xml",
+            [&data](std::span<const std::byte> chunk)
+            {
+                data.append(
+                    reinterpret_cast<const char*>(chunk.data()),
+                    chunk.size());
+            });
+        DF0_THROW_IF (!app_xml_read, "Error reading docProps/app.xml", errors::uninterpretable_data{});
         if (data.find("<TitlesOfParts>") != std::string::npos && data.find("</TitlesOfParts>") != std::string::npos)
         {
             data.erase(data.find("</TitlesOfParts>"));
@@ -676,7 +684,15 @@ private:
                 metadata.page_count = strtol(data.c_str() + pages_count_start + 17, NULL, 10);
         }
         data.clear();
-        DF0_THROW_IF (!unzip.read("docProps/core.xml", &data), "Error reading docProps/core.xml");
+        const bool core_xml_read = unzip.read_into(
+            "docProps/core.xml",
+            [&data](std::span<const std::byte> chunk)
+            {
+                data.append(
+                    reinterpret_cast<const char*>(chunk.data()),
+                    chunk.size());
+            });
+        DF0_THROW_IF (!core_xml_read, "Error reading docProps/core.xml");
         bool author_exist = data.find("<dc:creator/>") == std::string::npos && data.find("<dc:creator") != std::string::npos;
         if (author_exist)
         {

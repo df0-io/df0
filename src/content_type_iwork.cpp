@@ -33,10 +33,14 @@ void detect(data_source& data)
         else if (unzip.exists("index.xml") || unzip.exists("index.apxl"))
         {
             std::string contents;
-            if (unzip.exists("index.xml"))
-                unzip.read("index.xml", &contents);
-            else
-                unzip.read("index.apxl", &contents);
+            const std::string main_xml_name =
+                unzip.exists("index.xml") ? std::string{"index.xml"} : std::string{"index.apxl"};
+            unzip.read_into(main_xml_name, [&contents](std::span<const std::byte> chunk)
+            {
+                contents.append(
+                    reinterpret_cast<const char*>(chunk.data()),
+                    chunk.size());
+            });
             if (contents.find("<sl:document") != std::string::npos)
                 data.add_mime_type(mime_type { "application/vnd.apple.pages" }, confidence::highest);
             else if (contents.find("<ls:document") != std::string::npos)

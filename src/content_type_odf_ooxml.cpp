@@ -65,7 +65,12 @@ void detect(data_source& data)
         else if (unzip.exists("mimetype"))
         {
             std::string mimetype_content;
-            unzip.read("mimetype", &mimetype_content);
+            unzip.read_into("mimetype", [&mimetype_content](std::span<const std::byte> chunk)
+            {
+                mimetype_content.append(
+                    reinterpret_cast<const char*>(chunk.data()),
+                    chunk.size());
+            });
             if (mimetype_content.find("application/vnd.oasis.opendocument.text") != std::string::npos)
                 data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.text"}, confidence::highest);
             else if (mimetype_content.find("application/vnd.oasis.opendocument.spreadsheet") != std::string::npos)

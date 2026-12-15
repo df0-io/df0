@@ -10,11 +10,17 @@
 #include "minizip_wrapper.h"
 
 #include "throw_if.h"
-#include "unzip.h"
 
-#include <cstring>
+#include <mz.h>
+#include <mz_strm.h>
+#include <mz_strm_mem.h>
+#include <mz_zip.h>
+#include <mz_zip_rw.h>
+
 #include <cstdint>
-#include <vector>
+#include <cstring>
+#include <limits>
+#include <string>
 
 namespace df0::detail::minizip
 {
@@ -22,199 +28,109 @@ namespace df0::detail::minizip
 namespace
 {
 
-const int CASESENSITIVITY = 1;
-
-struct zipped_buffer
-{
-    std::span<const std::byte> m_span;
-    size_t m_pointer{};
-};
-
-voidpf buffer_open(voidpf opaque, const char* filename, int mode)
-{
-    (void)opaque; (void)filename; (void)mode;
-    return (voidpf)1;
-}
-
-uLong buffer_read(voidpf opaque, voidpf stream, void* buf, uLong size)
-{
-    (void)stream;
-    zipped_buffer* buffer = static_cast<zipped_buffer*>(opaque);
-    size_t available = buffer->m_span.size() - buffer->m_pointer;
-    size_t to_read = size < available ? size : available;
-    if (to_read != 0)
-    {
-        std::memcpy(buf, buffer->m_span.data() + buffer->m_pointer, to_read);
-        buffer->m_pointer += to_read;
-    }
-    return static_cast<uLong>(to_read);
-}
-
-uLong buffer_write(voidpf opaque, voidpf stream, const void* buf, uLong size)
-{
-    (void)opaque; (void)stream; (void)buf;
-    return 0;
-}
-
-long buffer_tell(voidpf opaque, voidpf stream)
-{
-    (void)stream;
-    return static_cast<long>(static_cast<zipped_buffer*>(opaque)->m_pointer);
-}
-
-long buffer_seek(voidpf opaque, voidpf stream, uLong offset, int origin)
-{
-    (void)stream;
-    zipped_buffer* buffer = static_cast<zipped_buffer*>(opaque);
-    size_t position = 0;
-    switch (origin)
-    {
-        case ZLIB_FILEFUNC_SEEK_CUR:
-            position = buffer->m_pointer + offset;
-            break;
-        case ZLIB_FILEFUNC_SEEK_END:
-            position = buffer->m_span.size() - offset;
-            break;
-        case ZLIB_FILEFUNC_SEEK_SET:
-            position = offset;
-            break;
-        default:
-            return -1;
-    }
-    if (position > buffer->m_span.size())
-        position = buffer->m_span.size();
-    buffer->m_pointer = position;
-    return 0;
-}
-
-int buffer_close(voidpf opaque, voidpf stream)
-{
-    (void)opaque; (void)stream;
-    return 0;
-}
-
-int buffer_error(voidpf opaque, voidpf stream)
-{
-    (void)opaque; (void)stream;
-    return 0;
-}
-
-void clear_directory(state& st)
-{
-    for (auto& [name, ptr] : st.directory)
-    {
-        delete reinterpret_cast<unz_file_pos*>(ptr);
-    }
-    st.directory.clear();
-}
+// minizip-ng interprets this argument as "ignore case" when non-zero.
+// It replaces the legacy minizip CASESENSITIVITY flag.
+constexpr uint8_t ignore_case = 1;
 
 } // anonymous namespace
 
 DF0_CORE_EXPORT void open(state& st, std::span<const std::byte> source)
 {
     st.source = source;
-    auto* buffer = new zipped_buffer{source, 0};
-    st.buffer = reinterpret_cast<std::uintptr_t>(buffer);
 
-    zlib_filefunc_def read_from_buffer_functions;
-    read_from_buffer_functions.zopen_file = &buffer_open;
-    read_from_buffer_functions.zread_file = &buffer_read;
-    read_from_buffer_functions.zwrite_file = &buffer_write;
-    read_from_buffer_functions.ztell_file = &buffer_tell;
-    read_from_buffer_functions.zseek_file = &buffer_seek;
-    read_from_buffer_functions.zclose_file = &buffer_close;
-    read_from_buffer_functions.zerror_file = &buffer_error;
-    read_from_buffer_functions.opaque = buffer;
+    void* archive = mz_zip_reader_create();
+    void* stream = mz_stream_mem_create();
 
-    st.archive = reinterpret_cast<std::uintptr_t>(unzOpen2("stream", &read_from_buffer_functions));
-    throw_if(st.archive == 0, "Could not open zip archive");
+    try
+    {
+        DF0_THROW_IF(archive == nullptr, "Could not create minizip-ng ZIP reader");
+        DF0_THROW_IF(stream == nullptr, "Could not create minizip-ng memory stream");
+        DF0_THROW_IF(
+            source.size() > static_cast<std::size_t>(std::numeric_limits<int32_t>::max()),
+            "ZIP source exceeds the minizip-ng memory stream limit");
+
+        // The memory stream neither owns nor copies the buffer. The span is
+        // owned by the data_source and must outlive this state.
+        DF0_THROW_IF(
+            mz_stream_mem_set_buffer(
+                stream,
+                const_cast<void*>(static_cast<const void*>(source.data())),
+                static_cast<int32_t>(source.size())) != MZ_OK,
+            "Could not set the minizip-ng memory stream buffer");
+
+        DF0_THROW_IF(
+            mz_zip_reader_open(archive, stream) != MZ_OK,
+            "Could not open ZIP archive");
+    }
+    catch (...)
+    {
+        if (archive != nullptr)
+            mz_zip_reader_delete(&archive);
+        if (stream != nullptr)
+            mz_stream_mem_delete(&stream);
+        throw;
+    }
+
+    st.archive = reinterpret_cast<std::uintptr_t>(archive);
+    st.buffer = reinterpret_cast<std::uintptr_t>(stream);
 }
 
 DF0_CORE_EXPORT void close(state& st) noexcept
 {
     if (st.archive != 0)
     {
-        unzClose(reinterpret_cast<unzFile>(st.archive));
+        void* archive = reinterpret_cast<void*>(st.archive);
+        if (st.opened_for_chunks)
+        {
+            mz_zip_reader_entry_close(archive);
+            st.opened_for_chunks = false;
+        }
+        mz_zip_reader_close(archive);
+        mz_zip_reader_delete(&archive);
         st.archive = 0;
     }
+
     if (st.buffer != 0)
     {
-        delete reinterpret_cast<zipped_buffer*>(st.buffer);
+        void* stream = reinterpret_cast<void*>(st.buffer);
+        mz_stream_mem_delete(&stream);
         st.buffer = 0;
     }
-    clear_directory(st);
-    st.opened_for_chunks = false;
 }
 
 DF0_CORE_EXPORT bool exists(state& st, const std::string& file_name)
 {
-    unzFile archive = reinterpret_cast<unzFile>(st.archive);
-    return unzLocateFile(archive, file_name.c_str(), CASESENSITIVITY) == UNZ_OK;
-}
-
-DF0_CORE_EXPORT bool read(state& st, const std::string& file_name, std::string* contents, int num_of_chars)
-{
-    unzFile archive = reinterpret_cast<unzFile>(st.archive);
-    int res;
-    if (!st.directory.empty())
-    {
-        auto i = st.directory.find(file_name);
-        if (i == st.directory.end()) return false;
-        unz_file_pos* pos = reinterpret_cast<unz_file_pos*>(i->second);
-        res = unzGoToFilePos(archive, pos);
-    }
-    else
-    {
-        res = unzLocateFile(archive, file_name.c_str(), CASESENSITIVITY);
-    }
-    if (res != UNZ_OK) return false;
-    res = unzOpenCurrentFile(archive);
-    if (res != UNZ_OK) return false;
-    contents->clear();
-    char buffer[1024 + 1];
-    while ((res = unzReadCurrentFile(archive, buffer, (num_of_chars > 0 && num_of_chars < 1024) ? num_of_chars : 1024)) > 0)
-    {
-        buffer[res] = '\0';
-        *contents += buffer;
-        if (num_of_chars > 0 && contents->size() >= static_cast<size_t>(num_of_chars))
-        {
-            *contents = contents->substr(0, num_of_chars);
-            break;
-        }
-    }
-    if (res < 0)
-    {
-        unzCloseCurrentFile(archive);
+    void* archive = reinterpret_cast<void*>(st.archive);
+    if (archive == nullptr)
         return false;
-    }
-    unzCloseCurrentFile(archive);
-    return true;
+
+    return mz_zip_reader_locate_entry(archive, file_name.c_str(), ignore_case) == MZ_OK;
 }
 
 DF0_CORE_EXPORT bool get_file_size(state& st, const std::string& file_name, unsigned long& file_size)
 {
-    unzFile archive = reinterpret_cast<unzFile>(st.archive);
-    int res;
-    if (!st.directory.empty())
-    {
-        auto i = st.directory.find(file_name);
-        if (i == st.directory.end()) return false;
-        unz_file_pos* pos = reinterpret_cast<unz_file_pos*>(i->second);
-        res = unzGoToFilePos(archive, pos);
-    }
-    else
-    {
-        res = unzLocateFile(archive, file_name.c_str(), CASESENSITIVITY);
-    }
-    if (res != UNZ_OK) return false;
-    unz_file_info file_info;
-    if (unzGetCurrentFileInfo(archive, &file_info, nullptr, 0, nullptr, 0, nullptr, 0) != UNZ_OK)
+    void* archive = reinterpret_cast<void*>(st.archive);
+    if (archive == nullptr)
         return false;
-    file_size = file_info.uncompressed_size;
+
+    if (mz_zip_reader_locate_entry(archive, file_name.c_str(), ignore_case) != MZ_OK)
+        return false;
+
+    mz_zip_file* info = nullptr;
+    if (mz_zip_reader_entry_get_info(archive, &info) != MZ_OK || info == nullptr)
+        return false;
+
+    file_size = static_cast<unsigned long>(info->uncompressed_size);
     return true;
 }
 
-DF0_CORE_EXPORT bool read_chunk(state& st, const std::string& file_name, char* contents, int num_of_chars, int& readed, bool add_null_terminator)
+DF0_CORE_EXPORT bool read_chunk(
+    state& st,
+    const std::string& file_name,
+    char* contents,
+    int num_of_chars,
+    int& readed,
+    bool add_null_terminator)
 {
     if (num_of_chars == 0)
     {
@@ -222,88 +138,95 @@ DF0_CORE_EXPORT bool read_chunk(state& st, const std::string& file_name, char* c
         return true;
     }
 
-    unzFile archive = reinterpret_cast<unzFile>(st.archive);
+    void* archive = reinterpret_cast<void*>(st.archive);
+    if (archive == nullptr)
+    {
+        readed = 0;
+        return false;
+    }
 
     if (!st.opened_for_chunks)
     {
-        int res;
-        if (!st.directory.empty())
+        if (mz_zip_reader_locate_entry(archive, file_name.c_str(), ignore_case) != MZ_OK)
         {
-            auto i = st.directory.find(file_name);
-            if (i == st.directory.end()) return false;
-            unz_file_pos* pos = reinterpret_cast<unz_file_pos*>(i->second);
-            res = unzGoToFilePos(archive, pos);
+            readed = 0;
+            return false;
         }
-        else
+
+        if (mz_zip_reader_entry_open(archive) != MZ_OK)
         {
-            res = unzLocateFile(archive, file_name.c_str(), CASESENSITIVITY);
+            readed = 0;
+            return false;
         }
-        if (res != UNZ_OK) return false;
-        res = unzOpenCurrentFile(archive);
-        if (res != UNZ_OK) return false;
+
         st.opened_for_chunks = true;
     }
 
-    readed = unzReadCurrentFile(archive, contents, num_of_chars);
-    if (readed < 0)
+    const int32_t bytes_read =
+        mz_zip_reader_entry_read(archive, contents, num_of_chars);
+
+    if (bytes_read < 0)
     {
-        unzCloseCurrentFile(archive);
+        mz_zip_reader_entry_close(archive);
         st.opened_for_chunks = false;
+        readed = 0;
         return false;
     }
+
+    readed = static_cast<int>(bytes_read);
+
     if (readed < num_of_chars)
     {
-        if (add_null_terminator) contents[readed] = '\0';
-        unzCloseCurrentFile(archive);
+        if (add_null_terminator)
+            contents[readed] = '\0';
+
+        mz_zip_reader_entry_close(archive);
         st.opened_for_chunks = false;
         return true;
     }
-    if (add_null_terminator) contents[readed] = '\0';
-    return true;
-}
 
-DF0_CORE_EXPORT bool read_chunk(state& st, const std::string& file_name, std::string* contents, int num_of_chars)
-{
-    std::vector<char> vcontents(num_of_chars + 1);
-    int readed;
-    if (!read_chunk(st, file_name, vcontents.data(), num_of_chars, readed, true))
-        return false;
-    if (readed == 0)
-        *contents = "";
-    else
-        contents->assign(vcontents.begin(), vcontents.begin() + readed);
+    if (add_null_terminator)
+    {
+        // Preserves historical behavior. Callers requesting the null
+        // terminator must provide num_of_chars + 1 bytes.
+        contents[readed] = '\0';
+    }
+
     return true;
 }
 
 DF0_CORE_EXPORT void close_reading_file_for_chunks(state& st)
 {
+    if (!st.opened_for_chunks)
+        return;
+
+    void* archive = reinterpret_cast<void*>(st.archive);
+    if (archive != nullptr)
+        mz_zip_reader_entry_close(archive);
+
     st.opened_for_chunks = false;
 }
 
 DF0_CORE_EXPORT bool load_directory(state& st)
 {
-    unzFile archive = reinterpret_cast<unzFile>(st.archive);
-    clear_directory(st);
-    if (unzGoToFirstFile(archive) != UNZ_OK)
+    void* archive = reinterpret_cast<void*>(st.archive);
+    if (archive == nullptr)
         return false;
-    for (;;)
+
+    // With minizip-ng every named lookup walks the Central Directory on its
+    // own, so no preloaded directory is required. This traversal remains as
+    // an archive validation step for compatibility with existing callers.
+    if (mz_zip_reader_goto_first_entry(archive) != MZ_OK)
+        return false;
+
+    do
     {
-        char name[1024];
-        if (unzGetCurrentFileInfo(archive, nullptr, name, 1024, nullptr, 0, nullptr, 0) != UNZ_OK)
-            return false;
-        unz_file_pos* pos = new unz_file_pos;
-        if (unzGetFilePos(archive, pos) != UNZ_OK)
-        {
-            delete pos;
-            return false;
-        }
-        st.directory[name] = reinterpret_cast<std::uintptr_t>(pos);
-        int res = unzGoToNextFile(archive);
-        if (res == UNZ_END_OF_LIST_OF_FILE)
-            break;
-        if (res != UNZ_OK)
+        mz_zip_file* info = nullptr;
+        if (mz_zip_reader_entry_get_info(archive, &info) != MZ_OK)
             return false;
     }
+    while (mz_zip_reader_goto_next_entry(archive) == MZ_OK);
+
     return true;
 }
 

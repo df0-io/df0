@@ -464,8 +464,16 @@ void parser<safety_level, auditor_type>::assertODFFileIsNotEncrypted(zip_reader&
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	std::string content;
-	DF0_THROW_IF (zipfile.exists("META-INF/manifest.xml")
-		&& zipfile.read("META-INF/manifest.xml", &content)
+	const bool manifest_read = zipfile.exists("META-INF/manifest.xml")
+		&& zipfile.read_into(
+			"META-INF/manifest.xml",
+			[&content](std::span<const std::byte> chunk)
+			{
+				content.append(
+					reinterpret_cast<const char*>(chunk.data()),
+					chunk.size());
+			});
+	DF0_THROW_IF (manifest_read
 		&& content.find("manifest:encryption-data") != std::string::npos,
 		errors::file_encrypted{});
 }
@@ -475,7 +483,15 @@ void parser<safety_level, auditor_type>::readOOXMLComments(zip_reader& zipfile, 
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
-	DF0_THROW_IF (!zipfile.read("word/comments.xml", &content), "Error reading word/comments.xml");
+	const bool comments_read = zipfile.read_into(
+		"word/comments.xml",
+		[&content](std::span<const std::byte> chunk)
+		{
+			content.append(
+				reinterpret_cast<const char*>(chunk.data()),
+				chunk.size());
+		});
+	DF0_THROW_IF (!comments_read, "Error reading word/comments.xml");
 	std::string xml;
 	if (mode == FIX_XML)
 	{
@@ -515,7 +531,15 @@ void parser<safety_level, auditor_type>::readOOXMLRelationships(zip_reader& zipf
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
-	DF0_THROW_IF (!zipfile.read("word/_rels/document.xml.rels", &content), "Error reading word/_rels/document.xml.rels");
+	const bool relationships_read = zipfile.read_into(
+		"word/_rels/document.xml.rels",
+		[&content](std::span<const std::byte> chunk)
+		{
+			content.append(
+				reinterpret_cast<const char*>(chunk.data()),
+				chunk.size());
+		});
+	DF0_THROW_IF (!relationships_read, "Error reading word/_rels/document.xml.rels");
 	std::string xml;
 	if (mode == FIX_XML)
 	{
@@ -551,7 +575,15 @@ void parser<safety_level, auditor_type>::readStyles(zip_reader& zipfile, xml_par
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
-	DF0_THROW_IF (!zipfile.read("styles.xml", &content), "Error reading styles.xml");
+	const bool styles_read = zipfile.read_into(
+		"styles.xml",
+		[&content](std::span<const std::byte> chunk)
+		{
+			content.append(
+				reinterpret_cast<const char*>(chunk.data()),
+				chunk.size());
+		});
+	DF0_THROW_IF (!styles_read, "Error reading styles.xml");
 	std::string xml;
 	if (mode == FIX_XML)
 	{
@@ -651,8 +683,21 @@ void parser<safety_level, auditor_type>::parse(
 		if (main_file_name == "ppt/presentation.xml")
 		{
 			DF0_THROW_IF (!zipfile.loadDirectory());
-			for (int i = 1; zipfile.read("ppt/slides/slide" + std::to_string(i) + ".xml", &content) && i < 2500; i++)
+			for (int i = 1; i < 2500; i++)
 			{
+				const std::string slide_file_name = "ppt/slides/slide" + std::to_string(i) + ".xml";
+				content.clear();
+				if (!zipfile.read_into(
+						slide_file_name,
+						[&content](std::span<const std::byte> chunk)
+						{
+							content.append(
+								reinterpret_cast<const char*>(chunk.data()),
+								chunk.size());
+						}))
+				{
+					break;
+				}
 				try
 				{
 					std::string text;
@@ -660,13 +705,21 @@ void parser<safety_level, auditor_type>::parse(
 				}
 				catch (const std::exception&)
 				{
-					std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "ppt/slides/slide" + std::to_string(i) + ".xml")));
+					std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", slide_file_name)));
 				}
 			}
 		}
 		else if (main_file_name == "xl/workbook.xml")
 		{
-			if (!zipfile.read("xl/sharedStrings.xml", &content))
+			content.clear();
+			if (!zipfile.read_into(
+					"xl/sharedStrings.xml",
+					[&content](std::span<const std::byte> chunk)
+					{
+						content.append(
+							reinterpret_cast<const char*>(chunk.data()),
+							chunk.size());
+					}))
 			{
 				audit::entry(auditor(), audit::no_context);
 			}
@@ -702,8 +755,21 @@ void parser<safety_level, auditor_type>::parse(
 					std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "xl/sharedStrings.xml")));
 				}
 			}
-			for (int i = 1; zipfile.read("xl/worksheets/sheet" + std::to_string(i) + ".xml", &content); i++)
+			for (int i = 1;; i++)
 			{
+				const std::string sheet_file_name = "xl/worksheets/sheet" + std::to_string(i) + ".xml";
+				content.clear();
+				if (!zipfile.read_into(
+						sheet_file_name,
+						[&content](std::span<const std::byte> chunk)
+						{
+							content.append(
+								reinterpret_cast<const char*>(chunk.data()),
+								chunk.size());
+						}))
+				{
+					break;
+				}
 				try
 				{
 					std::string text;
@@ -711,13 +777,22 @@ void parser<safety_level, auditor_type>::parse(
 				}
 				catch (const std::exception&)
 				{
-					std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "xl/worksheets/sheet" + std::to_string(i) + ".xml")));
+					std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", sheet_file_name)));
 				}
 			}
 		}
 		else
 		{
-			DF0_THROW_IF(!zipfile.read(main_file_name, &content), "Error reading XML file from ZIP file", main_file_name);
+			content.clear();
+			const bool main_file_read = zipfile.read_into(
+				main_file_name,
+				[&content](std::span<const std::byte> chunk)
+				{
+					content.append(
+						reinterpret_cast<const char*>(chunk.data()),
+						chunk.size());
+				});
+			DF0_THROW_IF(!main_file_read, "Error reading XML file from ZIP file", main_file_name);
 			try
 			{
 				std::string text;
@@ -749,7 +824,15 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip_reader& zi
 	{
 		assertODFFileIsNotEncrypted(zipfile);
 		std::string meta_xml;
-		DF0_THROW_IF (!zipfile.read("meta.xml", &meta_xml), "Error reading XML file from ZIP file", std::make_pair("file_name", "meta.xml"));
+		const bool meta_xml_read = zipfile.read_into(
+			"meta.xml",
+			[&meta_xml](std::span<const std::byte> chunk)
+			{
+				meta_xml.append(
+					reinterpret_cast<const char*>(chunk.data()),
+					chunk.size());
+			});
+		DF0_THROW_IF (!meta_xml_read, "Error reading XML file from ZIP file", std::make_pair("file_name", "meta.xml"));
 		try
 		{
 			parseODFMetadata(meta_xml, meta);
@@ -762,7 +845,15 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip_reader& zi
 	else if (zipfile.exists("docProps/core.xml"))
 	{
 		std::string core_xml;
-		DF0_THROW_IF (!zipfile.read("docProps/core.xml", &core_xml), "Error reading XML file from ZIP file", std::make_pair("file_name", "docProps/core.xml"));
+		const bool core_xml_read = zipfile.read_into(
+			"docProps/core.xml",
+			[&core_xml](std::span<const std::byte> chunk)
+			{
+				core_xml.append(
+					reinterpret_cast<const char*>(chunk.data()),
+					chunk.size());
+			});
+		DF0_THROW_IF (!core_xml_read, "Error reading XML file from ZIP file", std::make_pair("file_name", "docProps/core.xml"));
 		try
 		{
 			xml::reader<safety_level> xml_reader(core_xml, blanks());
@@ -784,7 +875,15 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip_reader& zi
 		}
 
 		std::string app_xml;
-		DF0_THROW_IF (!zipfile.read("docProps/app.xml", &app_xml), "Error reading XML file from ZIP file", std::make_pair("file_name", "docProps/app.xml"));
+		const bool app_xml_read = zipfile.read_into(
+			"docProps/app.xml",
+			[&app_xml](std::span<const std::byte> chunk)
+			{
+				app_xml.append(
+					reinterpret_cast<const char*>(chunk.data()),
+					chunk.size());
+			});
+		DF0_THROW_IF (!app_xml_read, "Error reading XML file from ZIP file", std::make_pair("file_name", "docProps/app.xml"));
 		try
 		{
 			xml::reader<safety_level> app_stream(app_xml, blanks());
@@ -813,7 +912,15 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip_reader& zi
 		else if (zipfile.exists("content.xml"))
 		{
 			std::string content;
-			if (zipfile.read("content.xml", &content) &&
+			const bool content_read_ok = zipfile.read_into(
+				"content.xml",
+				[&content](std::span<const std::byte> chunk)
+				{
+					content.append(
+						reinterpret_cast<const char*>(chunk.data()),
+						chunk.size());
+				});
+			if (content_read_ok &&
 				(content.find("<office:presentation") != std::string::npos ||
 				content.find("<office:drawing") != std::string::npos))
 			{
