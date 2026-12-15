@@ -15,7 +15,7 @@
 #include "pipeline/element_base.hpp"
 #include "xml_children.h"
 #include "xml/reader.h"
-#include "zip_reader.h"
+#include "zip/reader.hpp"
 #include "xml_fixer.h"
 #include "xml_root_element.h"
 #include "xml_attributes.h"
@@ -40,7 +40,6 @@
 
 namespace df0
 {
-	class zip_reader;
 	class Metadata;
 
 enum xml_parse_mode { PARSE_XML, FIX_XML, STRIP_XML };

@@ -9,7 +9,7 @@
 
 #include "content_type_xlsb.h"
 
-#include "zip_reader.h"
+#include "zip/reader.hpp"
 
 namespace df0::content_type::xlsb
 {
@@ -39,7 +39,7 @@ void detect(data_source& data)
 
     // STEP 2: Deep Inspection Fallback
     // Parse the ZIP Central Directory at the end of the file if the heuristic failed.
-    zip_reader unzip{data};
+    zip::reader unzip{data.span()};
     try
     {
         unzip.open();

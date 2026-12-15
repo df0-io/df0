@@ -9,7 +9,7 @@
 
 #include "content_type_odf_ooxml.h"
 
-#include "zip_reader.h"
+#include "zip/reader.hpp"
 
 namespace df0::content_type::odf_ooxml
 {
@@ -48,7 +48,7 @@ void detect(data_source& data)
     // STEP 2: Deep Inspection Fallback
     // If the identifying files were not in the first 4KB (e.g., the ZIP was packed in a non-standard order),
     // we prioritize quality over speed and parse the actual ZIP Central Directory.
-    zip_reader unzip{data};
+    zip::reader unzip{data.span()};
     try
     {
         unzip.open();

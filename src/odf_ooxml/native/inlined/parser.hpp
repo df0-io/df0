@@ -35,7 +35,7 @@
 #include "../../../xml_children.h"
 #include "../../../xml_fixer.h"
 #include "../../../xml_root_element.h"
-#include "../../../zip_reader.h"
+#include "../../../zip/reader.hpp"
 #include <concepts>
 #include <cstdlib>
 #include <exception>
@@ -635,7 +635,7 @@ void parser<safety_level, auditor_type>::parse(
 	const data_source& data, xml_parse_mode mode, const message_callbacks& emit_message)
 {
 	audit::scope audit_scope{auditor(), [&]{ return "data"_v = data, "mode"_v = mode; }};
-	zip_reader zipfile { data };
+	zip::reader zipfile { data.span() };
 	try
 	{
 		zipfile.open();
@@ -682,7 +682,6 @@ void parser<safety_level, auditor_type>::parse(
 		std::string content;
 		if (main_file_name == "ppt/presentation.xml")
 		{
-			DF0_THROW_IF (!zipfile.loadDirectory());
 			for (int i = 1; i < 2500; i++)
 			{
 				const std::string slide_file_name = "ppt/slides/slide" + std::to_string(i) + ".xml";

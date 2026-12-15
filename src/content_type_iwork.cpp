@@ -9,7 +9,7 @@
 
 #include "content_type_iwork.h"
 
-#include "zip_reader.h"
+#include "zip/reader.hpp"
 
 namespace df0::content_type::iwork
 {
@@ -24,7 +24,7 @@ void detect(data_source& data)
         if (zip_confidence < confidence::medium)
             return;
     }
-    zip_reader unzip{data};
+    zip::reader unzip{data.span()};
     try
     {
         unzip.open();
