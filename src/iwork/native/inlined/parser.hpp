@@ -258,7 +258,7 @@ std::string ParseDuration(
 
 template<typename auditor_type>
 std::string find_main_xml_file(
-	const zip_reader& unzip,
+	const zip::reader& unzip,
 	audit::auditor_ref<auditor_type> auditor)
 {
 	audit::scope audit_scope{auditor, audit::no_context};

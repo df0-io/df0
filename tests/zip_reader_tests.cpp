@@ -7,7 +7,7 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "minizip_wrapper.h"
+#include "zip/reader.hpp"
 #include "gtest/gtest.h"
 #include "error.h"
 
@@ -16,10 +16,10 @@
 
 using namespace df0;
 
-TEST(MinizipWrapper, OpenInvalidArchiveThrows)
+TEST(ZipReader, OpenInvalidArchiveThrows)
 {
     std::vector<std::byte> empty_zip;
-    detail::minizip::state zip_state;
+    zip::reader reader{empty_zip};
 
-    EXPECT_THROW(detail::minizip::open(zip_state, empty_zip), df0::errors::base);
+    EXPECT_THROW(reader.open(), df0::errors::base);
 }

@@ -75,7 +75,7 @@ inline const std::vector<mime_type>& supported_mime_types()
 	return value;
 }
 
-inline std::string locate_main_file(const zip_reader& zipfile)
+inline std::string locate_main_file(const zip::reader& zipfile)
 {
 	if (zipfile.exists("content.xml"))
 		return "content.xml";
@@ -149,55 +149,55 @@ private:
 	}
 
 	void onOOXMLAttribute(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                      zip_reader* zipfile, std::string& text,
+	                      zip::reader* zipfile, std::string& text,
 	                      bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLRow(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                zip_reader* zipfile, std::string& text,
+	                zip::reader* zipfile, std::string& text,
 	                bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLSheetData(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                      zip_reader* zipfile, std::string& text,
+	                      zip::reader* zipfile, std::string& text,
 	                      bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLCell(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                 zip_reader* zipfile, std::string& text,
+	                 zip::reader* zipfile, std::string& text,
 	                 bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLHeaderFooter(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                         zip_reader* zipfile, std::string& text,
+	                         zip::reader* zipfile, std::string& text,
 	                         bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLCommentReference(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                             zip_reader* zipfile, std::string& text,
+	                             zip::reader* zipfile, std::string& text,
 	                             bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLHyperlink(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                      zip_reader* zipfile, std::string& text,
+	                      zip::reader* zipfile, std::string& text,
 	                      bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLInstrtext(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                      zip_reader* zipfile, std::string& text,
+	                      zip::reader* zipfile, std::string& text,
 	                      bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLTableStyleId(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                         zip_reader* zipfile, std::string& text,
+	                         zip::reader* zipfile, std::string& text,
 	                         bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLStyle(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                  zip_reader* zipfile, std::string& text,
+	                  zip::reader* zipfile, std::string& text,
 	                  bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLBreak(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                  zip_reader* zipfile, std::string& text,
+	                  zip::reader* zipfile, std::string& text,
 	                  bool& children_processed, std::string& level_suffix, bool first_on_level);
 
-	void assertODFFileIsNotEncrypted(zip_reader& zipfile) const;
-	void readOOXMLComments(zip_reader& zipfile, xml_parse_mode mode);
-	void readOOXMLRelationships(zip_reader& zipfile, xml_parse_mode mode);
-	void readStyles(zip_reader& zipfile, xml_parse_mode mode, const message_callbacks& emit_message);
+	void assertODFFileIsNotEncrypted(zip::reader& zipfile) const;
+	void readOOXMLComments(zip::reader& zipfile, xml_parse_mode mode);
+	void readOOXMLRelationships(zip::reader& zipfile, xml_parse_mode mode);
+	void readStyles(zip::reader& zipfile, xml_parse_mode mode, const message_callbacks& emit_message);
 
-	attributes::metadata metaData(zip_reader& zipfile) const;
+	attributes::metadata metaData(zip::reader& zipfile) const;
 	void parse(const data_source& data, xml_parse_mode mode, const message_callbacks& emit_message);
 	void parse(const data_source& data, const message_callbacks& emit_message);
 
@@ -253,7 +253,7 @@ parser<safety_level, auditor_type>::parser(audit::auditor_ref<auditor_type> audi
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLAttribute(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -263,7 +263,7 @@ void parser<safety_level, auditor_type>::onOOXMLAttribute(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLRow(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -288,7 +288,7 @@ void parser<safety_level, auditor_type>::onOOXMLRow(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLSheetData(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -301,7 +301,7 @@ void parser<safety_level, auditor_type>::onOOXMLSheetData(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLCell(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -367,7 +367,7 @@ void parser<safety_level, auditor_type>::onOOXMLCell(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLHeaderFooter(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -378,7 +378,7 @@ void parser<safety_level, auditor_type>::onOOXMLHeaderFooter(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLCommentReference(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -396,7 +396,7 @@ void parser<safety_level, auditor_type>::onOOXMLCommentReference(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLHyperlink(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -417,7 +417,7 @@ void parser<safety_level, auditor_type>::onOOXMLHyperlink(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLInstrtext(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -427,7 +427,7 @@ void parser<safety_level, auditor_type>::onOOXMLInstrtext(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLTableStyleId(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -438,7 +438,7 @@ void parser<safety_level, auditor_type>::onOOXMLTableStyleId(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLStyle(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -451,7 +451,7 @@ void parser<safety_level, auditor_type>::onOOXMLStyle(
 template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::onOOXMLBreak(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -460,7 +460,7 @@ void parser<safety_level, auditor_type>::onOOXMLBreak(
 }
 
 template <safety_policy safety_level, typename auditor_type>
-void parser<safety_level, auditor_type>::assertODFFileIsNotEncrypted(zip_reader& zipfile) const
+void parser<safety_level, auditor_type>::assertODFFileIsNotEncrypted(zip::reader& zipfile) const
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	std::string content;
@@ -479,7 +479,7 @@ void parser<safety_level, auditor_type>::assertODFFileIsNotEncrypted(zip_reader&
 }
 
 template <safety_policy safety_level, typename auditor_type>
-void parser<safety_level, auditor_type>::readOOXMLComments(zip_reader& zipfile, xml_parse_mode mode)
+void parser<safety_level, auditor_type>::readOOXMLComments(zip::reader& zipfile, xml_parse_mode mode)
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
@@ -527,7 +527,7 @@ void parser<safety_level, auditor_type>::readOOXMLComments(zip_reader& zipfile, 
 }
 
 template <safety_policy safety_level, typename auditor_type>
-void parser<safety_level, auditor_type>::readOOXMLRelationships(zip_reader& zipfile, xml_parse_mode mode)
+void parser<safety_level, auditor_type>::readOOXMLRelationships(zip::reader& zipfile, xml_parse_mode mode)
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
@@ -571,7 +571,7 @@ void parser<safety_level, auditor_type>::readOOXMLRelationships(zip_reader& zipf
 }
 
 template <safety_policy safety_level, typename auditor_type>
-void parser<safety_level, auditor_type>::readStyles(zip_reader& zipfile, xml_parse_mode mode, const message_callbacks& emit_message)
+void parser<safety_level, auditor_type>::readStyles(zip::reader& zipfile, xml_parse_mode mode, const message_callbacks& emit_message)
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
@@ -815,7 +815,7 @@ void parser<safety_level, auditor_type>::parse(
 }
 
 template <safety_policy safety_level, typename auditor_type>
-attributes::metadata parser<safety_level, auditor_type>::metaData(zip_reader& zipfile) const
+attributes::metadata parser<safety_level, auditor_type>::metaData(zip::reader& zipfile) const
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	attributes::metadata meta;
