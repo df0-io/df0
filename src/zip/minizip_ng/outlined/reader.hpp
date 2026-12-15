@@ -11,9 +11,10 @@
 #define DF0_ZIP_MINIZIP_NG_OUTLINED_READER_HPP
 
 #include "df0/export.hpp"
+#include "../../../pimpl.h"
 
 #include <cstddef>
-#include <cstdint>
+#include <iosfwd>
 #include <span>
 #include <string>
 #include <utility>
@@ -31,7 +32,7 @@ namespace df0::zip::minizip_ng::outlined
  * @note Caller owns all buffers. The @p source span passed to the
  *       constructor must outlive the reader.
  */
-class DF0_CORE_EXPORT reader
+class DF0_CORE_EXPORT reader : public with_pimpl<reader>
 {
 public:
     /**
@@ -40,6 +41,16 @@ public:
      * @param source Whole-archive bytes. Must outlive the reader.
      */
     explicit reader(std::span<const std::byte> source);
+
+    /**
+     * @brief Constructs a reader over a caller-owned seekable input stream.
+     *
+     * @param source Seekable input stream. Must outlive the reader.
+     *
+     * @note Transitional boundary. Prefer the span-based constructor when
+     *       the archive is already resident in memory.
+     */
+    explicit reader(std::istream& source);
 
     ~reader();
 
@@ -129,16 +140,6 @@ public:
      */
     void close_reading_file();
 
-private:
-    struct state
-    {
-        std::span<const std::byte> source{};
-        std::uintptr_t archive{};
-        std::uintptr_t buffer{};
-        bool opened_for_chunks{false};
-    };
-
-    state m_state;
 };
 
 } // namespace df0::zip::minizip_ng::outlined
