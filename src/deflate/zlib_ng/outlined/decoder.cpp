@@ -64,10 +64,12 @@ decode_result decoder::pump(
     }
 
     zng_stream& s = impl().stream;
-    s.next_in = reinterpret_cast<zng_Bytef*>(const_cast<std::byte*>(input.data()));
-    s.avail_in = static_cast<unsigned int>(input.size());
-    s.next_out = reinterpret_cast<zng_Bytef*>(output.data());
-    s.avail_out = static_cast<unsigned int>(output.size());
+    s.next_in = reinterpret_cast<std::uint8_t*>(
+        const_cast<std::byte*>(input.data()));
+    s.avail_in = static_cast<std::uint32_t>(input.size());
+
+    s.next_out = reinterpret_cast<std::uint8_t*>(output.data());
+    s.avail_out = static_cast<std::uint32_t>(output.size());
 
     const int flush = input_finished ? Z_FINISH : Z_NO_FLUSH;
     const int ret = zng_inflate(&s, flush);
