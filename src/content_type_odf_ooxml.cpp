@@ -9,7 +9,12 @@
 
 #include "content_type_odf_ooxml.h"
 
-#include "zip/reader.hpp"
+#include "zip/archive.hpp"
+#include "zip/entry_info.hpp"
+#include "zip/span_source.hpp"
+
+#include <array>
+#include <string_view>
 
 namespace df0::content_type::odf_ooxml
 {
@@ -48,36 +53,77 @@ void detect(data_source& data)
     // STEP 2: Deep Inspection Fallback
     // If the identifying files were not in the first 4KB (e.g., the ZIP was packed in a non-standard order),
     // we prioritize quality over speed and parse the actual ZIP Central Directory.
-    zip::reader unzip{data.span()};
+    zip::span_source source{data.span()};
+    zip::archive<zip::span_source> zip_archive{source};
+
     try
     {
-        unzip.open();
-        
-        // Check OOXML
-        if (unzip.exists("word/document.xml"))
-            data.add_mime_type(mime_type{"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}, confidence::highest);
-        else if (unzip.exists("xl/workbook.xml"))
-            data.add_mime_type(mime_type{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}, confidence::highest);
-        else if (unzip.exists("ppt/presentation.xml"))
-            data.add_mime_type(mime_type{"application/vnd.openxmlformats-officedocument.presentationml.presentation"}, confidence::highest);
-        
-        // Check ODF
-        else if (unzip.exists("mimetype"))
+        zip_archive.open();
+
+        bool is_docx = false;
+        bool is_xlsx = false;
+        bool is_pptx = false;
+        bool has_mimetype = false;
+        zip::entry_info mimetype_info{};
+        std::array<std::byte, 256> mimetype_buffer{};
+        std::size_t mimetype_size = 0;
+
+        zip_archive.for_each_entry([&](const zip::entry_info& info)
         {
-            std::string mimetype_content;
-            unzip.read_into("mimetype", [&mimetype_content](std::span<const std::byte> chunk)
+            if (info.file_name == "word/document.xml")
             {
-                mimetype_content.append(
-                    reinterpret_cast<const char*>(chunk.data()),
-                    chunk.size());
-            });
-            if (mimetype_content.find("application/vnd.oasis.opendocument.text") != std::string::npos)
+                is_docx = true;
+            }
+            else if (info.file_name == "xl/workbook.xml")
+            {
+                is_xlsx = true;
+            }
+            else if (info.file_name == "ppt/presentation.xml")
+            {
+                is_pptx = true;
+            }
+            else if (info.file_name == "mimetype")
+            {
+                has_mimetype = true;
+                // Copy only the metadata we need. Do not retain
+                // `file_name`, since it points into the central-directory
+                // span and is only valid for the duration of this callback.
+                mimetype_info = info;
+                mimetype_info.file_name = {};
+            }
+        });
+
+        if (is_docx)
+        {
+            data.add_mime_type(
+                mime_type{"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+                confidence::highest);
+        }
+        else if (is_xlsx)
+        {
+            data.add_mime_type(
+                mime_type{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+                confidence::highest);
+        }
+        else if (is_pptx)
+        {
+            data.add_mime_type(
+                mime_type{"application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+                confidence::highest);
+        }
+        else if (has_mimetype && zip_archive.read_entry(mimetype_info, mimetype_buffer, mimetype_size))
+        {
+            const std::string_view mimetype{
+                reinterpret_cast<const char*>(mimetype_buffer.data()),
+                mimetype_size};
+
+            if (mimetype.find("application/vnd.oasis.opendocument.text") != std::string_view::npos)
                 data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.text"}, confidence::highest);
-            else if (mimetype_content.find("application/vnd.oasis.opendocument.spreadsheet") != std::string::npos)
+            else if (mimetype.find("application/vnd.oasis.opendocument.spreadsheet") != std::string_view::npos)
                 data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.spreadsheet"}, confidence::highest);
-            else if (mimetype_content.find("application/vnd.oasis.opendocument.presentation") != std::string::npos)
+            else if (mimetype.find("application/vnd.oasis.opendocument.presentation") != std::string_view::npos)
                 data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.presentation"}, confidence::highest);
-            else if (mimetype_content.find("application/vnd.oasis.opendocument.graphics") != std::string::npos)
+            else if (mimetype.find("application/vnd.oasis.opendocument.graphics") != std::string_view::npos)
                 data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.graphics"}, confidence::highest);
         }
     }

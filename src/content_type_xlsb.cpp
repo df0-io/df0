@@ -9,7 +9,9 @@
 
 #include "content_type_xlsb.h"
 
-#include "zip/reader.hpp"
+#include "zip/archive.hpp"
+#include "zip/entry_info.hpp"
+#include "zip/span_source.hpp"
 
 namespace df0::content_type::xlsb
 {
@@ -39,12 +41,25 @@ void detect(data_source& data)
 
     // STEP 2: Deep Inspection Fallback
     // Parse the ZIP Central Directory at the end of the file if the heuristic failed.
-    zip::reader unzip{data.span()};
+    zip::span_source source{data.span()};
+    zip::archive<zip::span_source> zip_archive{source};
+
     try
     {
-        unzip.open();
-        if (unzip.exists("xl/workbook.bin"))
-            data.add_mime_type(mime_type { "application/vnd.ms-excel.sheet.binary.macroenabled.12" }, confidence::highest);
+        zip_archive.open();
+
+        bool found = false;
+
+        zip_archive.for_each_entry([&](const zip::entry_info& info)
+        {
+            if (info.file_name == "xl/workbook.bin")
+                found = true;
+        });
+
+        if (found)
+            data.add_mime_type(
+                mime_type { "application/vnd.ms-excel.sheet.binary.macroenabled.12" },
+                confidence::highest);
     }
     catch (const std::exception& e)
     {
