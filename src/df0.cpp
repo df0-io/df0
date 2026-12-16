@@ -11,12 +11,12 @@
 #include "model_chain_element.h"
 #include "model_inference_config.h"
 #ifdef DF0_CT2
-#include "ct2_runner.h"
+#include "ai/ct2/runner.hpp"
 #include "local_ai_ct2_embed.h"
 #include "local_ai_ct2_runner_factory.h"
 #endif
 #ifdef DF0_LLAMA
-#include "llama_runner.h"
+#include "ai/llama_cpp/inlined/runner.hpp"
 #include "local_ai_llama_runner_factory.h"
 #endif
 #ifdef DF0_LOCAL_AI
@@ -28,9 +28,10 @@
 #include <initializer_list>
 #include <memory>
 #include <fstream>
+#include "openai.hpp"
 #include "content_type.h"
 #include "csv_exporter.h"
-#include "archives_parser.h"
+#include "archive/parser.hpp"
 #include "html_exporter.h"
 #include "language.h"
 #include "audit.hpp"
@@ -41,18 +42,7 @@
 #include "meta_data_exporter.h"
 #include "ocr_parser.h"
 #include "office_formats_parser.h"
-#include "openrouter_analyze_data.h"
-#include "openrouter_classify.h"
-#include "openrouter_detect_sentiment.h"
-#include "openrouter_embed.h"
-#include "openrouter_extract_entities.h"
-#include "openrouter_extract_keywords.h"
-#include "openrouter_find.h"
-#include "openrouter_summarize.h"
-#include "openrouter_task.h"
-#include "openrouter_text_to_speech.h"
-#include "openrouter_transcribe.h"
-#include "openrouter_translate_to.h"
+#include "openrouter.hpp"
 #include "pipeline/output_element.hpp"
 #include "plain_text_exporter.h"
 #include "post.h"
@@ -131,7 +121,7 @@ create_local_runner(
                 config.model_path = model_path;
                 config.n_ctx = ai::context_size{4096};
                 config.n_threads = ai::thread_count{4};
-                return std::make_shared<ai::llama::llama_runner<auditor_type>>(
+                return std::make_shared<ai::llama_cpp::inlined::runner<auditor_type>>(
                     config,
                     auditor);
             #else
@@ -139,7 +129,7 @@ create_local_runner(
             #endif
         }
         #ifdef DF0_CT2
-            return std::make_shared<ai::ct2::ct2_runner<auditor_type>>(
+            return std::make_shared<ai::ct2::runner<auditor_type>>(
                 model_path,
                 auditor);
         #else
@@ -435,7 +425,7 @@ int run_with_auditor(
 				auditor);
 		})
 		| maybe(vm.count("openrouter-chat"), [&] {
-			return openrouter::task<configured_auditor>(
+			return openrouter::chat<configured_auditor>(
 				vm["openrouter-chat"].as<std::string>(),
 				key,
 				model,
@@ -654,7 +644,7 @@ int run_with_auditor(
 
 		auto local_prefix =
 			content_type::detector{}
-			| archives_parser<configured_auditor>{
+			| archive::parser<configured_auditor>{
 				auditor}
 			| office_formats_parser<df0::safety_policy::strict, configured_auditor>{
 				auditor}

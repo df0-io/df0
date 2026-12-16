@@ -10,7 +10,7 @@
 #ifndef DF0_SERIALIZATION_TYPEINDEX_H
 #define DF0_SERIALIZATION_TYPEINDEX_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "serialization_base.h"
 #include "type_name_base.h"
 #include <typeindex>

@@ -10,7 +10,7 @@
 #ifndef DF0_XML_ITERATOR_STATE_H
 #define DF0_XML_ITERATOR_STATE_H
 
-#include "xml_reader.h"
+#include "xml/reader.h"
 
 namespace df0::xml
 {

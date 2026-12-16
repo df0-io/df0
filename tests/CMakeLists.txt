@@ -6,7 +6,7 @@ add_executable(df0_tests
 	main.cpp
 	core_tests.cpp error_tests.cpp audit_tests.cpp serialization_tests.cpp
 	exporter_tests.cpp
-	txt_parser_tests.cpp html_parser_tests.cpp ocr_parser_tests.cpp parser_failure_tests.cpp
+	txt_parser_tests.cpp html_parser_tests.cpp rtf_parser_tests.cpp ocr_parser_tests.cpp parser_failure_tests.cpp
 	utility_tests.cpp
 	ai_tests.cpp
 	content_type_tests.cpp
@@ -20,6 +20,7 @@ add_executable(df0_tests
 	json_serialization_tests.cpp
 	type_name_tests.cpp
 	iconv_wrapper_tests.cpp
+	charset_converter_tests.cpp
 	minizip_wrapper_tests.cpp
 	odr_smoke_test.cpp
 	odr_smoke_test_b.cpp
@@ -37,6 +38,10 @@ target_link_libraries(df0_tests PRIVATE
 
 if(TARGET df0_local_ai)
     target_link_libraries(df0_tests PRIVATE df0_local_ai)
+endif()
+
+if(TARGET df0_tokenization)
+    target_link_libraries(df0_tests PRIVATE df0_tokenization)
 endif()
 
 target_compile_definitions(df0_tests PRIVATE DF0_ENABLE_SHORT_MACRO_NAMES)

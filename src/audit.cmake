@@ -8,6 +8,7 @@ endif()
 
 target_include_directories(df0_audit PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
     $<INSTALL_INTERFACE:include>)
 
 install(TARGETS df0_audit EXPORT df0_targets)
@@ -16,8 +17,10 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_audit EXPORT_FILE_NAME audit_export.h)
-target_include_directories(df0_audit PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>)
-# Install audit_export.h alongside the other audit headers so that
-# `#include "audit_export.h"` resolves for both in-tree and installed consumers.
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/audit_export.h DESTINATION include/df0/audit)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/audit")
+generate_export_header(df0_audit EXPORT_FILE_NAME generated/df0/audit/export.hpp)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/audit/export.hpp
+    DESTINATION include/df0/audit
+)

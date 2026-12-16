@@ -10,7 +10,7 @@
 #ifndef DF0_ENVIRONMENT_H
 #define DF0_ENVIRONMENT_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <cstdlib>
 #include <optional>
 #include <string>

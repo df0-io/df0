@@ -18,7 +18,7 @@
 #include <string>
 #include <type_traits>
 #include "with_partial_match.h"
-#include "core_export.h"
+#include "df0/export.hpp"
 
 namespace df0::convert {
 

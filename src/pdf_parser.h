@@ -11,10 +11,11 @@
 #define DF0_PDF_PARSER_H
 
 #include "pipeline/element_base.hpp"
-#include "pdf_export.h"
+#include "df0/pdf/export.hpp"
 #include "pimpl.h"
 #include "message.h"
 #include "audit/auditor_ref.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include "audit/with_auditor.hpp"
 #include <concepts>
 
@@ -23,12 +24,13 @@ namespace df0
 template<typename auditor_type = audit::null_auditor>
 class DF0_PDF_EXPORT pdf_parser
     : public pipeline::transformer_element<pdf_parser<auditor_type>>,
-      public with_pimpl<pdf_parser<auditor_type>>,
-      private audit::with_auditor<auditor_type>
+      public with_pimpl<pdf_parser<auditor_type>>
 {
 private:
 	using with_pimpl<pdf_parser<auditor_type>>::impl;
-	using audit::with_auditor<auditor_type>::auditor;
+
+	audit::auditor_ref<auditor_type> auditor();
+
 	friend pimpl_impl<pdf_parser<auditor_type>>;
 
 public:
@@ -52,6 +54,9 @@ public:
 
 // Deduction guide for CTAD
 pdf_parser() -> pdf_parser<audit::null_auditor>;
+
+extern template class DF0_PDF_EXPORT pdf_parser<df0::audit::null_auditor>;
+extern template class DF0_PDF_EXPORT pdf_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0
 

@@ -11,7 +11,7 @@
 
 #include <algorithm>
 #include <boost/algorithm/string/predicate.hpp>
-#include <charsetdetect.h>
+#include "charset_detector.hpp"
 #include <lexbor/dom/dom.h>
 #include <lexbor/dom/interface.h>
 #include <lexbor/dom/interfaces/node.h>
@@ -137,18 +137,7 @@ template<typename auditor_type>
 std::optional<std::string> guess_encoding(audit::auditor_ref<auditor_type> auditor, const std::string& text)
 {
 	audit::scope audit_scope{auditor, audit::no_context};
-	std::unique_ptr<void, decltype([](csd_t h)
-		{
-			if (h != (csd_t)-1) csd_close(h);
-		})>
-		charset_detector
-		{
-			csd_open()
-		};
-	throw_if(charset_detector.get() == (csd_t)-1, "Could not create charset detector");
-	csd_consider(charset_detector.get(), text.c_str(), static_cast<int>(text.length()));
-	const char* res = csd_close(charset_detector.release());
-	return res != nullptr ? std::optional<std::string>{res} : std::nullopt;
+	return charset_detector{}.detect(text);
 }
 
 template<typename auditor_type>
@@ -893,9 +882,14 @@ void pimpl_impl<html_parser<auditor_type>>::process_tag(const lxb_dom_node_t* no
 
 template<typename auditor_type>
 html_parser<auditor_type>::html_parser(audit::auditor_ref<auditor_type> auditor)
-    : with_pimpl<html_parser<auditor_type>>(auditor),
-      audit::with_auditor<auditor_type>(auditor)
+    : with_pimpl<html_parser<auditor_type>>(auditor)
 {
+}
+
+template<typename auditor_type>
+audit::auditor_ref<auditor_type> html_parser<auditor_type>::auditor()
+{
+	return impl().auditor();
 }
 
 template<typename auditor_type>
@@ -938,7 +932,7 @@ void html_parser<auditor_type>::skipCharsetDecoding()
 	impl().m_skip_decoding = true;
 }
 
-template class DF0_HTML_EXPORT html_parser<df0::audit::null_auditor>;
-template class DF0_HTML_EXPORT html_parser<df0::audit::json_stream_auditor>;
+template class html_parser<df0::audit::null_auditor>;
+template class html_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

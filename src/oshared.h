@@ -12,67 +12,439 @@
 
 #include "attributes.h"
 #include "audit/auditor_ref.hpp"
-#include <concepts>
+#include <chrono>
+#include <cstdint>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace df0
 {
 
-class thread_safe_ole_storage;
+class ole_storage;
+class ole_stream_reader;
 
 template<typename auditor_type>
 void parse_oshared_summary_info(
-    thread_safe_ole_storage& storage,
+	ole_storage& storage,
+	attributes::metadata& meta,
+	const std::function<void(std::exception_ptr)>& non_fatal_error_handler,
+	audit::auditor_ref<auditor_type> auditor);
+
+template<typename auditor_type>
+void parse_oshared_document_summary_info(
+	ole_storage& storage,
+	int& slide_count,
+	audit::auditor_ref<auditor_type> auditor);
+
+template<typename auditor_type>
+std::string get_codepage_from_document_summary_info(
+	ole_storage& storage,
+	audit::auditor_ref<auditor_type> auditor);
+
+} // namespace df0
+
+#include "error_tags.h"
+#include "make_error.h"
+#include "nested_exception.h"
+#include "named.h"
+#include "ole_storage.hpp"
+#include "ole_stream_reader.hpp"
+#include "throw_if.h"
+#include "audit/entry.hpp"
+#include "audit/scope.hpp"
+#include <cstdio>
+#include <cstring>
+#include <utility>
+
+namespace df0
+{
+
+template<typename auditor_type>
+std::string read_vt_string(
+    ole_stream_reader* reader,
+    audit::auditor_ref<auditor_type> auditor)
+{
+	audit::scope audit_scope{auditor, audit::no_context};
+	uint16_t string_type;
+	DF0_THROW_IF (!reader->readU16(string_type), reader->getLastError());
+	DF0_THROW_IF (string_type != 0x1E, "Incorrect string type.", errors::uninterpretable_data{});
+	reader->seek(2, SEEK_CUR); //padding
+	uint32_t len;
+	reader->readU32(len);
+	std::string s;
+	for (int j = 0; j < len - 1; j++)
+	{
+		int8_t ch;
+		reader->readS8(ch);
+		if (ch == '\0')
+			break;
+		s += ch;
+	}
+	DF0_THROW_IF (!reader->isValid(), "OLE Reader error", reader->getLastError());
+	return s;
+}
+
+template<typename auditor_type>
+int32_t read_vt_i4(
+    ole_stream_reader* reader,
+    audit::auditor_ref<auditor_type> auditor)
+{
+	audit::scope audit_scope{auditor, audit::no_context};
+	uint16_t string_type;
+	DF0_THROW_IF (!reader->readU16(string_type), reader->getLastError());
+	DF0_THROW_IF (string_type != 0x0003, "Incorrect value type.", errors::uninterpretable_data{});
+	reader->seek(2, SEEK_CUR); //padding
+	int32_t i;
+	reader->readS32(i);
+	DF0_THROW_IF (!reader->isValid(), reader->getLastError());
+	return i;
+}
+
+template<typename auditor_type>
+int16_t read_vt_i2(
+    ole_stream_reader* reader,
+    audit::auditor_ref<auditor_type> auditor)
+{
+	audit::scope audit_scope{auditor, audit::no_context};
+	uint16_t string_type;
+	DF0_THROW_IF (!reader->readU16(string_type));
+	DF0_THROW_IF (string_type != 0x0002, "Incorrect value type.", errors::uninterpretable_data{});
+	reader->seek(2, SEEK_CUR); //padding
+	int16_t i;
+	reader->readS16(i);
+	DF0_THROW_IF (!reader->isValid(), "OLE Reader error", reader->getLastError());
+	return i;
+}
+
+template<typename auditor_type>
+std::chrono::sys_seconds read_vt_filetime(
+    ole_stream_reader* reader,
+    audit::auditor_ref<auditor_type> auditor)
+{
+	audit::scope audit_scope{auditor, audit::no_context};
+	uint16_t type;
+	DF0_THROW_IF (!reader->readU16(type), reader->getLastError());
+	DF0_THROW_IF (type != 0x0040, "Incorrect variable type.", errors::uninterpretable_data{});
+	reader->seek(2, SEEK_CUR); //padding
+	uint32_t file_time_low, file_time_high;
+	reader->readU32(file_time_low);
+	reader->readU32(file_time_high);
+	DF0_THROW_IF (!reader->isValid(), "OLE Reader error", reader->getLastError());
+	// Sometimes field exists but date is zero.
+	// Last modification time saved by LibreOffice 3.5 when document is created is an example.
+	DF0_THROW_IF (file_time_low == 0 && file_time_high == 0,
+		"Filetime field value is zero.", errors::uninterpretable_data{});
+	unsigned long long int file_time = ((unsigned long long int)file_time_high << 32) | (unsigned long long int)file_time_low;
+	// Sometimes field exists, date is zero (1601-01-01) but time is not.
+	// Last modification time saved by LibreOffice 3.5 when document is created is an example.
+	DF0_THROW_IF (file_time < 864000000000LL, "Incorrect filetime value (1601-01-01).", errors::uninterpretable_data{});
+	audit::entry(auditor, [&]{
+		return
+			"file_time"_v = file_time,
+			"file_time_low"_v = file_time_low,
+			"file_time_high"_v = file_time_high;
+	});
+
+    // file_time is in 100-nanosecond intervals since 1601-01-01 (Windows FILETIME epoch)
+    // The C++ system_clock epoch is typically the Unix epoch (1970-01-01).
+    // The difference is 11644473600 seconds.
+    constexpr std::chrono::seconds seconds_between_epochs(11644473600LL);
+
+    // Convert file_time to a duration from the Unix epoch.
+    using hundred_nanos = std::chrono::duration<long long, std::ratio<1, 10'000'000>>;
+    auto time_since_windows_epoch = hundred_nanos(file_time);
+    auto time_since_unix_epoch = time_since_windows_epoch - seconds_between_epochs;
+
+	return std::chrono::sys_seconds{std::chrono::duration_cast<std::chrono::seconds>(time_since_unix_epoch)};
+}
+
+template<typename auditor_type>
+void parse_oshared_summary_info(
+    ole_storage& storage,
     attributes::metadata& meta,
     const std::function<void(std::exception_ptr)>& non_fatal_error_handler,
-    audit::auditor_ref<auditor_type> auditor);
-
-template<audit::stateless_auditor stateless_auditor_type = audit::null_auditor>
-void parse_oshared_summary_info(
-    thread_safe_ole_storage& storage,
-    attributes::metadata& meta,
-    const std::function<void(std::exception_ptr)>& non_fatal_error_handler)
+    audit::auditor_ref<auditor_type> auditor)
 {
-    parse_oshared_summary_info<stateless_auditor_type>(
-        storage,
-        meta,
-        non_fatal_error_handler,
-        audit::auditor_ref<stateless_auditor_type>{});
+	audit::scope audit_scope{auditor, audit::no_context};
+	DF0_THROW_IF (!storage.isValid(), storage.getLastError(), storage.name());
+	auto reader = storage.createStreamReader("\005SummaryInformation");
+	DF0_THROW_IF (reader == nullptr, storage.getLastError());
+	try
+	{
+		size_t field_set_stream_start = reader->tell();
+		uint16_t byte_order;
+		DF0_THROW_IF (!reader->readU16(byte_order), reader->getLastError());
+		DF0_THROW_IF (byte_order != 0xFFFE, "Unexpected byte order.", errors::uninterpretable_data{});
+		uint16_t version;
+		DF0_THROW_IF (!reader->readU16(version), reader->getLastError());
+		DF0_THROW_IF (version != 0x0000, "Unexpected version.", errors::uninterpretable_data{});
+		reader->seek(4, SEEK_CUR); //system indentifier
+		for (int i = 0; i < 4; i++)
+		{
+			uint32_t clsid_part;
+			DF0_THROW_IF (!reader->readU32(clsid_part), reader->getLastError());
+			DF0_THROW_IF (clsid_part != 0x00, "Unexpected clsid part.", errors::uninterpretable_data{});
+		}
+		uint32_t num_property_sets;
+		DF0_THROW_IF (!reader->readU32(num_property_sets), "Error reading number of property sets");
+		DF0_THROW_IF (num_property_sets != 0x01 && num_property_sets != 0x02,
+			"Unexpected number of property sets", num_property_sets, errors::uninterpretable_data{});
+		reader->seek(16, SEEK_CUR);	// fmtid0_part
+		uint32_t offset;
+		reader->readU32(offset);
+		int property_set_pos = field_set_stream_start + offset;
+		reader->seek(property_set_pos, SEEK_SET);
+		uint32_t size, num_props = 0;
+		reader->readU32(size);
+		reader->readU32(num_props);
+		for (int i = 0; i < num_props; i++)
+		{
+			uint32_t prop_id, offset;
+			reader->readU32(prop_id);
+			reader->readU32(offset);
+			int p = reader->tell();
+			switch (prop_id)
+			{
+				case 0x00000004:
+				{
+					reader->seek(property_set_pos + offset, SEEK_SET);
+					try
+					{
+						meta.author = read_vt_string(
+							reader.get(),
+							auditor);
+					}
+					catch (const std::exception&)
+					{
+						non_fatal_error_handler(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error reading author.")));
+					}
+					break;
+				}
+				case 0x00000008:
+				{
+					reader->seek(property_set_pos + offset, SEEK_SET);
+					try
+					{
+						meta.last_modified_by = read_vt_string(
+							reader.get(),
+							auditor);
+					}
+					catch (const std::exception&)
+					{
+						non_fatal_error_handler(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error reading last modified by.")));
+					}
+					break;
+				}
+				case 0x0000000C:
+				{
+					reader->seek(property_set_pos + offset, SEEK_SET);
+					try
+					{
+						meta.creation_date = read_vt_filetime(
+							reader.get(),
+							auditor);
+					}
+					catch (const std::exception&)
+					{
+						non_fatal_error_handler(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error reading creation date.")));
+					}
+					break;
+				}
+				case 0x0000000D:
+				{
+					reader->seek(property_set_pos + offset, SEEK_SET);
+					try
+					{
+						meta.last_modification_date = read_vt_filetime(
+							reader.get(),
+							auditor);
+					}
+					catch (const std::exception&)
+					{
+						non_fatal_error_handler(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error reading last modification date.")));
+					}
+					break;
+				}
+				case 0x0000000E:
+				{
+					reader->seek(property_set_pos + offset, SEEK_SET);
+					try
+					{
+						meta.page_count = read_vt_i4(
+							reader.get(),
+							auditor);
+					}
+					catch (const std::exception&)
+					{
+						non_fatal_error_handler(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error reading page count.")));
+					}
+					break;
+				}
+				case 0x0000000F:
+				{
+					reader->seek(property_set_pos + offset, SEEK_SET);
+					try
+					{
+						meta.word_count = read_vt_i4(
+							reader.get(),
+							auditor);
+					}
+					catch (const std::exception&)
+					{
+						non_fatal_error_handler(errors::make_nested_ptr(std::current_exception(), DF0_MAKE_ERROR("Error reading word count.")));
+					}
+					break;
+				}
+			}
+			reader->seek(p, SEEK_SET);
+			DF0_THROW_IF (!reader->isValid(), "Error reading property set", p, reader->getLastError());
+		}
+		DF0_THROW_IF (!reader->isValid());
+	}
+	catch (const std::exception& e)
+	{
+		std::throw_with_nested(DF0_MAKE_ERROR("Error parsing summary information"));
+	}
+}
+
+template<typename auditor_type>
+std::unique_ptr<ole_stream_reader> open_oshared_document_summary_info(
+    ole_storage& storage,
+    size_t& field_set_stream_start,
+    audit::auditor_ref<auditor_type> auditor)
+{
+	audit::scope audit_scope{auditor, audit::no_context};
+	auto reader = storage.createStreamReader("\005DocumentSummaryInformation");
+	DF0_THROW_IF (reader == nullptr, storage.getLastError(), std::make_pair("stream_path", "\005DocumentSummaryInformation"));
+	field_set_stream_start = reader->tell();
+	uint16_t byte_order;
+	DF0_THROW_IF (!reader->readU16(byte_order), reader->getLastError());
+	DF0_THROW_IF (byte_order != 0xFFFE, "Incorrect byte order.", errors::uninterpretable_data{});
+	uint16_t version;
+	DF0_THROW_IF (!reader->readU16(version), reader->getLastError());
+	DF0_THROW_IF (version != 0x0000, "Unsupported version.", errors::uninterpretable_data{});
+	reader->seek(4, SEEK_CUR);	// system indentifier
+	for (int i = 0; i < 4; i++)
+	{
+		uint32_t clsid_part;;
+		DF0_THROW_IF (!reader->readU32(clsid_part), reader->getLastError());
+		DF0_THROW_IF (clsid_part != 0x00, "Unsupported clsid.", errors::uninterpretable_data{});
+	}
+	uint32_t num_property_sets;
+	DF0_THROW_IF (!reader->readU32(num_property_sets), reader->getLastError());
+	DF0_THROW_IF (num_property_sets != 0x01 && num_property_sets != 0x02, "Unsupported number of property sets.", errors::uninterpretable_data{});
+	reader->seek(16, SEEK_CUR);	//fmtid0_part
+	DF0_THROW_IF (!reader->isValid(), "Error skipping fmtid0", reader->getLastError());
+	return reader;
+}
+
+template<typename auditor_type>
+std::string get_codepage_from_document_summary_info(
+    ole_storage& storage,
+    audit::auditor_ref<auditor_type> auditor)
+{
+	audit::scope audit_scope{auditor, audit::no_context};
+	size_t field_set_stream_start;
+	DF0_THROW_IF (!storage.isValid(), "Error opening storage as OLE file.", storage.name());
+	try
+	{
+		auto reader = open_oshared_document_summary_info(
+			storage,
+			field_set_stream_start,
+			auditor);
+		uint32_t offset;
+		reader->readU32(offset);
+		int property_set_pos = field_set_stream_start + offset;
+		reader->seek(property_set_pos, SEEK_SET);
+		uint32_t size, num_props = 0;
+		reader->readU32(size);
+		reader->readU32(num_props);
+		for (int i = 0; i < num_props; i++)
+		{
+			uint32_t prop_id, offset;
+			reader->readU32(prop_id);
+			reader->readU32(offset);
+			int p = reader->tell();
+			switch (prop_id)
+			{
+				case 0x00000001:
+					reader->seek(property_set_pos + offset, SEEK_SET);
+					int16_t icodepage;
+					try
+					{
+						icodepage = read_vt_i2(
+							reader.get(),
+							auditor);
+					}
+					catch (const std::exception& e)
+					{
+						std::throw_with_nested(DF0_MAKE_ERROR("Error while reading codepage: invalid value."));
+					}
+					return "cp" + std::to_string(icodepage);
+			}
+			reader->seek(p, SEEK_SET);
+			DF0_THROW_IF (!reader->isValid(), "OLE Reader error", reader->getLastError());
+		}
+		DF0_THROW_IF (!reader->isValid(), "OLE Reader error", reader->getLastError());
+	}
+	catch (const std::exception& e)
+	{
+		std::throw_with_nested(DF0_MAKE_ERROR("Error while getting codepage info."));
+	}
+	throw DF0_MAKE_ERROR("Information about codepage is missing.");
 }
 
 template<typename auditor_type>
 void parse_oshared_document_summary_info(
-    thread_safe_ole_storage& storage,
+    ole_storage& storage,
     int& slide_count,
-    audit::auditor_ref<auditor_type> auditor);
-
-template<audit::stateless_auditor stateless_auditor_type = audit::null_auditor>
-void parse_oshared_document_summary_info(
-    thread_safe_ole_storage& storage,
-    int& slide_count)
+    audit::auditor_ref<auditor_type> auditor)
 {
-    parse_oshared_document_summary_info<stateless_auditor_type>(
-        storage,
-        slide_count,
-        audit::auditor_ref<stateless_auditor_type>{});
-}
-
-template<typename auditor_type>
-std::string get_codepage_from_document_summary_info(
-    thread_safe_ole_storage& storage,
-    audit::auditor_ref<auditor_type> auditor);
-
-template<audit::stateless_auditor stateless_auditor_type = audit::null_auditor>
-std::string get_codepage_from_document_summary_info(
-    thread_safe_ole_storage& storage)
-{
-    return get_codepage_from_document_summary_info<stateless_auditor_type>(
-        storage,
-        audit::auditor_ref<stateless_auditor_type>{});
+	audit::scope audit_scope{auditor, audit::no_context};
+	size_t field_set_stream_start;
+	auto reader = open_oshared_document_summary_info(
+		storage,
+		field_set_stream_start,
+		auditor);
+	uint32_t offset;
+	reader->readU32(offset);
+	int property_set_pos = field_set_stream_start + offset;
+	reader->seek(property_set_pos, SEEK_SET);
+	uint32_t size, num_props = 0;
+	reader->readU32(size);
+	reader->readU32(num_props);
+	bool slide_count_found = false;
+	for (int i = 0; i < num_props; i++)
+	{
+		uint32_t prop_id, offset;
+		reader->readU32(prop_id);
+		reader->readU32(offset);
+		int p = reader->tell();
+		switch (prop_id)
+		{
+			case 0x00000007:
+				reader->seek(property_set_pos + offset, SEEK_SET);
+				try
+				{
+					slide_count = read_vt_i4(
+						reader.get(),
+						auditor);
+					slide_count_found = true;
+				}
+				catch (const std::exception& e)
+				{}
+				break;
+		}
+		reader->seek(p, SEEK_SET);
+		DF0_THROW_IF (!reader->isValid(), "Error seeking to property", p, reader->getLastError());
+	}
+	if (!slide_count_found)
+		slide_count = -1;
+	DF0_THROW_IF (!reader->isValid());
 }
 
 } // namespace df0
 
-#endif
+#endif // DF0_OSHARED_H

@@ -11,8 +11,8 @@
 #define DF0_LOCAL_AI_LLAMA_RUNNER_FACTORY_H
 
 #include "ai_runner.h"
-#include "llama_runner.h"
-#include "llama_models.h" // IWYU pragma: export
+#include "ai/llama_cpp/inlined/runner.hpp"
+#include "ai/llama_cpp/models.hpp" // IWYU pragma: export
 #include "model_inference_config.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/core.hpp"
@@ -42,8 +42,8 @@ template<typename auditor_type>
 inline std::shared_ptr<df0::ai::ai_runner> make_default_runner(
     df0::audit::auditor_ref<auditor_type> auditor)
 {
-    return std::make_shared<df0::ai::llama::llama_runner<auditor_type>>(
-        default_config(df0::ai::llama::granite_model_path()),
+    return std::make_shared<df0::ai::llama_cpp::inlined::runner<auditor_type>>(
+        default_config(df0::ai::llama_cpp::granite_model_path()),
         auditor);
 }
 
@@ -60,7 +60,7 @@ inline std::shared_ptr<df0::ai::ai_runner> make_runner(
     const std::filesystem::path& model_path,
     df0::audit::auditor_ref<auditor_type> auditor)
 {
-    return std::make_shared<df0::ai::llama::llama_runner<auditor_type>>(
+    return std::make_shared<df0::ai::llama_cpp::inlined::runner<auditor_type>>(
         default_config(std::filesystem::path{model_path}),
         auditor);
 }
@@ -78,7 +78,7 @@ inline std::shared_ptr<df0::ai::ai_runner> make_runner(
     model_inference_config config,
     df0::audit::auditor_ref<auditor_type> auditor)
 {
-    return std::make_shared<df0::ai::llama::llama_runner<auditor_type>>(
+    return std::make_shared<df0::ai::llama_cpp::inlined::runner<auditor_type>>(
         std::move(config),
         auditor);
 }

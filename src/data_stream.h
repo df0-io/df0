@@ -10,7 +10,7 @@
 #ifndef DF0_DATA_STREAM_H
 #define DF0_DATA_STREAM_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <cstring>
 #include <stdio.h>
 #include <string>

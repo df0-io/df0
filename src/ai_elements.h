@@ -10,13 +10,12 @@
 #ifndef DF0_AI_ELEMENTS_H
 #define DF0_AI_ELEMENTS_H
 
-#include "ai_export.h"
 #include <vector>
 
 namespace df0::ai
 {
 
-struct DF0_AI_EXPORT embedding
+struct embedding
 {
   std::vector<double> values;
 };

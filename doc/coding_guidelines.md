@@ -86,9 +86,37 @@
 
 ### [DESIGN-DISPATCH-STATIC]
 
-**The Rule:** The SDK must strictly ban dynamic dispatch (`virtual` functions, raw function pointers, and type-erased wrappers like `std::function`). Polymorphic components (parsers, exporters) must be composed using Static Polymorphism (C++20 Concepts and Templates). Heterogeneous data must use tagged unions (e.g., `std::variant`).
+**The Rule:** The SDK must strictly ban dynamic dispatch for SDK-owned
+polymorphic components and public interfaces:
 
-**The Why:** Virtual functions and type-erased pointers (like `std::function`) force the CPU into indirect branch prediction misses, trigger hidden OS heap allocations, and block the compiler's inlining optimizer. By passing domain objects directly into templated pipelines, the compiler perfectly resolves dependencies via Argument-Dependent Lookup (ADL) at compile time. This natively provides zero-cost lazy evaluation without the need for mutable state or type-erasure.
+* `virtual` functions.
+* Raw function pointers used as composition or policy hooks.
+* Type-erased wrappers such as `std::function`.
+
+Polymorphic components (parsers, exporters) must be composed using Static
+Polymorphism (C++20 Concepts and Templates). Heterogeneous data must use
+tagged unions (e.g., `std::variant`).
+
+**Exception:** A private, non-template `outlined` implementation `.cpp`
+may use raw C function pointers and `void*` userdata when required to
+adapt to a third-party C ABI that mandates callbacks.
+
+Such callbacks must:
+
+1. Remain only inside the `outlined` `.cpp` quarantine.
+2. Never appear in installed public headers.
+3. Never become exported class methods or public constructor parameters.
+4. Never be used to compose DF-0-owned components or policies.
+5. Be translated at the DF-0 boundary into typed values, error codes,
+   `df0::expected`, or structured audit events before leaving the
+   outlined implementation.
+
+Examples include third-party log callbacks, allocator/deleter hooks mandated
+by C libraries, and other C ABI adapters. They may never be used to route
+raw third-party diagnostics or host-customizable allocator policy directly
+into DF-0 public APIs or `Audit`.
+
+**The Why:** Virtual functions and type-erased pointers (like `std::function`) force the CPU into indirect branch prediction misses, trigger hidden OS heap allocations, and block the compiler's inlining optimizer. By passing domain objects directly into templated pipelines, the compiler perfectly resolves dependencies via Argument-Dependent Lookup (ADL) at compile time. This natively provides zero-cost lazy evaluation without the need for mutable state or type-erasure. Raw C ABI callbacks are an unavoidable interop mechanism for many third-party libraries, but they are not a substitute for static polymorphism in SDK-owned architecture. Quarantining them behind the outlined boundary preserves both clean public headers and the compile-time polymorphism that gives DF-0 its deterministic inlining properties.
 
 ### [DESIGN-MACRO-BAN]
 
@@ -115,6 +143,136 @@
 **The Rule:** The SDK must provide composable mechanisms (allocator-aware components, decoupled parsers) without dictating application policy (memory topologies, threading models). We provide a zero-configuration default, but never lock the architecture.
 
 **The Why:** We do not know the host application's hardware constraints. An embedded edge device may require a single, statically allocated global memory pool, while a high-throughput cloud backend may demand isolated, thread-local allocators for every parsed document. Forcing a specific lifecycle policy locks out enterprise integrations.
+
+### [DESIGN-SELECTION-POLICY]
+
+**The Rule:** Any engineering choice that is not universally correct or
+incorrect across all supported targets is a policy decision, not an
+implementation detail.
+
+Examples include:
+
+* Inlined versus outlined boundaries for heavy algorithmic components.
+* Which third-party backend to use.
+* Cache/CPU/memory trade-offs.
+* Memory topology selection.
+* Microarchitectural default selection.
+
+For every such choice, the SDK must:
+
+1. Provide a safe, zero-configuration default.
+2. Make the choice overridable through a template parameter, a nested
+   namespace variant, or a runtime constructor argument, whichever is
+   most appropriate to the choice.
+3. Never require callers to state this policy merely to obtain a usable
+   component.
+
+A selectable choice must be a genuine deployment policy, not an internal
+implementation detail.
+
+Internal subcomponent calls and mechanical wiring must not become template
+parameters merely because a subcomponent has selectable variants. They may
+be selected implicitly by a profile-driven selector.
+
+For example, an `openai::chat` component may select its internal JSON and
+HTTP components through selectors without exposing each as an independent
+template parameter. Only the whole component's profile or explicit concrete
+choice is user-facing.
+
+**The Why:** The SDK author owns the mechanism; the host application
+author owns the deployment context. The host knows its hardware, its
+target customers, its cache budgets, and its dependency constraints. An
+SDK that hard-codes one chosen trade-off will be wrong for either edge
+or server deployments. Keeping the choice explicit but defaulted
+preserves both deterministic defaults and host sovereignty. This rule
+operationalizes `[DESIGN-POLICY-MECHANISM_FIRST]` and `[API-HOST-SOVEREIGNTY]`
+across memory, build, dependency, and microarchitecture decisions.
+
+### [DESIGN-FACADE-BOUNDARY]
+
+**The Rule:** A header-defined public template facade is justified only when
+it owns at least one of:
+
+1. Host-customizable template policy that cannot be expressed by the
+   outlined backend, such as `auditor_type`, `safety_level`, `Allocator`,
+   or a hardware profile selector.
+
+2. Non-trivial domain/pipeline logic beyond forwarding, such as tokenizer
+   orchestration, message sequencing, metadata assembly, or validation.
+
+3. Audit/telemetry behavior that depends on the host-chosen auditor.
+
+A facade must not be created only to forward to a single concrete backend
+call.
+
+A facade must not expose internal subcomponent types as independent
+template parameters. If subcomponent choice is genuine deployment policy,
+bundle it into an optional profile/context and select it implicitly.
+
+For host allocator policy across an outlined boundary, either keep the
+component header-defined, provide a finite explicit instantiation set
+selected by a profile, or pass a narrow non-owning callback interface
+required by the backend. Do not type-erase allocator or auditor policy
+merely to force arbitrary templates through a non-template `.cpp`
+bridge.
+
+**The Why:** Without a facade rule, the SDK produces either pointless
+forwarding wrappers or monolithic outlined components that cannot accept
+host policies. Restricting facades to true policy/behavior ownership keeps
+the boundary mechanical, preserves static polymorphism, and prevents
+combinatorial template explosion.
+
+### [DESIGN-HARDWARE-PROFILE-OPTIONAL]
+
+**The Rule:** A hardware profile may only be used as an optional
+default-selection layer under `[DESIGN-SELECTION-POLICY]`. It must
+never be a required template parameter on ordinary components, and it
+must never be required by a construction path that the caller cannot
+otherwise satisfy. Concrete backends must remain directly instantiable
+by users who wish to bypass profile selection entirely.
+
+The SDK provides a finite set of tested and profiled hardware profiles.
+Exactly one of them is the SDK-wide default profile.
+
+A component that supports profile selection must compile, work, and use
+a safe default when instantiated with that default profile. Explicit
+profile selection is optional.
+
+Hosts may provide their own additional hardware profiles. A custom
+profile must satisfy the same trait contract as SDK-provided profiles.
+It may only override trait values; it must never be required to obtain
+or use the default component.
+
+Profile-driven selection must be based on profile traits, never on
+matching a specific concrete profile type.
+
+A HardwareProfile is not a catalog of SDK components. It is a set of
+orthogonal hardware/policy traits.
+
+Component domains provide their own selectors, typically as defaulted
+aliases such as `df0::json::parser<Profile>`. The selector maps profile
+traits to the most appropriate concrete backend and microarchitectural
+variant.
+
+Adding a component or backend must not require modifying the
+HardwareProfile type. Concrete backend types remain directly
+instantiable.
+
+A HardwareProfile is a compile-time template-layer mechanism.
+
+It may be used only by header-defined template aliases/selectors such as:
+
+    df0::json::parser<Profile>
+
+It cannot select dependencies from inside a non-template outlined `.cpp`
+implementation.
+
+**The Why:** The host application is sovereign (`[API-HOST-SOVEREIGNTY]`).
+A hardware profile exists to save the host from re-deriving the obvious
+default, not to force the host to learn the SDK's internal enumeration
+of hardware. Requiring a profile turns an ergonomic helper into an
+inversion of the dependency direction that `[API-STATE-INJECTION]` was
+designed to prevent.
 
 ### [DESIGN-CONTEXT-TIERED]
 
@@ -193,6 +351,92 @@ When flow visibility is useful, emit only a non-sensitive indicator:
 ```
 
 **The Why:** The SDK dictates the *mechanism* (emitting type-safe events); the user's host application dictates the *policy*. By receiving raw C++ objects, the user can use zero-cost compile-time templates to route data to an Arena-backed container, serialize it to a JSON logger, or completely optimize it out of existence in Release builds via Dead Code Elimination. Restricting `Audit` from handling crashes ensures it remains decoupled from the low-level `SafetyPolicy`. Banning static logging ensures that all telemetry remains thread-local and lock-free, honoring the core dependency injection architecture. Audit sinks may write to local logs, files, or remote endpoints; raw secrets in audit context are a security and privacy risk independent of storage location.
+
+### [DESIGN-AUDIT-BOUNDARY]
+
+**The Rule:** Audit belongs only at meaningful public, policy, and recovery boundaries.
+
+Valid audit points:
+
+1. Entry into a public component operation, such as a parser, exporter,
+   transformer, or runner method.
+2. Successful completion of a major stage, such as document/page/part
+   completion, after a public operation has emitted its primary result.
+3. Non-fatal fallback decisions, such as undetected charset, missing
+   metadata, malformed header fallback, skipped unreadable record, or
+   optional feature degradation.
+4. Resource acquisition and teardown where visibility is useful, such as
+   model loading/teardown, archive opening, stream creation, or backend
+   initialization.
+5. Normalization and interpretation decisions that materially affect
+   output, such as selected codepage, detected MIME type, fallback
+   encoding, table/list mode, or OCR confidence threshold.
+6. Error paths that recover locally and continue processing, where the
+   error object is emitted separately as pipeline traffic.
+
+Invalid audit points:
+
+1. Mechanical internal helpers.
+2. Pure forwarding wrappers that add no behavior.
+3. Narrow outlined third-party backends where no host policy is available.
+4. Every loop iteration or token/character read.
+5. Ad-hoc debug markers such as "got here", "made it past X", or temporary
+   `std::cerr`/`printf` output.
+
+If a diagnostic proves useful in practice but does not fit one of the
+valid points above, do not keep it as an unexplained local entry. Either
+add it as a new explicitly listed valid scenario in this rule, or remove
+it. Audit instrumentation must never become a fossilized debug log that
+future maintainers cannot justify.
+
+Audit instrumentation must remain zero-cost with a stateless null auditor
+by depending on dead-code elimination. The audit callback must not be
+required to build expensive strings or dynamic state on the happy path.
+
+**The Why:** Without an explicit boundary rule, audit calls drift toward
+two equally bad failure modes: blanket instrumentation that taxes the
+happy path with per-token noise, and unexplained one-off entries that no
+maintainer can later justify or remove. Restricting audit to public,
+policy, and recovery boundaries keeps the signal-to-noise ratio high,
+preserves the deterministic happy path, and forces any new diagnostic to
+be either justified by this rule or removed. Separating placement
+(`[DESIGN-AUDIT-BOUNDARY]`) from mechanism (`[DESIGN-AUDIT-UNIFIED]`) lets
+the transport and secrets policy evolve independently of where telemetry
+is allowed to appear.
+
+### [DESIGN-THIRD-PARTY-LOGGING]
+
+**The Rule:** Raw third-party log output must never be forwarded directly
+into the DF-0 `Audit` mechanism.
+
+Outlined third-party backends must suppress or ignore third-party log
+callbacks by default. Such callbacks may be used only as private C ABI
+adapters inside the outlined `.cpp` quarantine, as allowed by
+`[DESIGN-DISPATCH-STATIC]`.
+
+DF-0 components must not use `stderr_redirection` or equivalent helpers to
+capture a third-party library's raw stderr/log output and forward it into
+`Audit`. Such output is still raw third-party text, even when passed through
+a generic redirection helper. It must be either suppressed inside the private
+outlined `.cpp` or translated into a typed DF-0 error/status before it may
+appear at the public facade.
+
+If a third-party message affects DF-0 behavior, the outlined backend must
+translate that condition into a typed DF-0 error, status, or structured
+exception. The public header-defined facade may then audit that typed event
+according to `[DESIGN-AUDIT-BOUNDARY]`.
+
+The original third-party text and severity level must remain private to
+the backend and must not become part of the public API or application
+telemetry contract. Verbose third-party logging may be enabled only
+through private, build-time, or locally scoped diagnostic switches.
+
+**The Why:** Third-party log text is unstable, library-specific, and
+untyped. Wiring it into `Audit` would couple host telemetry to third-party
+internals, make null-auditor dead-code elimination impossible, and create
+an ABI/logging policy leak from an outlined backend. Translating
+meaningful conditions into DF-0 typed events keeps both the public API and
+the audit stream deterministic, filterable, and version-independent.
 
 ### [DESIGN-SAFETY-POLICY_BASED]
 
@@ -352,9 +596,15 @@ auto err2 = memory_pipe();
 
 ### [API-DEPENDENCY-HIDDEN]
 
-**The Rule:** Public headers must never `#include` 3rd-party library headers.
+**The Rule:** Default installed public headers and default umbrella headers must never `#include` 3rd-party library headers.
 
-**The Why:** Including 3rd-party headers in public interfaces pollutes the user's global namespace and forces them to manage transitive dependencies.
+An explicit opt-in `inlined` backend header may include a 3rd-party header only when:
+
+1. That header is not reachable from default public umbrella headers.
+2. The dependency is enabled through an explicit vcpkg feature / CMake component.
+3. The component is not selected by a default `HardwareProfile`.
+
+**The Why:** Including 3rd-party headers in default public interfaces pollutes the user's global namespace and forces them to manage transitive dependencies. A narrow, explicitly opted-in exception permits true transparent proxies for header-only or template-heavy libraries while preserving clean default SDK consumption and dependency-graph isolation.
 
 ### [API-DOCUMENTATION-INLINE]
 
@@ -400,6 +650,120 @@ auto err2 = memory_pipe();
 
 **The Why:** This removes subjective debates about code placement. If code pollutes the user's environment, state, or compilation flags, it gets quarantined in a translation unit.
 
+### [BUILD-MICROARCH-BOUNDARY]
+
+**The Rule:** Large algorithmic components may provide multiple
+microarchitectural variants, typically named `inlined` and `outlined`.
+
+* `inlined` places the implementation in public headers.
+* `outlined` places it in a private `.cpp` using a noinline boundary
+  or Fast-PIMPL/opaque storage.
+
+The SDK must not create `inlined`/`outlined` variants speculatively.
+
+A variant may be introduced only when at least one concrete supported-target
+policy difference exists, such as runtime performance, instruction-cache
+pressure, third-party dependency exposure, build graph isolation, compile
+time, or binary size.
+
+The initial choice may be an engineering estimate, but it is provisional
+until validated by profiling. Default variants must be benchmarked by the
+SDK on representative workloads. User profiling may justify adding or
+changing variants later.
+
+The selected variant is a policy decision governed by
+`[DESIGN-SELECTION-POLICY]`. The SDK must provide a default variant,
+and may use an optional hardware profile or a nested namespace
+selection (e.g., `df0::json::boost_json::inlined::parser` versus
+`df0::json::boost_json::outlined::parser`) to choose it. Selection must
+never become a required argument on a component that a caller merely
+wants to use.
+
+A component's microarchitectural variant applies only to that component's
+own implementation. It does not dictate the variant of its dependencies.
+
+An `outlined` component may use an `inlined` dependency when that
+dependency is public-safe and the private `.cpp` can benefit from
+inlining. For example, `df0::openai::outlined::chat` may use
+`df0::json::inlined::serializer` internally without exposing the
+serializer header through the public installed API.
+
+Likewise, an `inlined` component may use an `outlined` opaque C backend.
+
+An `outlined` implementation must be a narrow mechanical bridge.
+
+It may be a concrete non-template class or a class with a fixed explicit
+instantiation set. It must not own host-customizable policy such as
+safety levels, auditor types, allocator selection, or hardware-profile
+dispatch.
+
+Public header-defined templates own that logic and call into the
+outlined bridge for fixed heavy or third-party operations.
+
+Dependency variant selection inside a non-template `outlined` `.cpp` is
+a fixed implementation decision.
+
+However, an `outlined` component may be a class template with a finite
+explicit instantiation set. In that case, the header may provide
+aliases/selectors that choose among the pre-instantiated variants based
+on a `HardwareProfile` or an explicit type.
+
+Arbitrary `HardwareProfile`s cannot create new variants; they may only
+select from the finite set compiled into the library. If arbitrary
+profile-driven instantiation is required, the component must be
+header-defined.
+
+When a component must let the user choose dependency variants by policy
+or HardwareProfile, that component must be a header-defined template or
+selector, not an `outlined` `.cpp` component.
+
+Dependency variants are selected independently according to
+`[DESIGN-SELECTION-POLICY]`, dependency inlining ROI, and
+`[API-DEPENDENCY-HIDDEN]`. Passing an overall profile must not force
+`outlined -> outlined` or `inlined -> inlined` coupling across every
+capability.
+
+A hardware profile used as a default-selection layer must therefore
+select each capability independently (e.g., `json::serializer ->
+native::inlined`, `http::client -> httplib::outlined`,
+`html::parser -> lexbor::outlined`) rather than apply a uniform
+`inlined` or `outlined` decision across every capability.
+
+For third-party libraries:
+
+* `outlined` is the default. It keeps the third-party dependency off
+  installed public headers and isolates the CMake/vcpkg graph.
+
+* `inlined` may be provided only as an explicit opt-in variant.
+
+* For opaque C-style libraries, `inlined` provides no optimizer value
+  and is omitted.
+
+* For header-only or template-heavy C++ libraries, an `inlined`
+  variant may justify direct third-party header exposure only when:
+
+  1. The variant is explicitly requested through a profile trait such as
+     `allows_transparent_dependencies = true`, or through an explicit
+     CMake feature/component.
+  2. The default public umbrella headers do not include the `inlined`
+     variant.
+  3. The third-party header is included only from the `inlined` header,
+     not from shared/default public headers.
+  4. The component links as `INTERFACE`, per
+     `[BUILD-COMPONENT-DEPENDENCY-VISIBILITY]`.
+
+If those conditions cannot be satisfied, only `outlined` is allowed.
+
+**The Why:** "Always inline" and "always outline" are both wrong
+answers for a universal edge toolkit. An embedded build with tight
+I-Cache budgets may prefer the outlined variant, while a
+shared-library build may be forced into it by the physical linkage of
+its 3rd-party dependency. Templating the choice preserves
+`[DESIGN-POLICY-MECHANISM_FIRST]` and keeps the algorithms themselves
+free of platform assumptions. Tying the choice to
+`[DESIGN-SELECTION-POLICY]` ensures the host remains sovereign over a
+decision that the SDK cannot make universally.
+
 ### [BUILD-FUTURE-MODULES]
 
 **The Rule:** Public headers must act as clean interfaces, completely devoid of macro pollution and transitive C-library includes.
@@ -422,11 +786,87 @@ auto err2 = memory_pipe();
 
 **The Why:** A strict mapping means developers never have to run search queries to find a file; the C++ type name is literally the file path. Banning prefixes forces proper C++ namespace usage and keeps identifiers clean.
 
+### [BUILD-LAYOUT-TAXONOMY]
+
+**The Rule:** Public namespaces follow the abstract hierarchy:
+
+```text
+df0::<domain>::<backend>::<microarchitectural_variant>::<capability>
+```
+
+Provider concepts live in a dedicated `concepts` sub-namespace:
+
+```text
+df0::<domain>::concepts::<concept>
+```
+
+Concrete backend and microarchitecture components live in their
+respective backend and variant namespaces. Capability names are simple
+nouns such as `parser`, `reader`, `exporter`, avoiding prefixed
+synonyms such as `parser_like`.
+
+The domain namespace (`df0::<domain>`) may contain only:
+
+1. Domain vocabulary types, such as enums, strong wrappers, and public
+   option/context structs.
+2. The `concepts` sub-namespace.
+3. Public aliases/selectors, such as:
+
+```text
+df0::json::parser<Profile>
+```
+
+Concrete backend implementations must not be declared directly in the
+domain namespace.
+
+DF-0's own internal implementation backend is named `native`.
+
+Examples:
+
+```text
+df0::xml::libxml2::outlined::reader
+df0::xml::native::inlined::reader
+df0::office::crypto::native::inlined::detector
+```
+
+**The Why:** A stable namespace taxonomy gives the physical directory
+tree a semantic anchor, keeps provider concepts discoverable
+independently of their backend, and prevents accidental pollution of
+parent namespaces by concrete implementation details. Explicitly
+bounding what may live in the domain root, and reserving `native` for
+DF-0's own implementation backend, prevents ambiguity about where DF-0
+code should live versus wrapped third-party backends. Domain-root
+concrete types (such as a legacy `df0::iwork_parser`) are transitional
+and must migrate to `df0::<domain>::native::<variant>` under an
+appropriate domain-level alias.
+
 ### [BUILD-LAYOUT-UMBRELLAS]
 
-**The Rule:** Internal implementations must be highly granular (one class, template, or functor per header file). However, the public API must hide this granular tree by providing Boost-style aggregate "umbrella" headers at the root of each domain (e.g., `src/content_type.hpp` simply includes all necessary internal content type detection headers).
+**The Rule:** Internal implementations must be highly granular (one class, template, or functor per header file). However, the public API must hide this granular tree by providing Boost-style aggregate "umbrella" headers at the root of each public namespace and, where useful, each public subdomain namespace.
 
-**The Why:** Granular internal headers guarantee fast, highly parallelized compile times and clean git commits. Umbrella headers provide excellent developer ergonomics, allowing end-users to consume entire modules with a single, clean `#include` statement without needing to understand our internal file tree.
+An umbrella header must physically mirror the namespace it exports.
+
+Examples:
+
+```text
+src/content_type.hpp
+src/ai.hpp
+src/ai/llama_cpp.hpp
+src/office_formats.hpp
+src/mail.hpp
+```
+
+An umbrella for namespace `df0::ai` must be located at `src/ai.hpp` and must include only public headers from the `src/ai/` subtree or public domain-level aliases.
+
+An umbrella for nested namespace `df0::ai::llama_cpp` must be located at `src/ai/llama_cpp.hpp` and include the public headers from `src/ai/llama_cpp/*`.
+
+It must not be named `src/ai_llama_cpp.hpp`, because underscores would encode namespace hierarchy into a filename, violating `[BUILD-LAYOUT-MAPPING]`.
+
+Feature-gated umbrellas must follow the same mapping. They may be included from a parent domain umbrella or from the SDK-wide root umbrella under explicit `#ifdef` feature guards.
+
+The top-level `src/df0.hpp` is the SDK-wide umbrella. It must include domain-level and feature-level umbrella headers, not individual implementation headers, except where a feature guard mandates a dedicated feature umbrella include.
+
+**The Why:** Granular internal headers guarantee fast, highly parallelized compile times and clean git commits. Umbrella headers provide excellent developer ergonomics, allowing end-users to consume entire modules with a single, clean `#include` statement without needing to understand our internal file tree. Physically mirroring the namespace hierarchy ensures that a user can predict the umbrella include path from the C++ namespace alone, prevents flat namespace-faking filenames, and keeps `df0.hpp` from becoming a hand-maintained catalog of implementation headers.
 
 ### [BUILD-HEADERS-RELATIVE_INCLUDES]
 
@@ -446,6 +886,48 @@ Example from a header in `src/audit/`:
 **The Rule:** The SDK must remain agnostic and build flawlessly as both a static library and a shared/dynamic library.
 
 **The Why:** Package managers like `vcpkg` dictate the build triplet. While static linking with LTO is optimal for our inlining goals, we cannot force the host application's architecture and must support standard shared boundaries.
+
+### [BUILD-COMPONENT-DEPENDENCY-VISIBILITY]
+
+**The Rule:** The SDK core must remain dependency-free. All optional
+third-party integrations must be mapped to vcpkg features and CMake
+components.
+
+- Outlined implementations link to third-party targets as `PRIVATE`.
+- Inlined implementations link as `INTERFACE`.
+
+This prevents optional dependencies from leaking into public include
+paths and enforces a pay-for-what-you-use distribution model.
+
+**The Why:** A universal edge toolkit is consumed with wildly different
+feature sets across embedded, mobile, and server deployments. Encoding
+each optional integration as an explicit vcpkg feature / CMake component
+with the correct linkage classification guarantees that a build that
+does not enable a feature never acquires its headers, its transitive
+dependencies, or its binary footprint. Linking `outlined` implementations
+as `PRIVATE` keeps third-party symbols out of the consumer's link line,
+while linking `inlined` implementations as `INTERFACE` correctly
+propagates the requirement when a header-inline code path actually needs
+it. Without this rule, a single optional dependency can silently become
+mandatory for every consumer.
+
+### [BUILD-INSTANTIATION-EXPLICIT]
+
+**The Rule:** For header-defined templates, public headers may declare
+`extern template class ...;` for default instantiations.
+
+The matching `.cpp` files define only those default instantiations.
+The SDK must not explicitly instantiate other auditor or safety-policy
+variants. Custom instantiations are compiled in the user's translation
+units.
+
+**The Why:** Restricting the library's explicit-instantiation matrix to
+its default audited and default-policy variants keeps the exported
+symbol surface minimal, prevents combinatorial template explosion in
+the shared library, and moves non-default instantiation code generation
+into the user's translation unit where it belongs. This preserves fast
+link times, small binary size, and full host sovereignty over which
+policy variants are actually produced.
 
 ## MEMORY (Allocation & Teardown)
 
@@ -663,7 +1145,7 @@ SDK business logic must not directly use `throw`, `try`, or `catch`. It must pus
 
 **The Why:** A zero-copy parser operating on raw byte spans and using custom Arena memory is mathematically fast, but structurally dangerous. The C++ compiler cannot statically verify lifetime bounds across injected Arenas. We must mandate dynamic instrumentation to mathematically prove the pipeline is safe from memory and concurrency defects.
 
-### [TEST-STATIC-ANALYSIS]
+### [TEST-ANALYSIS-STATIC]
 
 **The Rule:** The Continuous Integration (CI) pipeline must enforce automated static analysis as a strict gating mechanism on all code contributions. The analysis must be configured to statically detect lifetime/borrowing violations, enforce modern C++ idioms, and flag dead code or excessive cyclomatic complexity. The configuration profiles dictating these checks must be explicitly version-controlled alongside the codebase. Tooling choices (e.g., `clang-tidy`, `cppcheck`) may evolve, but the automated enforcement gate must remain absolute.
 
@@ -681,7 +1163,7 @@ SDK business logic must not directly use `throw`, `try`, or `catch`. It must pus
 
 **The Why:** Wall-clock time fluctuates wildly in shared cloud CI environments, causing flaky tests. Instruction counting is mathematically deterministic. Comparing against hardcoded constants ensures performance tests act exactly like functional unit tests, preventing O(N2) regressions without false positives.
 
-### [TEST-HOSTILE-FUZZING]
+### [TEST-FUZZING-HOSTILE]
 
 **The Rule:** The CI pipeline must integrate continuous fuzzing (e.g., `libFuzzer`, `AFL++`) targeting all public parser entry points that consume untrusted payloads. Fuzz targets must run with Memory and Undefined Behavior sanitizers enabled.
 

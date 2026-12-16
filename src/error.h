@@ -10,7 +10,7 @@
 #ifndef DF0_ERROR_H
 #define DF0_ERROR_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "diagnostic_context.h" // IWYU pragma: keep
 #include <exception>
 #include <typeinfo>

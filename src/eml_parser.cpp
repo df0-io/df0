@@ -26,9 +26,9 @@
 #include <iostream>
 #include "audit/auditor_ref.hpp"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include "named.h"
 #include <mailio/message.hpp>
 #include <mailio/mime.hpp>
@@ -284,8 +284,7 @@ struct pimpl_impl<eml_parser<auditor_type>>
 
 template<typename auditor_type>
 eml_parser<auditor_type>::eml_parser(audit::auditor_ref<auditor_type> auditor)
-	: with_pimpl<eml_parser<auditor_type>>(auditor),
-	  audit::with_auditor<auditor_type>(auditor)
+	: with_pimpl<eml_parser<auditor_type>>(auditor)
 {}
 
 namespace
@@ -646,7 +645,7 @@ continuation eml_parser<auditor_type>::operator()(
 	message_ptr msg,
 	const message_callbacks& emit_message)
 {
-	audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
+	audit::scope audit_scope{impl().auditor(), [&]{ return "msg"_v = msg; }};
 	if (!msg->is<data_source>())
 		return emit_message(std::move(msg));
 
@@ -656,7 +655,7 @@ continuation eml_parser<auditor_type>::operator()(
 	if (!data.has_highest_confidence_mime_type_in(supported_mime_types))
 		return emit_message(std::move(msg));
 
-	audit::entry(auditor(), audit::no_context);
+	audit::entry(impl().auditor(), audit::no_context);
 	try
 	{
 		message_counters counters;
@@ -665,12 +664,12 @@ continuation eml_parser<auditor_type>::operator()(
 		mailio::message mime_entity = parse_message(
 			data,
 			[emit_message](std::exception_ptr e) { emit_message(std::move(e)); },
-			auditor());
+			impl().auditor());
 		emit_message(document::document
 			{
 				.metadata = [&mime_entity, this]()
 				{
-					return metaData(mime_entity, auditor());
+					return metaData(mime_entity, impl().auditor());
 				}
 			});
 		impl().extractPlainText(mime_entity);
@@ -742,7 +741,7 @@ attributes::metadata metaData(
 
 } // anonymous namespace
 
-template class DF0_MAIL_EXPORT eml_parser<df0::audit::null_auditor>;
-template class DF0_MAIL_EXPORT eml_parser<df0::audit::json_stream_auditor>;
+template class eml_parser<df0::audit::null_auditor>;
+template class eml_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

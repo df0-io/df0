@@ -10,7 +10,7 @@
 #ifndef DF0_AI_FIND_H
 #define DF0_AI_FIND_H
 
-#include "ai_export.h"
+#include "df0/ai/export.hpp"
 #include "model_chain_element.h"
 
 namespace df0::ai

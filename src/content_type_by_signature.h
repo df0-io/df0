@@ -11,7 +11,7 @@
 #define DF0_CONTENT_TYPE_BY_SIGNATURE_H
 
 #include "pipeline/element_base.hpp"
-#include "content_type_export.h"
+#include "df0/content_type/export.hpp"
 #include "data_source.h"
 #include "pimpl.h"
 #include "document_elements.h"

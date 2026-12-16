@@ -10,7 +10,7 @@
 #ifndef DF0_AI_RUNNER_H
 #define DF0_AI_RUNNER_H
 
-#include "ai_export.h"
+#include "df0/ai/export.hpp"
 #include <stdexcept>
 #include <string>
 #include <vector>

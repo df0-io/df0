@@ -16,9 +16,9 @@
 #include "error_tags.h"
 #include "audit/auditor_ref.hpp"
 #include "audit/entry.hpp"
-#include "audit/json_stream_auditor.hpp"
 #include "audit/scope.hpp"
 #include "audit/with_auditor.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include "named.h"
 #include "make_error.h"
 #include <leptonica/allheaders.h>
@@ -33,6 +33,7 @@
 #include <pdfium/fpdf_text.h>
 #include <pdfium/fpdf_edit.h>
 #include "serialization_data_source.h" // IWYU pragma: keep
+#include "serialization_message.h" // IWYU pragma: keep
 #include <set>
 #include <stack>
 #include <stdlib.h>
@@ -673,8 +674,7 @@ struct pimpl_impl<pdf_parser<auditor_type>>
 
 template<typename auditor_type>
 pdf_parser<auditor_type>::pdf_parser(audit::auditor_ref<auditor_type> auditor)
-	: with_pimpl<pdf_parser<auditor_type>>(auditor),
-	  audit::with_auditor<auditor_type>(auditor)
+	: with_pimpl<pdf_parser<auditor_type>>(auditor)
 {
 }
 
@@ -711,6 +711,8 @@ void pimpl_impl<pdf_parser<auditor_type>>::parse(const data_source& data, const 
 template<typename auditor_type>
 continuation pdf_parser<auditor_type>::operator()(message_ptr msg, const message_callbacks& emit_message)
 {
+	audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
+
 	if (!msg->is<data_source>())
 		return emit_message(std::move(msg));
 
@@ -731,7 +733,13 @@ continuation pdf_parser<auditor_type>::operator()(message_ptr msg, const message
 	return continuation::proceed;
 }
 
-template class DF0_PDF_EXPORT pdf_parser<df0::audit::null_auditor>;
-template class DF0_PDF_EXPORT pdf_parser<df0::audit::json_stream_auditor>;
+template<typename auditor_type>
+audit::auditor_ref<auditor_type> pdf_parser<auditor_type>::auditor()
+{
+	return impl().auditor();
+}
+
+template class pdf_parser<df0::audit::null_auditor>;
+template class pdf_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0

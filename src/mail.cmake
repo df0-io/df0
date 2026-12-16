@@ -1,4 +1,6 @@
-add_library(df0_mail SHARED eml_parser.cpp pst_parser.cpp)
+add_library(df0_mail SHARED
+    eml_parser.cpp
+    pst_parser.cpp)
 
 find_library(bfio bfio REQUIRED)
 find_library(pff pff REQUIRED)
@@ -11,5 +13,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_mail EXPORT_FILE_NAME mail_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/mail_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/mail")
+generate_export_header(df0_mail EXPORT_FILE_NAME generated/df0/mail/export.hpp)
+
+target_include_directories(df0_mail PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/mail/export.hpp
+    DESTINATION include/df0/mail
+)

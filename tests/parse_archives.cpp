@@ -14,7 +14,7 @@ int main(int argc, char* argv[])
   using namespace df0;
   try
   {
-    std::filesystem::path("test.zip") | content_type::detector{} | archives_parser{} | office_formats_parser{} | ocr_parser{} | plain_text_exporter() | std::cout;
+    std::filesystem::path("test.zip") | content_type::detector{} | archive::parser{} | office_formats_parser{} | ocr_parser{} | plain_text_exporter() | std::cout;
   }
   catch (const std::exception& e)
   {

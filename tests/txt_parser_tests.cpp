@@ -8,19 +8,19 @@
 /**************************************************************************/
 
 #include "message_matchers.h"
-#include "txt_parser.h"
+#include "plain_text/parser.hpp"
 #include "pipeline/input_element.hpp"
 #include "pipeline/output_element.hpp"
 
 using namespace df0;
 using namespace testing;
 
-TEST(txt_parser, lines)
+TEST(plain_text_parser, lines)
 {
     std::vector<message_ptr> msgs;
     std::string test_input {"Line ends with LF\nLine ends with CR\rLine ends with CRLF\r\nLine without EOL"};
     df0::data_source{test_input, mime_type{"text/plain"}, confidence::highest} |
-        txt_parser{} | msgs;
+        plain_text::parser{} | msgs;
     ASSERT_THAT(msgs, ElementsAre(
         MessagePtrWith<document::document>(_),
         MessagePtrWith<document::paragraph>(_),
@@ -37,7 +37,7 @@ TEST(txt_parser, lines)
     
     msgs.clear();
     df0::data_source{test_input, mime_type{"text/plain"}, confidence::highest} |
-        txt_parser{parse_paragraphs{true}, parse_lines{false}} | msgs;
+        plain_text::parser{parse_paragraphs{true}, parse_lines{false}} | msgs;
     ASSERT_THAT(msgs, ElementsAre(
         MessagePtrWith<document::document>(_),
         MessagePtrWith<document::paragraph>(_),
@@ -54,7 +54,7 @@ TEST(txt_parser, lines)
     
     msgs.clear();
     df0::data_source{test_input, mime_type{"text/plain"}, confidence::highest} |
-        txt_parser{parse_paragraphs{false}, parse_lines{false}} | msgs;
+        plain_text::parser{parse_paragraphs{false}, parse_lines{false}} | msgs;
     ASSERT_THAT(msgs, ElementsAre(
         MessagePtrWith<document::document>(_),
         MessagePtrWith<document::text>(Field(&document::text::text, StrEq(test_input))),
@@ -62,13 +62,13 @@ TEST(txt_parser, lines)
     ));
 }
 
-TEST(txt_parser, paragraphs)
+TEST(plain_text_parser, paragraphs)
 {
     std::vector<message_ptr> msgs;
     df0::data_source{
             std::string{"Paragraph 1 Line 1\nParagraph 1 Line 2\n\nParagraph 2 Line 1"},
             mime_type{"text/plain"}, confidence::highest} |
-        txt_parser{} | msgs;
+        plain_text::parser{} | msgs;
     ASSERT_THAT(msgs, ElementsAre(
         MessagePtrWith<document::document>(_),
         MessagePtrWith<document::paragraph>(_),
@@ -84,7 +84,7 @@ TEST(txt_parser, paragraphs)
     
     msgs.clear();
     df0::data_source{std::string{"\nLine\n"}, mime_type{"text/plain"}, confidence::highest} |
-        txt_parser{} | msgs;
+        plain_text::parser{} | msgs;
     ASSERT_THAT(msgs, ElementsAre(
         MessagePtrWith<document::document>(_),
         MessagePtrWith<document::paragraph>(_),
@@ -97,7 +97,7 @@ TEST(txt_parser, paragraphs)
     
     msgs.clear();
     df0::data_source{std::string{"\nLine\n"}, mime_type{"text/plain"}, confidence::highest} |
-        txt_parser{parse_paragraphs{false}} | msgs;
+        plain_text::parser{parse_paragraphs{false}} | msgs;
     ASSERT_THAT(msgs, ElementsAre(
         MessagePtrWith<document::document>(_),
         MessagePtrWith<document::break_line>(_),

@@ -159,7 +159,7 @@ Additionally, the SDK provides functionality to convert a MIME type back to a fi
 
 - **Equipped with a high-grade, scriptable, and trainable local OCR** that has LSTM neural networks-based character recognition OCR capabilities in more than 100 languages and multiple languages in single picture.
 
-- HTTP::post transformer: Facilitate **seamless communication with external HTTP APIs or services**, enabling data exchange and integration with external systems.
+- `http::post` transformer: Facilitate **seamless communication with external HTTP APIs or services**, enabling data exchange and integration with external systems.
 
 - HTTP Server: **Host your own data processing pipelines as HTTP services easily**. The built-in `http::server` allows you to expose any processing pipeline as an HTTP endpoint, enabling you to build powerful microservices for data processing.
 
@@ -299,7 +299,7 @@ Every object in the chain is a pipeline element with a compile-time role:
 
 When connected with `operator|`, each element receives messages and can emit further messages. The pipeline is inspired by C++20 ranges and value-oriented data processing.
 
-Callables can be attached directly as transformers. They are automatically wrapped by `pipeline::function_transformer`, while concrete steps remain noun-style objects such as `plain_text_exporter{}` or `pdf_parser{}`.
+Callables can be attached directly as transformers. They are automatically wrapped by `pipeline::function_transformer`, while concrete steps remain noun-style objects such as `plain_text_exporter{}` or `pdf::parser{}`.
 
 ### Message-driven information flow
 
@@ -400,7 +400,7 @@ ensure(out_stream.str()).contains("Data processing refers to the activities");
 Parse all files in any format inside archives (ZIP, TAR, RAR, GZ, BZ2, XZ) recursively:
 
 ```cpp
-std::filesystem::path("test.zip") | content_type::detector{} | archives_parser{} | office_formats_parser{} | ocr_parser{} | plain_text_exporter() | std::cout;
+std::filesystem::path("test.zip") | content_type::detector{} | archive::parser{} | office_formats_parser{} | ocr_parser{} | plain_text_exporter() | std::cout;
 ```
 [Full example](https://docs.df0.io/en/latest/parse_archives_8cpp-example.html)
 
@@ -938,17 +938,17 @@ In addition to `std::nested_exception`, `std::exception_ptr`, and `std::throw_wi
 Context values are type-safe, meaning any type, including custom types, can be used in the context value. The context is built from original C++ types, and context objects can be accessed during the error handling process.
 
 The [errors::impl](https://docs.df0.io/en/latest/structdf0_1_1errors_1_1impl.html) structure template provides an implementation of the context value mechanism, including support for custom types. It is recommended to use the `make_error` macro for construction:  
-`throw make_error(custom_type_value);`.
+`throw DF0_MAKE_ERROR(custom_type_value);`.
 
 The [errors::base](https://docs.df0.io/en/latest/structdf0_1_1errors_1_1base.html) structure provides a base class for all error types for easy error handling:  
 `catch (const df0::errors::base& e) { ... }`.
 
 #### Embedded context variable names and triggering expressions
 
-Error contexts include stringified context variable names and triggering C++ expressions, providing valuable information for diagnosing and handling errors via `make_error` and `throw_if` macros.
+Error contexts include stringified context variable names and triggering C++ expressions, providing valuable information for diagnosing and handling errors via `DF0_MAKE_ERROR` and `DF0_THROW_IF` macros.
 
 For example:  
-`throw_if(x < 0 || y < 0, x, y)` gives, on failure, an exception chain with `std::make_pair("triggering_expression", "x < 0 || y < 0")`, `std::make_pair("x", x)`, and `std::make_pair("y", y)`.
+`DF0_THROW_IF(x < 0 || y < 0, x, y)` gives, on failure, an exception chain with `std::make_pair("triggering_expression", "x < 0 || y < 0")`, `std::make_pair("x", x)`, and `std::make_pair("y", y)`.
 
 #### Categorized and tagged errors
 
@@ -1001,8 +1001,8 @@ Error: "triggering_condition: impl().ArchiveFile == NULL"
 in void df0::zip_reader::open()
 at /home/john/work/df0/src/zip_reader.cpp:146
 with context "Could not open zip archive"
-wrapping at: void df0::pimpl_impl<df0::xlsb_parser>::parse(const df0::data_source&, const df0::message_callbacks&)
-at /home/john/work/df0/src/xlsb_parser.cpp:700
+wrapping at: void df0::xlsb::native::inlined::parser<df0::audit::null_auditor>::parse(const df0::data_source&, const df0::message_callbacks&)
+at /home/john/work/df0/src/xlsb/native/inlined/parser.hpp:700
 with context "file encrypted error tag"
 with context "Microsoft Office Document Cryptography"
 ```

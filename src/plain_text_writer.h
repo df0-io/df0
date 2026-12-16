@@ -10,7 +10,7 @@
 #ifndef DF0_PLAIN_TEXT_WRITER_H
 #define DF0_PLAIN_TEXT_WRITER_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <array>
 #include <functional>
 #include <iomanip>

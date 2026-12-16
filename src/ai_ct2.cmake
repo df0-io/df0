@@ -1,28 +1,25 @@
 
 message(STATUS "DF0_CT2 enabled: Building CT2 backend.")
 
-add_library(df0_ai_ct2 SHARED ct2_runner.cpp tokenizer.cpp)
+add_library(df0_ai_ct2 SHARED
+    ai/ct2/ctranslate2/outlined/backend.cpp)
 
 target_compile_definitions(df0_ai_ct2 PUBLIC DF0_CT2)
 
 find_package(Boost REQUIRED COMPONENTS filesystem system json)
 find_package(ctranslate2 CONFIG REQUIRED)
-find_library(sentencepiece_LIBRARIES sentencepiece REQUIRED)
 
-if(MSVC)
-    find_package(absl CONFIG REQUIRED)
-    list(APPEND sentencepiece_LIBRARIES
-        absl::strings
-        absl::flags
-        absl::flags_parse
-        absl::log
-        absl::check)
-
-    find_package(protobuf CONFIG REQUIRED)
-    list(APPEND sentencepiece_LIBRARIES protobuf::libprotobuf-lite)
-endif()
-
-target_link_libraries(df0_ai_ct2 PRIVATE df0_core df0_ai Boost::filesystem Boost::system Boost::json CTranslate2::ctranslate2 ${sentencepiece_LIBRARIES})
+target_link_libraries(df0_ai_ct2
+    PRIVATE
+        df0_core
+        df0_ai
+        Boost::filesystem
+        Boost::system
+        Boost::json
+        CTranslate2::ctranslate2
+    PUBLIC
+        df0_tokenization
+)
 
 df0_find_resource(FLAN_T5_FULL_PATH REL_PATH "flan-t5-large-ct2-int8" REQUIRED)
 df0_target_resources(df0_ai_ct2 "flan-t5-large-ct2-int8" SOURCE "${FLAN_T5_FULL_PATH}")
@@ -36,16 +33,21 @@ endif()
 
 include(GenerateExportHeader)
 
-generate_export_header(df0_ai_ct2 EXPORT_FILE_NAME ai_ct2_export.h)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai/ct2")
+
+generate_export_header(
+    df0_ai_ct2
+    EXPORT_FILE_NAME generated/df0/ai/ct2/export.hpp
+)
 
 target_include_directories(df0_ai_ct2 PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
-    $<INSTALL_INTERFACE:include/df0>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
+    $<INSTALL_INTERFACE:include>
 )
 
 install(TARGETS df0_ai_ct2 EXPORT df0_targets)
 
 install(FILES
-    ${CMAKE_CURRENT_BINARY_DIR}/ai_ct2_export.h
-    DESTINATION include/df0
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai/ct2/export.hpp
+    DESTINATION include/df0/ai/ct2
 )

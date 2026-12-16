@@ -11,11 +11,16 @@
 #define DF0_HTML_EXPORTER_H
 
 #include "pipeline/element_base.hpp"
-#include "html_export.h"
-#include "pimpl.h"
+#include "df0/html/export.hpp"
 #include "audit/auditor_ref.hpp"
 #include "audit/with_auditor.hpp"
+#include "document_elements.h"
+#include "html_writer.h"
+#include "audit/scope.hpp"
+#include "throw_if.h"
 #include <concepts>
+#include <memory>
+#include <sstream>
 
 namespace df0
 {
@@ -24,9 +29,8 @@ namespace df0
  * @brief Exports data to HTML format.
  */
 template<typename auditor_type = audit::null_auditor>
-class DF0_HTML_EXPORT html_exporter
+class html_exporter
     : public pipeline::transformer_element<html_exporter<auditor_type>>,
-      public with_pimpl<html_exporter<auditor_type>>,
       private audit::with_auditor<auditor_type>
 {
 public:
@@ -48,14 +52,46 @@ public:
   continuation operator()(message_ptr msg, const message_callbacks& emit_message);
 
 private:
-  using with_pimpl<html_exporter<auditor_type>>::impl;
   using audit::with_auditor<auditor_type>::auditor;
 
-  friend pimpl_impl<html_exporter<auditor_type>>;
+  std::shared_ptr<std::stringstream> m_stream;
+  html_writer m_writer;
+  int m_nested_docs_level = 0;
 };
 
 // Deduction guide for CTAD
 html_exporter() -> html_exporter<audit::null_auditor>;
+
+template<typename auditor_type>
+html_exporter<auditor_type>::html_exporter(audit::auditor_ref<auditor_type> auditor)
+	: audit::with_auditor<auditor_type>(auditor)
+{}
+
+template<typename auditor_type>
+continuation html_exporter<auditor_type>::operator()(message_ptr msg, const message_callbacks& emit_message)
+{
+	audit::scope audit_scope{auditor(), [&]{ return "msg"_v = msg; }};
+	if (msg->is<std::exception_ptr>())
+		return emit_message(std::move(msg));
+	if (msg->is<document::document>() || !m_stream)
+	{
+		++m_nested_docs_level;
+		if (m_nested_docs_level == 1)
+			m_stream = std::make_shared<std::stringstream>();
+	}
+	m_writer.write_to(msg, *m_stream);
+	if (msg->is<document::close_document>())
+	{
+		DF0_THROW_IF(m_nested_docs_level <= 0, errors::program_logic{});
+		--m_nested_docs_level;
+		if (m_nested_docs_level == 0)
+		{
+			emit_message(data_source{seekable_stream_ptr{m_stream}});
+			m_stream.reset();
+		}
+	}
+	return continuation::proceed;
+}
 
 } // namespace df0
 

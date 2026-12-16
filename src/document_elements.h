@@ -11,7 +11,7 @@
 #define DF0_DOCUMENT_ELEMENTS_H
 
 #include "attributes.h"
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "data_source.h"
 #include "message.h"
 #include <functional>

@@ -10,12 +10,12 @@
 #ifndef DF0_EML_PARSER_H
 #define DF0_EML_PARSER_H
 
-#include "mail_export.h"
+#include "df0/mail/export.hpp"
 
 #include "pipeline/element_base.hpp"
 #include "pimpl.h"
 #include "audit/auditor_ref.hpp"
-#include "audit/with_auditor.hpp"
+#include "audit/json_stream_auditor.hpp"
 #include <concepts>
 
 namespace df0
@@ -24,12 +24,10 @@ namespace df0
 template<typename auditor_type = audit::null_auditor>
 class DF0_MAIL_EXPORT eml_parser
     : public pipeline::transformer_element<eml_parser<auditor_type>>,
-      public with_pimpl<eml_parser<auditor_type>>,
-      private audit::with_auditor<auditor_type>
+      public with_pimpl<eml_parser<auditor_type>>
 {
 	private:
 		using with_pimpl<eml_parser<auditor_type>>::impl;
-		using audit::with_auditor<auditor_type>::auditor;
 		friend pimpl_impl<eml_parser<auditor_type>>;
 
 	public:
@@ -53,6 +51,9 @@ class DF0_MAIL_EXPORT eml_parser
 
 // Deduction guide for CTAD
 eml_parser() -> eml_parser<audit::null_auditor>;
+
+extern template class DF0_MAIL_EXPORT eml_parser<df0::audit::null_auditor>;
+extern template class DF0_MAIL_EXPORT eml_parser<df0::audit::json_stream_auditor>;
 
 } // namespace df0
 

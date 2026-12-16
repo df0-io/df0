@@ -15,7 +15,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
-#include "core_export.h"
+#include "df0/export.hpp"
 
 namespace df0::detail::minizip
 {

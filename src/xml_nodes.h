@@ -16,7 +16,7 @@
 #include "sentinel.h"
 #include "xml_node_ref.h"
 #include "xml_iterator_state.h"
-#include "xml_reader.h"
+#include "xml/reader.h"
 
 namespace df0::xml
 {

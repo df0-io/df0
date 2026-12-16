@@ -72,7 +72,7 @@ int main()
     // Perform file type determination on all files within a zip and selectively performing document conversion based on the returned file types
     std::filesystem::path{"test.zip"} |
     content_type::detector{} |
-    archives_parser{} |
+    archive::parser{} |
     [](message_ptr msg, const message_callbacks& emit_message)
     {
       if (!msg->is<data_source>())
@@ -91,8 +91,8 @@ int main()
     // ... or
     std::filesystem::path{"test.zip"} |
     content_type::detector{} |
-    archives_parser{} |
-    doc_parser{} | // other formats will be skipped
+    archive::parser{} |
+    doc::parser{} | // other formats will be skipped
     plain_text_exporter() | out_stream;
     ensure(out_stream.str()) == expected_output_2;
   }

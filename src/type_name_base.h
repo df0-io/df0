@@ -10,7 +10,7 @@
 #ifndef DF0_TYPE_NAME_BASE_H
 #define DF0_TYPE_NAME_BASE_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <string>
 #include <type_traits>
 #include <typeindex>

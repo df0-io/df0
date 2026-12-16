@@ -10,7 +10,7 @@
 #ifndef DF0_BASE64_H
 #define DF0_BASE64_H
 
-#include "base64_export.h"
+#include "df0/base64/export.hpp"
 #include <span>
 #include <string>
 #include <vector>

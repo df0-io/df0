@@ -10,7 +10,7 @@
 #ifndef DF0_COSINE_SIMILARITY_H
 #define DF0_COSINE_SIMILARITY_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <cmath>
 #include <vector>
 #include "error_tags.h"

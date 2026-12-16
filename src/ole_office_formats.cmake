@@ -1,13 +1,12 @@
 add_library(df0_ole_office_formats SHARED
-    doc_parser.cpp
-    ppt_parser.cpp
-    xls_parser.cpp)
+    doc/wv2/outlined/reader.cpp)
 
-target_link_libraries(df0_ole_office_formats PRIVATE
-    df0_wv2
-    df0_core
-    df0_ole_utils
-    df0_audit)
+target_link_libraries(df0_ole_office_formats
+    PUBLIC
+        df0_audit
+    PRIVATE
+        df0_wv2
+        df0_core)
 
 install(TARGETS df0_ole_office_formats EXPORT df0_targets)
 if(MSVC)
@@ -15,5 +14,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_ole_office_formats EXPORT_FILE_NAME ole_office_formats_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/ole_office_formats_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ole_office_formats")
+generate_export_header(df0_ole_office_formats EXPORT_FILE_NAME generated/df0/ole_office_formats/export.hpp)
+
+target_include_directories(df0_ole_office_formats PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ole_office_formats/export.hpp
+    DESTINATION include/df0/ole_office_formats
+)

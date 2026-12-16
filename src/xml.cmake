@@ -1,7 +1,6 @@
 add_library(df0_xml SHARED
     xml_fixer.cpp
-    xml_reader.cpp
-    xml_parser.cpp)
+    xml/libxml2/outlined/reader.cpp)
 
 find_package(LibXml2 REQUIRED)
 find_package(Boost REQUIRED COMPONENTS algorithm)
@@ -14,5 +13,14 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_xml EXPORT_FILE_NAME xml_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/xml_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/xml")
+generate_export_header(df0_xml EXPORT_FILE_NAME generated/df0/xml/export.hpp)
+
+target_include_directories(df0_xml PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
+    $<INSTALL_INTERFACE:include>)
+
+install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/xml/export.hpp
+    DESTINATION include/df0/xml
+)

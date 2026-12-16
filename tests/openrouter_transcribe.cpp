@@ -1,5 +1,4 @@
 #include "df0.hpp"
-#include "openrouter_transcribe.h"
 #include <iostream>
 #include <sstream>
 int main(int argc, char* argv[])

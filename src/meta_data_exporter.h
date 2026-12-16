@@ -11,7 +11,7 @@
 #define DF0_META_DATA_EXPORTER_H
 
 #include "pipeline/element_base.hpp"
-#include "core_export.h"
+#include "df0/export.hpp"
 #include <concepts>
 #include <memory>
 #include <sstream>

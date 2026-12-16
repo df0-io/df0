@@ -62,10 +62,11 @@ DF0_CORE_EXPORT std::string convert(state& st, std::string_view input)
     const char* inptr = input.data();
     size_t inbytesleft = input.size();
 
-    // Reset converter to its initial shift state.
-    ::iconv(descriptor, nullptr, nullptr, nullptr, nullptr);
-
-    size_t output_size = input.size() * 2;
+    // Start with enough capacity for common single-byte to UTF-8
+    // conversions. The +16 headroom covers stateful encoder output and
+    // avoids E2BIG for very small inputs. The buffer grows if iconv
+    // reports it needs more space.
+    size_t output_size = input.size() * 4 + 16;
     std::string output(output_size, '\0');
     size_t total_written = 0;
 
@@ -82,6 +83,7 @@ DF0_CORE_EXPORT std::string convert(state& st, std::string_view input)
             if (errno == E2BIG)
             {
                 output.resize(output.size() * 2);
+                continue;
             }
             else
             {
@@ -89,6 +91,12 @@ DF0_CORE_EXPORT std::string convert(state& st, std::string_view input)
             }
         }
     }
+
+    // Flush any remaining conversion state for this input chunk.
+    char* outptr = output.data() + total_written;
+    size_t outbytesleft = output.size() - total_written;
+    ::iconv(descriptor, nullptr, nullptr, &outptr, &outbytesleft);
+    total_written = output.size() - outbytesleft;
 
     output.resize(total_written);
     return output;

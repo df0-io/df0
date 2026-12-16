@@ -12,7 +12,7 @@
 
 #include "pimpl.h"
 #include <string>
-#include "xml_export.h"
+#include "df0/xml/export.hpp"
 
 namespace df0
 {

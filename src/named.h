@@ -93,7 +93,7 @@ namespace df0::named
         const std::string_view name;
 
         template <typename T>
-        [[nodiscard]] constexpr auto operator=(T&& val) const noexcept(noexcept(value<std::decay_t<T>>{name, std::forward<T>(val)}))
+        constexpr auto operator=(T&& val) const noexcept(noexcept(value<std::decay_t<T>>{name, std::forward<T>(val)}))
         {
             return value<std::decay_t<T>>{name, std::forward<T>(val)};
         }

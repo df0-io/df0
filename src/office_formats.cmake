@@ -1,6 +1,6 @@
 set(EMPTY_SOURCE ${CMAKE_CURRENT_BINARY_DIR}/office_formats_empty.cpp)
 file(GENERATE OUTPUT ${EMPTY_SOURCE} CONTENT "
-	#include \"office_formats_export.h\"
+	#include \"df0/office_formats/export.hpp\"
 	namespace df0
 	{
 		DF0_OFFICE_FORMATS_EXPORT void dummy() {}
@@ -26,5 +26,9 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_office_formats EXPORT_FILE_NAME office_formats_export.h)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/office_formats_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/office_formats")
+generate_export_header(df0_office_formats EXPORT_FILE_NAME generated/df0/office_formats/export.hpp)
+
+target_include_directories(df0_office_formats PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
+    $<INSTALL_INTERFACE:include>)

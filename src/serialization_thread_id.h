@@ -10,7 +10,7 @@
 #ifndef DF0_SERIALIZATION_THREAD_ID_H
 #define DF0_SERIALIZATION_THREAD_ID_H
 
-#include "core_export.h"
+#include "df0/export.hpp"
 #include "serialization_base.h"
 #include <sstream>
 #include <thread>

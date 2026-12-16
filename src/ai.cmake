@@ -1,5 +1,5 @@
 
-add_library(df0_ai SHARED model_chain_element.cpp ai_summarize.cpp ai_translate.cpp ai_embed.cpp ai_task.cpp ai_find.cpp ai_detect_sentiment.cpp)
+add_library(df0_ai SHARED model_chain_element.cpp ai_summarize.cpp ai_translate.cpp ai_task.cpp ai_find.cpp ai_detect_sentiment.cpp)
 
 target_link_libraries(df0_ai PUBLIC df0_core)
 
@@ -19,6 +19,7 @@ if(MSVC)
 endif()
 
 include(GenerateExportHeader)
-generate_export_header(df0_ai EXPORT_FILE_NAME ai_export.h)
-target_include_directories(df0_ai PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/ai_export.h DESTINATION include/df0)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai")
+generate_export_header(df0_ai EXPORT_FILE_NAME generated/df0/ai/export.hpp)
+target_include_directories(df0_ai PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/df0/ai/export.hpp DESTINATION include/df0/ai)
