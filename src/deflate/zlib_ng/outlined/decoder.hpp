@@ -13,9 +13,9 @@
 #include "df0/export.hpp"
 
 #include "../../decode_result.hpp"
+#include "../../../pimpl.h"
 
 #include <cstddef>
-#include <memory>
 #include <span>
 
 namespace df0::deflate::zlib_ng::outlined
@@ -32,7 +32,7 @@ namespace df0::deflate::zlib_ng::outlined
  *       true streaming. It owns only zlib-ng's internal state; callers
  *       supply every byte buffer.
  */
-class DF0_CORE_EXPORT decoder
+class DF0_CORE_EXPORT decoder : public df0::with_pimpl<decoder>
 {
 public:
     decoder();
@@ -56,10 +56,6 @@ public:
         std::span<const std::byte> input,
         std::span<std::byte> output,
         bool input_finished);
-
-private:
-    struct impl;
-    std::unique_ptr<impl> m_impl;
 };
 
 } // namespace df0::deflate::zlib_ng::outlined

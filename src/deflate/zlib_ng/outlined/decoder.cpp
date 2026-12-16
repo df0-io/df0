@@ -12,23 +12,23 @@
 #include <zlib-ng.h>
 
 #include <cstdint>
-#include <memory>
 
-namespace df0::deflate::zlib_ng::outlined
+namespace df0
 {
 
-struct decoder::impl
+template<>
+struct pimpl_impl<deflate::zlib_ng::outlined::decoder> : pimpl_impl_base
 {
     zng_stream stream{};
     bool initialized{false};
 
-    impl()
+    pimpl_impl()
     {
         // windowBits = -15 selects raw DEFLATE (no zlib/gzip header).
         initialized = (zng_inflateInit2(&stream, -15) == Z_OK);
     }
 
-    ~impl()
+    ~pimpl_impl() override
     {
         if (initialized)
         {
@@ -38,8 +38,13 @@ struct decoder::impl
     }
 };
 
+} // namespace df0
+
+namespace df0::deflate::zlib_ng::outlined
+{
+
 decoder::decoder()
-    : m_impl{std::make_unique<impl>()}
+    : with_pimpl<decoder>()
 {
 }
 
@@ -52,13 +57,13 @@ decode_result decoder::pump(
 {
     decode_result result{};
 
-    if (!m_impl || !m_impl->initialized)
+    if (!impl().initialized)
     {
         result.error = true;
         return result;
     }
 
-    zng_stream& s = m_impl->stream;
+    zng_stream& s = impl().stream;
     s.next_in = reinterpret_cast<zng_Bytef*>(const_cast<std::byte*>(input.data()));
     s.avail_in = static_cast<unsigned int>(input.size());
     s.next_out = reinterpret_cast<zng_Bytef*>(output.data());
