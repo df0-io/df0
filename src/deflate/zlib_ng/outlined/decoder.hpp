@@ -12,7 +12,7 @@
 
 #include "df0/export.hpp"
 
-#include "../../concepts/decoder.hpp"
+#include "../../decode_result.hpp"
 
 #include <cstddef>
 #include <memory>

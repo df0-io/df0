@@ -15,6 +15,7 @@
 #include "../../../deflate/decoder.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -33,6 +34,10 @@ inline std::uint16_t read_u16_le(const std::byte* p) noexcept
 {
     std::uint16_t v = 0;
     std::memcpy(&v, p, sizeof(v));
+
+    if constexpr (std::endian::native == std::endian::big)
+        v = std::byteswap(v);
+
     return v;
 }
 
@@ -40,6 +45,10 @@ inline std::uint32_t read_u32_le(const std::byte* p) noexcept
 {
     std::uint32_t v = 0;
     std::memcpy(&v, p, sizeof(v));
+
+    if constexpr (std::endian::native == std::endian::big)
+        v = std::byteswap(v);
+
     return v;
 }
 
@@ -169,6 +178,97 @@ public:
     }
 
     /**
+     * @brief Reads up to @p dest.size() bytes of the entry described by
+     *        @p info, starting at the beginning of the entry.
+     *
+     * @param info        Entry metadata obtained from @ref for_each_entry.
+     * @param dest        Destination buffer.
+     * @param bytes_read  Number of bytes actually written.
+     * @return True on success, false on error (or malformed archive).
+     *
+     * @note This is a single-shot read. For streaming, callers must
+     *       maintain their own decoder state on top of
+     *       @ref df0::deflate::decoder.
+     */
+    bool read_entry(
+        const entry_info& info,
+        std::span<std::byte> dest,
+        std::size_t& bytes_read)
+    {
+        bytes_read = 0;
+
+        auto lfh = m_source.read(info.local_header_offset, 30);
+        if (lfh.size() < 30)
+            return false;
+
+        if (detail::read_u32_le(lfh.data()) != detail::lfh_signature)
+            return false;
+
+        const std::uint16_t fname_len = detail::read_u16_le(lfh.data() + 26);
+        const std::uint16_t extra_len = detail::read_u16_le(lfh.data() + 28);
+        const std::uint64_t data_offset =
+            info.local_header_offset + 30 + fname_len + extra_len;
+
+        // STORE
+        if (info.compression_method == 0)
+        {
+            // Clamp to the declared uncompressed size so a caller-provided
+            // oversized buffer cannot read past the entry boundary into
+            // neighbouring ZIP records.
+            const std::size_t requested = std::min<std::size_t>(
+                dest.size(),
+                static_cast<std::size_t>(info.uncompressed_size));
+
+            auto data = m_source.read(data_offset, requested);
+            const std::size_t to_copy = std::min(requested, data.size());
+            if (to_copy > 0)
+                std::memcpy(dest.data(), data.data(), to_copy);
+            bytes_read = to_copy;
+            return true;
+        }
+
+        // DEFLATE
+        if (info.compression_method == 8)
+        {
+            ::df0::deflate::decoder dec{};
+            std::uint64_t in_pos = data_offset;
+            std::uint64_t in_remaining = info.compressed_size;
+            std::size_t out_pos = 0;
+
+            while (out_pos < dest.size())
+            {
+                if (in_remaining == 0)
+                    break;
+
+                const std::size_t in_chunk_len = std::min<std::size_t>(
+                    static_cast<std::size_t>(in_remaining), 4096);
+                auto in_chunk = m_source.read(in_pos, in_chunk_len);
+                if (in_chunk.empty())
+                    return false;
+
+                const bool finished = (in_remaining == in_chunk.size());
+                auto res = dec.pump(in_chunk, dest.subspan(out_pos), finished);
+
+                in_pos += res.input_consumed;
+                in_remaining -= res.input_consumed;
+                out_pos += res.output_produced;
+
+                if (res.error)
+                    return false;
+                if (res.done)
+                    break;
+                if (res.input_consumed == 0 && res.output_produced == 0)
+                    break;
+            }
+
+            bytes_read = out_pos;
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * @brief Reads up to @p dest.size() bytes of the entry at @p entry_index
      *        from the beginning of the entry.
      *
@@ -180,6 +280,10 @@ public:
      * @note This is a single-shot read. For streaming, callers must
      *       maintain their own decoder state on top of
      *       @ref df0::deflate::decoder.
+     *
+     * @note Compatibility helper. Prefer the overload that accepts an
+     *       @ref entry_info obtained from @ref for_each_entry, which
+     *       avoids re-parsing the central directory for every read.
      */
     bool read_entry(
         std::uint32_t entry_index,
@@ -230,68 +334,7 @@ public:
         if (!found)
             return false;
 
-        auto lfh = m_source.read(info.local_header_offset, 30);
-        if (lfh.size() < 30)
-            return false;
-
-        if (detail::read_u32_le(lfh.data()) != detail::lfh_signature)
-            return false;
-
-        const std::uint16_t fname_len = detail::read_u16_le(lfh.data() + 26);
-        const std::uint16_t extra_len = detail::read_u16_le(lfh.data() + 28);
-        const std::uint64_t data_offset =
-            info.local_header_offset + 30 + fname_len + extra_len;
-
-        // STORE
-        if (info.compression_method == 0)
-        {
-            auto data = m_source.read(data_offset, dest.size());
-            const std::size_t to_copy = std::min(dest.size(), data.size());
-            if (to_copy > 0)
-                std::memcpy(dest.data(), data.data(), to_copy);
-            bytes_read = to_copy;
-            return true;
-        }
-
-        // DEFLATE
-        if (info.compression_method == 8)
-        {
-            ::df0::deflate::decoder dec{};
-            std::uint64_t in_pos = data_offset;
-            std::uint64_t in_remaining = info.compressed_size;
-            std::size_t out_pos = 0;
-
-            while (out_pos < dest.size())
-            {
-                if (in_remaining == 0)
-                    break;
-
-                const std::size_t in_chunk_len = std::min<std::size_t>(
-                    static_cast<std::size_t>(in_remaining), 4096);
-                auto in_chunk = m_source.read(in_pos, in_chunk_len);
-                if (in_chunk.empty())
-                    return false;
-
-                const bool finished = (in_remaining == in_chunk.size());
-                auto res = dec.pump(in_chunk, dest.subspan(out_pos), finished);
-
-                in_pos += res.input_consumed;
-                in_remaining -= res.input_consumed;
-                out_pos += res.output_produced;
-
-                if (res.error)
-                    return false;
-                if (res.done)
-                    break;
-                if (res.input_consumed == 0 && res.output_produced == 0)
-                    break;
-            }
-
-            bytes_read = out_pos;
-            return true;
-        }
-
-        return false;
+        return read_entry(info, dest, bytes_read);
     }
 
 private:

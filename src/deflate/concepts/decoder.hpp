@@ -10,22 +10,32 @@
 #ifndef DF0_DEFLATE_CONCEPTS_DECODER_HPP
 #define DF0_DEFLATE_CONCEPTS_DECODER_HPP
 
-#include <cstddef>
+#include "../decode_result.hpp"
 
-namespace df0::deflate
+#include <concepts>
+#include <cstddef>
+#include <span>
+
+namespace df0::deflate::concepts
 {
 
 /**
- * @brief Result of a single DEFLATE pump iteration.
+ * @brief Concept for a raw-DEFLATE decoder exposing pump-based streaming
+ *        over caller-provided spans.
+ *
+ * @tparam T Candidate decoder type.
  */
-struct decode_result
-{
-    std::size_t input_consumed{0};
-    std::size_t output_produced{0};
-    bool done{false};
-    bool error{false};
-};
+template<typename T>
+concept decoder =
+    requires(
+        T& d,
+        std::span<const std::byte> in,
+        std::span<std::byte> out,
+        bool finish)
+    {
+        { d.pump(in, out, finish) } -> std::same_as<::df0::deflate::decode_result>;
+    };
 
-} // namespace df0::deflate
+} // namespace df0::deflate::concepts
 
 #endif // DF0_DEFLATE_CONCEPTS_DECODER_HPP
