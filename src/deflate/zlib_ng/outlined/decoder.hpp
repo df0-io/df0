@@ -56,6 +56,17 @@ public:
         std::span<const std::byte> input,
         std::span<std::byte> output,
         bool input_finished);
+
+    /**
+     * @brief Resets the DEFLATE decoder to its initial state.
+     *
+     * Reuses the existing zlib-ng internal state instead of freeing and
+     * reallocating it.
+     *
+     * @return True on success, false if the decoder was not initialized
+     *         or zlib-ng failed to reset.
+     */
+    bool reset();
 };
 
 } // namespace df0::deflate::zlib_ng::outlined

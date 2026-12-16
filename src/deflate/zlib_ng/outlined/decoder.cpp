@@ -96,4 +96,13 @@ decode_result decoder::pump(
     return result;
 }
 
+bool decoder::reset()
+{
+    auto& st = impl();
+    if (!st.initialized)
+        return false;
+
+    return zng_inflateReset(&st.stream) == Z_OK;
+}
+
 } // namespace df0::deflate::zlib_ng::outlined

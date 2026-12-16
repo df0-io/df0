@@ -102,7 +102,6 @@ struct reader::impl
         entries.clear();
         streaming = false;
         streaming_file_name.clear();
-        streaming_decoder.reset();
         streaming_in_pos = 0;
         streaming_in_remaining = 0;
 
@@ -136,7 +135,6 @@ struct reader::impl
     {
         streaming = false;
         streaming_file_name.clear();
-        streaming_decoder.reset();
         streaming_in_pos = 0;
         streaming_in_remaining = 0;
         streaming_compression_method = 0;
@@ -167,7 +165,12 @@ struct reader::impl
         streaming_in_remaining = e.compressed_size;
 
         if (e.compression_method == 8)
-            streaming_decoder = std::make_unique<::df0::deflate::decoder>();
+        {
+            if (!streaming_decoder)
+                streaming_decoder = std::make_unique<::df0::deflate::decoder>();
+            else if (!streaming_decoder->reset())
+                return false;
+        }
 
         return true;
     }
