@@ -13,6 +13,9 @@
 #include "../../concepts/zip_source.hpp"
 #include "../../entry_info.hpp"
 #include "../../../deflate/concepts/decoder.hpp"
+#include "../../../error_tags.h"
+#include "../../../make_error.h"
+#include "../../../throw_if.h"
 
 #include <algorithm>
 #include <bit>
@@ -20,7 +23,6 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
-#include <stdexcept>
 #include <string_view>
 #include <utility>
 
@@ -90,8 +92,8 @@ public:
 
     /**
      * @brief Parses the End of Central Directory record and validates
-     *        the archive layout. Throws `std::runtime_error` on malformed
-     *        input. Idempotent — calling twice re-parses from scratch.
+     *        the archive layout. Throws a DF-0 error on malformed input.
+     *        Idempotent — calling twice re-parses from scratch.
      */
     void open()
     {
@@ -101,15 +103,17 @@ public:
         m_central_dir_size = 0;
 
         const std::uint64_t total = m_source.size();
-        if (total < 22)
-            throw std::runtime_error{"ZIP archive: file too small"};
+        DF0_THROW_IF (total < 22,
+            "ZIP archive: file too small",
+            errors::uninterpretable_data{});
 
         const std::uint64_t tail_len = std::min<std::uint64_t>(total, 22 + 65535);
         const std::uint64_t tail_start = total - tail_len;
 
         auto tail = m_source.read(tail_start, static_cast<std::size_t>(tail_len));
-        if (tail.size() < 22)
-            throw std::runtime_error{"ZIP archive: could not read tail"};
+        DF0_THROW_IF (tail.size() < 22,
+            "ZIP archive: could not read tail",
+            errors::uninterpretable_data{});
 
         for (std::size_t i = tail.size(); i >= 22; --i)
         {
@@ -122,17 +126,16 @@ public:
             m_central_dir_offset = detail::read_u32_le(eocd + 16);
 
             // ZIP64 is not yet supported in this primitive.
-            if (m_entry_count == 0xFFFF ||
+            DF0_THROW_IF (m_entry_count == 0xFFFF ||
                 m_central_dir_size == 0xFFFFFFFFu ||
-                m_central_dir_offset == 0xFFFFFFFFu)
-            {
-                throw std::runtime_error{"ZIP archive: ZIP64 is not supported"};
-            }
+                m_central_dir_offset == 0xFFFFFFFFu,
+                "ZIP archive: ZIP64 is not supported",
+                errors::uninterpretable_data{});
 
             m_opened = true;
             return;
         }
-        throw std::runtime_error{"ZIP archive: EOCD not found"};
+        throw DF0_MAKE_ERROR("ZIP archive: EOCD not found", errors::uninterpretable_data{});
     }
 
     std::uint64_t entry_count() const noexcept
@@ -322,7 +325,15 @@ public:
             if (res.done)
                 break;
             if (res.input_consumed == 0 && res.output_produced == 0)
+            {
+                // No progress from the decoder. Unless the stream has
+                // explicitly reached end-of-DEFLATE, this indicates a
+                // malformed or truncated stream. Fail loudly instead of
+                // silently truncating the output.
+                if (!res.done)
+                    return false;
                 break;
+            }
         }
 
         bytes_read = out_pos;

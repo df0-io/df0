@@ -7,23 +7,252 @@
 /*                                                                        */
 /**************************************************************************/
 
+#include "zip/archive.hpp"
+#include "zip/entry_info.hpp"
 #include "zip/reader.hpp"
+#include "zip/span_source.hpp"
+#include "deflate/decoder.hpp"
 #include "gtest/gtest.h"
 #include "error.h"
 
+#include <array>
 #include <cstddef>
-#include <stdexcept>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 using namespace df0;
 
-TEST(ZipReader, OpenInvalidArchiveThrows)
+namespace
+{
+
+void append_u16(std::vector<std::byte>& v, std::uint16_t val)
+{
+    v.push_back(std::byte{static_cast<std::uint8_t>(val & 0xFFu)});
+    v.push_back(std::byte{static_cast<std::uint8_t>((val >> 8) & 0xFFu)});
+}
+
+void append_u32(std::vector<std::byte>& v, std::uint32_t val)
+{
+    v.push_back(std::byte{static_cast<std::uint8_t>(val & 0xFFu)});
+    v.push_back(std::byte{static_cast<std::uint8_t>((val >> 8) & 0xFFu)});
+    v.push_back(std::byte{static_cast<std::uint8_t>((val >> 16) & 0xFFu)});
+    v.push_back(std::byte{static_cast<std::uint8_t>((val >> 24) & 0xFFu)});
+}
+
+void append_string(std::vector<std::byte>& v, std::string_view s)
+{
+    for (char c : s)
+        v.push_back(std::byte{static_cast<std::uint8_t>(c)});
+}
+
+void append_bytes(std::vector<std::byte>& v, const std::vector<std::uint8_t>& b)
+{
+    for (auto x : b)
+        v.push_back(std::byte{x});
+}
+
+/**
+ * @brief Builds a tiny in-memory ZIP archive fixture.
+ *
+ * Contains two entries, both carrying the payload "hello":
+ *
+ *  - "store.txt"   : STORE-compressed (method 0)
+ *  - "deflate.txt" : raw DEFLATE stored-block (method 8)
+ *
+ * The DEFLATE payload is a valid BFINAL=1 / BTYPE=00 stored block, so we
+ * do not have to bundle an external compressor just to exercise the
+ * `read_entry(..., decoder)` path.
+ */
+std::vector<std::byte> build_test_archive()
+{
+    const std::string name1 = "store.txt";
+    const std::string data1 = "hello";
+
+    const std::string name2 = "deflate.txt";
+    // Raw DEFLATE stored block for "hello":
+    //   0x01  -> BFINAL=1, BTYPE=00, padded to byte boundary
+    //   0x05 0x00 -> LEN = 5 (LSB-first)
+    //   0xFA 0xFF -> NLEN = ~5 (LSB-first)
+    //   0x68 0x65 0x6C 0x6C 0x6F -> "hello"
+    const std::vector<std::uint8_t> data2 = {
+        0x01, 0x05, 0x00, 0xFA, 0xFF, 'h', 'e', 'l', 'l', 'o'
+    };
+
+    std::vector<std::byte> zip;
+
+    // ---- Local file header for entry 1 (STORE) ----
+    const std::uint32_t lfh1 = static_cast<std::uint32_t>(zip.size());
+    append_u32(zip, 0x04034b50u);           // signature
+    append_u16(zip, 20);                     // version needed
+    append_u16(zip, 0);                      // flags
+    append_u16(zip, 0);                      // method (STORE)
+    append_u16(zip, 0);                      // time
+    append_u16(zip, 0);                      // date
+    append_u32(zip, 0);                      // crc32
+    append_u32(zip, static_cast<std::uint32_t>(data1.size())); // compressed
+    append_u32(zip, static_cast<std::uint32_t>(data1.size())); // uncompressed
+    append_u16(zip, static_cast<std::uint16_t>(name1.size()));
+    append_u16(zip, 0);                      // extra len
+    append_string(zip, name1);
+    append_string(zip, data1);
+
+    // ---- Local file header for entry 2 (DEFLATE) ----
+    const std::uint32_t lfh2 = static_cast<std::uint32_t>(zip.size());
+    append_u32(zip, 0x04034b50u);
+    append_u16(zip, 20);
+    append_u16(zip, 0);
+    append_u16(zip, 8);                      // method (DEFLATE)
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, 0);
+    append_u32(zip, static_cast<std::uint32_t>(data2.size())); // compressed
+    append_u32(zip, 5);                      // uncompressed size
+    append_u16(zip, static_cast<std::uint16_t>(name2.size()));
+    append_u16(zip, 0);
+    append_string(zip, name2);
+    append_bytes(zip, data2);
+
+    // ---- Central directory ----
+    const std::uint32_t cd_offset = static_cast<std::uint32_t>(zip.size());
+
+    // CDD for entry 1
+    append_u32(zip, 0x02014b50u);
+    append_u16(zip, 20);                     // version made by
+    append_u16(zip, 20);                     // version needed
+    append_u16(zip, 0);                      // flags
+    append_u16(zip, 0);                      // method (STORE)
+    append_u16(zip, 0);                      // time
+    append_u16(zip, 0);                      // date
+    append_u32(zip, 0);                      // crc32
+    append_u32(zip, static_cast<std::uint32_t>(data1.size()));
+    append_u32(zip, static_cast<std::uint32_t>(data1.size()));
+    append_u16(zip, static_cast<std::uint16_t>(name1.size()));
+    append_u16(zip, 0);                      // extra len
+    append_u16(zip, 0);                      // comment len
+    append_u16(zip, 0);                      // disk start
+    append_u16(zip, 0);                      // internal attrs
+    append_u32(zip, 0);                      // external attrs
+    append_u32(zip, lfh1);                   // local header offset
+    append_string(zip, name1);
+
+    // CDD for entry 2
+    append_u32(zip, 0x02014b50u);
+    append_u16(zip, 20);
+    append_u16(zip, 20);
+    append_u16(zip, 0);
+    append_u16(zip, 8);                      // method (DEFLATE)
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, 0);
+    append_u32(zip, static_cast<std::uint32_t>(data2.size()));
+    append_u32(zip, 5);
+    append_u16(zip, static_cast<std::uint16_t>(name2.size()));
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, 0);
+    append_u32(zip, lfh2);
+    append_string(zip, name2);
+
+    const std::uint32_t cd_size =
+        static_cast<std::uint32_t>(zip.size()) - cd_offset;
+
+    // ---- End of central directory ----
+    append_u32(zip, 0x06054b50u);
+    append_u16(zip, 0);                      // disk number
+    append_u16(zip, 0);                      // disk with CD
+    append_u16(zip, 2);                      // entries on this disk
+    append_u16(zip, 2);                      // total entries
+    append_u32(zip, cd_size);
+    append_u32(zip, cd_offset);
+    append_u16(zip, 0);                      // comment len
+
+    return zip;
+}
+
+} // namespace
+
+TEST(ZipReader, OpenInvalidArchiveThrowsDf0Error)
 {
     std::vector<std::byte> empty_zip;
     zip::reader reader{empty_zip};
 
-    // Temporary expectation for the first build: `archive::open()` still
-    // throws std::runtime_error. This will be replaced by a proper DF-0
-    // error once the archive error taxonomy is fixed.
-    EXPECT_THROW(reader.open(), std::runtime_error);
+    // Malformed input must throw a DF-0 error, not std::runtime_error.
+    EXPECT_THROW(reader.open(), df0::error);
+}
+
+TEST(ZipArchive, OpensFixtureAndEnumeratesEntries)
+{
+    auto bytes = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{bytes}};
+    zip::archive<zip::span_source> arch{source};
+
+    ASSERT_NO_THROW(arch.open());
+    ASSERT_EQ(arch.entry_count(), 2u);
+
+    std::vector<std::string> names;
+    zip::entry_info store_info{};
+    zip::entry_info deflate_info{};
+    bool have_store = false;
+    bool have_deflate = false;
+
+    arch.for_each_entry([&](const zip::entry_info& info)
+    {
+        names.emplace_back(info.file_name);
+        if (info.file_name == "store.txt")
+        {
+            store_info = info;
+            have_store = true;
+        }
+        else if (info.file_name == "deflate.txt")
+        {
+            deflate_info = info;
+            have_deflate = true;
+        }
+    });
+
+    ASSERT_EQ(names.size(), 2u);
+    EXPECT_EQ(names[0], "store.txt");
+    EXPECT_EQ(names[1], "deflate.txt");
+
+    ASSERT_TRUE(have_store);
+    ASSERT_TRUE(have_deflate);
+    EXPECT_EQ(store_info.compression_method, 0);
+    EXPECT_EQ(deflate_info.compression_method, 8);
+    EXPECT_EQ(store_info.uncompressed_size, 5u);
+    EXPECT_EQ(deflate_info.uncompressed_size, 5u);
+    EXPECT_FALSE(store_info.is_encrypted);
+    EXPECT_FALSE(deflate_info.is_encrypted);
+
+    // STORE read path.
+    std::array<std::byte, 64> buf{};
+    std::size_t bytes_read = 0;
+    ASSERT_TRUE(arch.read_entry(store_info, buf, bytes_read));
+    ASSERT_EQ(bytes_read, 5u);
+    EXPECT_EQ(
+        std::string(reinterpret_cast<const char*>(buf.data()), bytes_read),
+        "hello");
+
+    // DEFLATE read path (raw stored-block).
+    std::array<std::byte, 64> dbuf{};
+    std::size_t dbytes = 0;
+    ::df0::deflate::decoder decoder;
+    ASSERT_TRUE(arch.read_entry(deflate_info, dbuf, dbytes, decoder));
+    ASSERT_EQ(dbytes, 5u);
+    EXPECT_EQ(
+        std::string(reinterpret_cast<const char*>(dbuf.data()), dbytes),
+        "hello");
+}
+
+TEST(ZipArchive, EmptyInputThrowsDf0Error)
+{
+    std::vector<std::byte> empty;
+    zip::span_source source{std::span<const std::byte>{empty}};
+    zip::archive<zip::span_source> arch{source};
+
+    EXPECT_THROW(arch.open(), df0::error);
 }

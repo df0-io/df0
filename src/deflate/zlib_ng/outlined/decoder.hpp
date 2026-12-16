@@ -31,6 +31,11 @@ namespace df0::deflate::zlib_ng::outlined
  * @note The decoder is stateful across `pump` invocations to enable
  *       true streaming. It owns only zlib-ng's internal state; callers
  *       supply every byte buffer.
+ *
+ * @note This backend currently owns its pimpl and zlib-ng internal state.
+ *       Those are predictable one-time allocations inside the outlined
+ *       zlib-ng boundary. They are not yet routed through a DF-0 allocator;
+ *       see follow-up work for a fixed-size/zalloc-enabled zlib-ng path.
  */
 class DF0_CORE_EXPORT decoder : public df0::with_pimpl<decoder>
 {
