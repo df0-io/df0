@@ -28,7 +28,6 @@
 #include <initializer_list>
 #include <memory>
 #include <fstream>
-#include "openai.hpp"
 #include "content_type.h"
 #include "csv_exporter.h"
 #include "archive/parser.hpp"

@@ -52,7 +52,6 @@
 #include "local_ai_detect_sentiment.h"
 #endif
 #include "ai_elements.h"
-#include "openai.hpp"
 #include "concepts.h"
 #include "content_type.h"
 #include "content_type_by_file_extension.h"
