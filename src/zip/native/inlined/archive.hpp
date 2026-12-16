@@ -1,0 +1,307 @@
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
+#ifndef DF0_ZIP_NATIVE_INLINED_ARCHIVE_HPP
+#define DF0_ZIP_NATIVE_INLINED_ARCHIVE_HPP
+
+#include "../../concepts/zip_source.hpp"
+#include "../../entry_info.hpp"
+#include "../../../deflate/decoder.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <span>
+#include <stdexcept>
+#include <string_view>
+#include <utility>
+
+namespace df0::zip::native::inlined
+{
+
+namespace detail
+{
+
+inline std::uint16_t read_u16_le(const std::byte* p) noexcept
+{
+    std::uint16_t v = 0;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+}
+
+inline std::uint32_t read_u32_le(const std::byte* p) noexcept
+{
+    std::uint32_t v = 0;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+}
+
+inline constexpr std::uint32_t eccd_signature = 0x06054b50u;
+inline constexpr std::uint32_t cdd_signature  = 0x02014b50u;
+inline constexpr std::uint32_t lfh_signature  = 0x04034b50u;
+
+} // namespace detail
+
+/**
+ * @brief Allocation-free stateless ZIP archive primitive.
+ *
+ * @tparam Source A `df0::zip::concepts::zip_source` implementation.
+ *
+ * @note The archive itself performs no heap allocation and holds no
+ *       internal read buffers. All byte movement is delegated to the
+ *       caller-owned @p Source and to `df0::deflate::decoder`.
+ */
+template<concepts::zip_source Source>
+class archive
+{
+public:
+    explicit archive(Source source)
+        : m_source{std::move(source)}
+    {}
+
+    /**
+     * @brief Parses the End of Central Directory record and validates
+     *        the archive layout. Throws `std::runtime_error` on malformed
+     *        input. Idempotent — calling twice re-parses from scratch.
+     */
+    void open()
+    {
+        m_opened = false;
+        m_entry_count = 0;
+        m_central_dir_offset = 0;
+        m_central_dir_size = 0;
+
+        const std::uint64_t total = m_source.size();
+        if (total < 22)
+            throw std::runtime_error{"ZIP archive: file too small"};
+
+        const std::uint64_t tail_len = std::min<std::uint64_t>(total, 22 + 65535);
+        const std::uint64_t tail_start = total - tail_len;
+
+        auto tail = m_source.read(tail_start, static_cast<std::size_t>(tail_len));
+        if (tail.size() < 22)
+            throw std::runtime_error{"ZIP archive: could not read tail"};
+
+        for (std::size_t i = tail.size(); i >= 22; --i)
+        {
+            if (detail::read_u32_le(tail.data() + i - 22) != detail::eccd_signature)
+                continue;
+
+            const std::byte* eocd = tail.data() + i - 22;
+            m_entry_count = detail::read_u16_le(eocd + 10);
+            m_central_dir_size = detail::read_u32_le(eocd + 12);
+            m_central_dir_offset = detail::read_u32_le(eocd + 16);
+
+            // ZIP64 is not yet supported in this primitive.
+            if (m_entry_count == 0xFFFF ||
+                m_central_dir_size == 0xFFFFFFFFu ||
+                m_central_dir_offset == 0xFFFFFFFFu)
+            {
+                throw std::runtime_error{"ZIP archive: ZIP64 is not supported"};
+            }
+
+            m_opened = true;
+            return;
+        }
+        throw std::runtime_error{"ZIP archive: EOCD not found"};
+    }
+
+    std::uint64_t entry_count() const noexcept
+    {
+        return m_entry_count;
+    }
+
+    /**
+     * @brief Invokes @p sink with each @ref entry_info parsed from the
+     *        central directory.
+     *
+     * @note @ref entry_info::file_name is only valid for the duration of
+     *       the call. Copy it if you need it longer.
+     */
+    template<typename Sink>
+    void for_each_entry(Sink&& sink)
+    {
+        auto cd = m_source.read(
+            m_central_dir_offset,
+            static_cast<std::size_t>(m_central_dir_size));
+
+        std::size_t pos = 0;
+        std::uint32_t index = 0;
+
+        while (pos + 46 <= cd.size())
+        {
+            if (detail::read_u32_le(cd.data() + pos) != detail::cdd_signature)
+                break;
+
+            const std::uint16_t fname_len = detail::read_u16_le(cd.data() + pos + 28);
+            const std::uint16_t extra_len = detail::read_u16_le(cd.data() + pos + 30);
+            const std::uint16_t comment_len = detail::read_u16_le(cd.data() + pos + 32);
+
+            if (pos + 46 + fname_len + extra_len + comment_len > cd.size())
+                break;
+
+            entry_info info{};
+            info.index = index;
+            info.file_name = std::string_view{
+                reinterpret_cast<const char*>(cd.data() + pos + 46), fname_len};
+            info.compression_method = detail::read_u16_le(cd.data() + pos + 10);
+            info.crc32 = detail::read_u32_le(cd.data() + pos + 16);
+            info.compressed_size = detail::read_u32_le(cd.data() + pos + 20);
+            info.uncompressed_size = detail::read_u32_le(cd.data() + pos + 24);
+            info.local_header_offset = detail::read_u32_le(cd.data() + pos + 42);
+
+            const std::uint16_t flags = detail::read_u16_le(cd.data() + pos + 8);
+            info.is_encrypted = (flags & 0x0001u) != 0;
+            info.has_data_descriptor = (flags & 0x0008u) != 0;
+
+            std::forward<Sink>(sink)(info);
+
+            pos += 46 + fname_len + extra_len + comment_len;
+            ++index;
+        }
+    }
+
+    /**
+     * @brief Reads up to @p dest.size() bytes of the entry at @p entry_index
+     *        from the beginning of the entry.
+     *
+     * @param entry_index Central-directory entry index.
+     * @param dest        Destination buffer.
+     * @param bytes_read  Number of bytes actually written.
+     * @return True on success, false on error (or malformed archive).
+     *
+     * @note This is a single-shot read. For streaming, callers must
+     *       maintain their own decoder state on top of
+     *       @ref df0::deflate::decoder.
+     */
+    bool read_entry(
+        std::uint32_t entry_index,
+        std::span<std::byte> dest,
+        std::size_t& bytes_read)
+    {
+        bytes_read = 0;
+
+        auto cd = m_source.read(
+            m_central_dir_offset,
+            static_cast<std::size_t>(m_central_dir_size));
+
+        std::size_t pos = 0;
+        std::uint32_t index = 0;
+        entry_info info{};
+        bool found = false;
+
+        while (pos + 46 <= cd.size())
+        {
+            if (detail::read_u32_le(cd.data() + pos) != detail::cdd_signature)
+                break;
+
+            const std::uint16_t fname_len = detail::read_u16_le(cd.data() + pos + 28);
+            const std::uint16_t extra_len = detail::read_u16_le(cd.data() + pos + 30);
+            const std::uint16_t comment_len = detail::read_u16_le(cd.data() + pos + 32);
+
+            if (pos + 46 + fname_len + extra_len + comment_len > cd.size())
+                break;
+
+            if (index == entry_index)
+            {
+                info.index = index;
+                info.file_name = std::string_view{
+                    reinterpret_cast<const char*>(cd.data() + pos + 46), fname_len};
+                info.compression_method = detail::read_u16_le(cd.data() + pos + 10);
+                info.crc32 = detail::read_u32_le(cd.data() + pos + 16);
+                info.compressed_size = detail::read_u32_le(cd.data() + pos + 20);
+                info.uncompressed_size = detail::read_u32_le(cd.data() + pos + 24);
+                info.local_header_offset = detail::read_u32_le(cd.data() + pos + 42);
+                found = true;
+                break;
+            }
+
+            pos += 46 + fname_len + extra_len + comment_len;
+            ++index;
+        }
+
+        if (!found)
+            return false;
+
+        auto lfh = m_source.read(info.local_header_offset, 30);
+        if (lfh.size() < 30)
+            return false;
+
+        if (detail::read_u32_le(lfh.data()) != detail::lfh_signature)
+            return false;
+
+        const std::uint16_t fname_len = detail::read_u16_le(lfh.data() + 26);
+        const std::uint16_t extra_len = detail::read_u16_le(lfh.data() + 28);
+        const std::uint64_t data_offset =
+            info.local_header_offset + 30 + fname_len + extra_len;
+
+        // STORE
+        if (info.compression_method == 0)
+        {
+            auto data = m_source.read(data_offset, dest.size());
+            const std::size_t to_copy = std::min(dest.size(), data.size());
+            if (to_copy > 0)
+                std::memcpy(dest.data(), data.data(), to_copy);
+            bytes_read = to_copy;
+            return true;
+        }
+
+        // DEFLATE
+        if (info.compression_method == 8)
+        {
+            ::df0::deflate::decoder dec{};
+            std::uint64_t in_pos = data_offset;
+            std::uint64_t in_remaining = info.compressed_size;
+            std::size_t out_pos = 0;
+
+            while (out_pos < dest.size())
+            {
+                if (in_remaining == 0)
+                    break;
+
+                const std::size_t in_chunk_len = std::min<std::size_t>(
+                    static_cast<std::size_t>(in_remaining), 4096);
+                auto in_chunk = m_source.read(in_pos, in_chunk_len);
+                if (in_chunk.empty())
+                    return false;
+
+                const bool finished = (in_remaining == in_chunk.size());
+                auto res = dec.pump(in_chunk, dest.subspan(out_pos), finished);
+
+                in_pos += res.input_consumed;
+                in_remaining -= res.input_consumed;
+                out_pos += res.output_produced;
+
+                if (res.error)
+                    return false;
+                if (res.done)
+                    break;
+                if (res.input_consumed == 0 && res.output_produced == 0)
+                    break;
+            }
+
+            bytes_read = out_pos;
+            return true;
+        }
+
+        return false;
+    }
+
+private:
+    Source m_source;
+    std::uint64_t m_entry_count{0};
+    std::uint64_t m_central_dir_offset{0};
+    std::uint64_t m_central_dir_size{0};
+    bool m_opened{false};
+};
+
+} // namespace df0::zip::native::inlined
+
+#endif // DF0_ZIP_NATIVE_INLINED_ARCHIVE_HPP

@@ -1,6 +1,7 @@
 add_library(df0_core SHARED
     iconv_wrapper.cpp
-    zip/minizip_ng/outlined/reader.cpp
+    zip/reader.cpp
+    deflate/zlib_ng/outlined/decoder.cpp
     unique_identifier_globals.cpp
     error.cpp
     boost_datetime_wrapper.cpp
@@ -17,13 +18,12 @@ endif()
 
 find_package(Boost REQUIRED COMPONENTS filesystem system json)
 find_package(magic_enum CONFIG REQUIRED)
-find_package(minizip-ng CONFIG REQUIRED)
 find_package(zlib-ng CONFIG REQUIRED)
 find_package(Iconv REQUIRED)
 find_library(charsetdetect charsetdetect REQUIRED)
 find_path(charsetdetect_inc_dir charsetdetect.h REQUIRED)
 target_link_libraries(df0_core PRIVATE
-    Boost::filesystem Boost::system Boost::json magic_enum::magic_enum minizip-ng::minizip
+    Boost::filesystem Boost::system Boost::json magic_enum::magic_enum
     zlib-ng::zlib-ng Iconv::Iconv ${charsetdetect})
 target_link_libraries(df0_core PUBLIC magic_enum::magic_enum)
 if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
