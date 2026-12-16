@@ -26,6 +26,8 @@
 #include <string>
 #include <utility>
 
+#include "df0/export.hpp"
+
 namespace df0::zip
 {
 
@@ -39,7 +41,7 @@ namespace df0::zip
  *       (`src/zip/minizip_ng/outlined/reader.{hpp,cpp}`) should be
  *       deleted from the repository as a follow-up.
  */
-class reader
+class DF0_CORE_EXPORT reader
 {
 public:
     /**
