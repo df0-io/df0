@@ -12,7 +12,7 @@
 
 #include "../../concepts/zip_source.hpp"
 #include "../../entry_info.hpp"
-#include "../../../deflate/decoder.hpp"
+#include "../../../deflate/concepts/decoder.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -194,17 +194,19 @@ public:
     }
 
     /**
-     * @brief Reads up to @p dest.size() bytes of the entry described by
-     *        @p info, starting at the beginning of the entry.
+     * @brief Reads up to @p dest.size() bytes of a STORE-compressed entry
+     *        described by @p info, starting at the beginning of the entry.
      *
      * @param info        Entry metadata obtained from @ref for_each_entry.
      * @param dest        Destination buffer.
      * @param bytes_read  Number of bytes actually written.
      * @return True on success, false on error (or malformed archive).
      *
-     * @note This is a single-shot read. For streaming, callers must
-     *       maintain their own decoder state on top of
-     *       @ref df0::deflate::decoder.
+     * @note This overload handles uncompressed (STORE) entries only. It
+     *       returns `false` if @p info is not STORE-compressed. Use the
+     *       `Decoder&` overload for DEFLATE-compressed entries.
+     * @note The destination buffer is not null-terminated. Only @p bytes_read
+     *       bytes are valid after the call.
      */
     bool read_entry(
         const entry_info& info,
@@ -214,6 +216,9 @@ public:
         bytes_read = 0;
 
         if (info.is_encrypted)
+            return false;
+
+        if (info.compression_method != 0)
             return false;
 
         auto lfh = m_source.read(info.local_header_offset, 30);
@@ -228,78 +233,115 @@ public:
         const std::uint64_t data_offset =
             info.local_header_offset + 30 + fname_len + extra_len;
 
-        // STORE
-        if (info.compression_method == 0)
-        {
-            // Clamp to the declared uncompressed size so a caller-provided
-            // oversized buffer cannot read past the entry boundary into
-            // neighbouring ZIP records.
-            const std::size_t requested = std::min<std::size_t>(
-                dest.size(),
-                static_cast<std::size_t>(info.uncompressed_size));
+        // Clamp to the declared uncompressed size so a caller-provided
+        // oversized buffer cannot read past the entry boundary into
+        // neighbouring ZIP records.
+        const std::size_t requested = std::min<std::size_t>(
+            dest.size(),
+            static_cast<std::size_t>(info.uncompressed_size));
 
-            auto data = m_source.read(data_offset, requested);
-            const std::size_t to_copy = std::min(requested, data.size());
-            if (to_copy > 0)
-                std::memcpy(dest.data(), data.data(), to_copy);
-            bytes_read = to_copy;
-            return true;
-        }
-
-        // DEFLATE
-        if (info.compression_method == 8)
-        {
-            ::df0::deflate::decoder dec{};
-            std::uint64_t in_pos = data_offset;
-            std::uint64_t in_remaining = info.compressed_size;
-            std::size_t out_pos = 0;
-
-            while (out_pos < dest.size())
-            {
-                if (in_remaining == 0)
-                    break;
-
-                const std::size_t in_chunk_len = std::min<std::size_t>(
-                    static_cast<std::size_t>(in_remaining), 4096);
-                auto in_chunk = m_source.read(in_pos, in_chunk_len);
-                if (in_chunk.empty())
-                    return false;
-
-                const bool finished = (in_remaining == in_chunk.size());
-                auto res = dec.pump(in_chunk, dest.subspan(out_pos), finished);
-
-                in_pos += res.input_consumed;
-                in_remaining -= res.input_consumed;
-                out_pos += res.output_produced;
-
-                if (res.error)
-                    return false;
-                if (res.done)
-                    break;
-                if (res.input_consumed == 0 && res.output_produced == 0)
-                    break;
-            }
-
-            bytes_read = out_pos;
-            return true;
-        }
-
-        return false;
+        auto data = m_source.read(data_offset, requested);
+        const std::size_t to_copy = std::min(requested, data.size());
+        if (to_copy > 0)
+            std::memcpy(dest.data(), data.data(), to_copy);
+        bytes_read = to_copy;
+        return true;
     }
 
     /**
-     * @brief Reads up to @p dest.size() bytes of the entry at @p entry_index
-     *        from the beginning of the entry.
+     * @brief Reads up to @p dest.size() bytes of a DEFLATE-compressed entry
+     *        described by @p info, starting at the beginning of the entry.
+     *
+     * @tparam Decoder Must satisfy `df0::deflate::concepts::decoder`.
+     * @param info        Entry metadata obtained from @ref for_each_entry.
+     * @param dest        Destination buffer.
+     * @param bytes_read  Number of bytes actually written.
+     * @param decoder     Caller-owned DEFLATE decoder. The decoder is not
+     *                    reset by this function; call `decoder.reset()`
+     *                    before reuse if the decoder holds state from a
+     *                    previous entry.
+     * @return True on success, false on error (or malformed archive).
+     *
+     * @note This overload handles DEFLATE-compressed entries only. It
+     *       returns `false` if @p info is not DEFLATE-compressed. Use the
+     *       STORE-only overload for uncompressed entries.
+     * @note The destination buffer is not null-terminated. Only @p bytes_read
+     *       bytes are valid after the call.
+     */
+    template<deflate::concepts::decoder Decoder>
+    bool read_entry(
+        const entry_info& info,
+        std::span<std::byte> dest,
+        std::size_t& bytes_read,
+        Decoder& decoder)
+    {
+        bytes_read = 0;
+
+        if (info.is_encrypted)
+            return false;
+
+        if (info.compression_method != 8)
+            return false;
+
+        auto lfh = m_source.read(info.local_header_offset, 30);
+        if (lfh.size() < 30)
+            return false;
+
+        if (detail::read_u32_le(lfh.data()) != detail::lfh_signature)
+            return false;
+
+        const std::uint16_t fname_len = detail::read_u16_le(lfh.data() + 26);
+        const std::uint16_t extra_len = detail::read_u16_le(lfh.data() + 28);
+        const std::uint64_t data_offset =
+            info.local_header_offset + 30 + fname_len + extra_len;
+
+        std::uint64_t in_pos = data_offset;
+        std::uint64_t in_remaining = info.compressed_size;
+        std::size_t out_pos = 0;
+
+        while (out_pos < dest.size())
+        {
+            if (in_remaining == 0)
+                break;
+
+            const std::size_t in_chunk_len = std::min<std::size_t>(
+                static_cast<std::size_t>(in_remaining), 4096);
+            auto in_chunk = m_source.read(in_pos, in_chunk_len);
+            if (in_chunk.empty())
+                return false;
+
+            const bool finished = (in_remaining == in_chunk.size());
+            auto res = decoder.pump(in_chunk, dest.subspan(out_pos), finished);
+
+            in_pos += res.input_consumed;
+            in_remaining -= res.input_consumed;
+            out_pos += res.output_produced;
+
+            if (res.error)
+                return false;
+            if (res.done)
+                break;
+            if (res.input_consumed == 0 && res.output_produced == 0)
+                break;
+        }
+
+        bytes_read = out_pos;
+        return true;
+    }
+
+    /**
+     * @brief Reads up to @p dest.size() bytes of a STORE-compressed entry
+     *        at @p entry_index from the beginning of the entry.
      *
      * @param entry_index Central-directory entry index.
      * @param dest        Destination buffer.
      * @param bytes_read  Number of bytes actually written.
      * @return True on success, false on error (or malformed archive).
      *
-     * @note This is a single-shot read. For streaming, callers must
-     *       maintain their own decoder state on top of
-     *       @ref df0::deflate::decoder.
-     *
+     * @note This overload handles uncompressed (STORE) entries only. Use the
+     *       `Decoder&` overload for DEFLATE-compressed entries.
+     * @note The destination buffer is not null-terminated. Only @p bytes_read
+     *       bytes are valid after the call.
      * @note Compatibility helper. Prefer the overload that accepts an
      *       @ref entry_info obtained from @ref for_each_entry, which
      *       avoids re-parsing the central directory for every read.
@@ -311,14 +353,60 @@ public:
     {
         bytes_read = 0;
 
+        entry_info info{};
+        if (!find_entry_info(entry_index, info))
+            return false;
+
+        return read_entry(info, dest, bytes_read);
+    }
+
+    /**
+     * @brief Reads up to @p dest.size() bytes of a DEFLATE-compressed entry
+     *        at @p entry_index from the beginning of the entry.
+     *
+     * @tparam Decoder Must satisfy `df0::deflate::concepts::decoder`.
+     * @param entry_index Central-directory entry index.
+     * @param dest        Destination buffer.
+     * @param bytes_read  Number of bytes actually written.
+     * @param decoder     Caller-owned DEFLATE decoder. The decoder is not
+     *                    reset by this function; call `decoder.reset()`
+     *                    before reuse if the decoder holds state from a
+     *                    previous entry.
+     * @return True on success, false on error (or malformed archive).
+     *
+     * @note This overload handles DEFLATE-compressed entries only. Use the
+     *       STORE-only overload for uncompressed entries.
+     * @note The destination buffer is not null-terminated. Only @p bytes_read
+     *       bytes are valid after the call.
+     * @note Compatibility helper. Prefer the overload that accepts an
+     *       @ref entry_info obtained from @ref for_each_entry, which
+     *       avoids re-parsing the central directory for every read.
+     */
+    template<deflate::concepts::decoder Decoder>
+    bool read_entry(
+        std::uint32_t entry_index,
+        std::span<std::byte> dest,
+        std::size_t& bytes_read,
+        Decoder& decoder)
+    {
+        bytes_read = 0;
+
+        entry_info info{};
+        if (!find_entry_info(entry_index, info))
+            return false;
+
+        return read_entry(info, dest, bytes_read, decoder);
+    }
+
+private:
+    bool find_entry_info(std::uint32_t entry_index, entry_info& out_info)
+    {
         auto cd = m_source.read(
             m_central_dir_offset,
             static_cast<std::size_t>(m_central_dir_size));
 
         std::size_t pos = 0;
         std::uint32_t index = 0;
-        entry_info info{};
-        bool found = false;
 
         while (pos + 46 <= cd.size())
         {
@@ -334,29 +422,29 @@ public:
 
             if (index == entry_index)
             {
-                info.index = index;
-                info.file_name = std::string_view{
+                out_info.index = index;
+                out_info.file_name = std::string_view{
                     reinterpret_cast<const char*>(cd.data() + pos + 46), fname_len};
-                info.compression_method = detail::read_u16_le(cd.data() + pos + 10);
-                info.crc32 = detail::read_u32_le(cd.data() + pos + 16);
-                info.compressed_size = detail::read_u32_le(cd.data() + pos + 20);
-                info.uncompressed_size = detail::read_u32_le(cd.data() + pos + 24);
-                info.local_header_offset = detail::read_u32_le(cd.data() + pos + 42);
-                found = true;
-                break;
+                out_info.compression_method = detail::read_u16_le(cd.data() + pos + 10);
+                out_info.crc32 = detail::read_u32_le(cd.data() + pos + 16);
+                out_info.compressed_size = detail::read_u32_le(cd.data() + pos + 20);
+                out_info.uncompressed_size = detail::read_u32_le(cd.data() + pos + 24);
+                out_info.local_header_offset = detail::read_u32_le(cd.data() + pos + 42);
+
+                const std::uint16_t flags = detail::read_u16_le(cd.data() + pos + 8);
+                out_info.is_encrypted = (flags & 0x0001u) != 0;
+                out_info.has_data_descriptor = (flags & 0x0008u) != 0;
+
+                return true;
             }
 
             pos += 46 + fname_len + extra_len + comment_len;
             ++index;
         }
 
-        if (!found)
-            return false;
-
-        return read_entry(info, dest, bytes_read);
+        return false;
     }
 
-private:
     Source m_source;
     std::uint64_t m_entry_count{0};
     std::uint64_t m_central_dir_offset{0};

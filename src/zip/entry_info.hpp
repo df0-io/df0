@@ -39,6 +39,22 @@ struct entry_info
     bool is_encrypted{false};
 };
 
+/**
+ * @brief Returns true if @p info describes an uncompressed (STORE) entry.
+ */
+inline bool is_stored(const entry_info& info) noexcept
+{
+    return info.compression_method == 0;
+}
+
+/**
+ * @brief Returns true if @p info describes a DEFLATE-compressed entry.
+ */
+inline bool is_deflated(const entry_info& info) noexcept
+{
+    return info.compression_method == 8;
+}
+
 } // namespace df0::zip
 
 #endif // DF0_ZIP_ENTRY_INFO_HPP

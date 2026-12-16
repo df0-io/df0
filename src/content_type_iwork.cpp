@@ -9,6 +9,7 @@
 
 #include "content_type_iwork.h"
 
+#include "deflate/decoder.hpp"
 #include "zip/archive.hpp"
 #include "zip/entry_info.hpp"
 #include "zip/span_source.hpp"
@@ -77,7 +78,19 @@ void detect(data_source& data)
                 std::array<std::byte, 1024> buffer{};
                 std::size_t bytes_read = 0;
 
-                if (zip_archive.read_entry(main_info, buffer, bytes_read))
+                bool read_ok = false;
+
+                if (zip::is_stored(main_info))
+                {
+                    read_ok = zip_archive.read_entry(main_info, buffer, bytes_read);
+                }
+                else if (zip::is_deflated(main_info))
+                {
+                    ::df0::deflate::decoder decoder;
+                    read_ok = zip_archive.read_entry(main_info, buffer, bytes_read, decoder);
+                }
+
+                if (read_ok)
                 {
                     const std::string_view content{
                         reinterpret_cast<const char*>(buffer.data()),

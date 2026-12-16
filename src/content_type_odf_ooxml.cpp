@@ -9,6 +9,7 @@
 
 #include "content_type_odf_ooxml.h"
 
+#include "deflate/decoder.hpp"
 #include "zip/archive.hpp"
 #include "zip/entry_info.hpp"
 #include "zip/span_source.hpp"
@@ -111,20 +112,35 @@ void detect(data_source& data)
                 mime_type{"application/vnd.openxmlformats-officedocument.presentationml.presentation"},
                 confidence::highest);
         }
-        else if (has_mimetype && zip_archive.read_entry(mimetype_info, mimetype_buffer, mimetype_size))
+        else if (has_mimetype)
         {
-            const std::string_view mimetype{
-                reinterpret_cast<const char*>(mimetype_buffer.data()),
-                mimetype_size};
+            bool read_ok = false;
 
-            if (mimetype.find("application/vnd.oasis.opendocument.text") != std::string_view::npos)
-                data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.text"}, confidence::highest);
-            else if (mimetype.find("application/vnd.oasis.opendocument.spreadsheet") != std::string_view::npos)
-                data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.spreadsheet"}, confidence::highest);
-            else if (mimetype.find("application/vnd.oasis.opendocument.presentation") != std::string_view::npos)
-                data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.presentation"}, confidence::highest);
-            else if (mimetype.find("application/vnd.oasis.opendocument.graphics") != std::string_view::npos)
-                data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.graphics"}, confidence::highest);
+            if (zip::is_stored(mimetype_info))
+            {
+                read_ok = zip_archive.read_entry(mimetype_info, mimetype_buffer, mimetype_size);
+            }
+            else if (zip::is_deflated(mimetype_info))
+            {
+                ::df0::deflate::decoder decoder;
+                read_ok = zip_archive.read_entry(mimetype_info, mimetype_buffer, mimetype_size, decoder);
+            }
+
+            if (read_ok)
+            {
+                const std::string_view mimetype{
+                    reinterpret_cast<const char*>(mimetype_buffer.data()),
+                    mimetype_size};
+
+                if (mimetype.find("application/vnd.oasis.opendocument.text") != std::string_view::npos)
+                    data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.text"}, confidence::highest);
+                else if (mimetype.find("application/vnd.oasis.opendocument.spreadsheet") != std::string_view::npos)
+                    data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.spreadsheet"}, confidence::highest);
+                else if (mimetype.find("application/vnd.oasis.opendocument.presentation") != std::string_view::npos)
+                    data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.presentation"}, confidence::highest);
+                else if (mimetype.find("application/vnd.oasis.opendocument.graphics") != std::string_view::npos)
+                    data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.graphics"}, confidence::highest);
+            }
         }
     }
     catch (const std::exception&)
