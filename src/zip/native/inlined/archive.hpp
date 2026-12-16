@@ -52,7 +52,7 @@ inline std::uint32_t read_u32_le(const std::byte* p) noexcept
     return v;
 }
 
-inline constexpr std::uint32_t eccd_signature = 0x06054b50u;
+inline constexpr std::uint32_t eocd_signature = 0x06054b50u;
 inline constexpr std::uint32_t cdd_signature  = 0x02014b50u;
 inline constexpr std::uint32_t lfh_signature  = 0x04034b50u;
 
@@ -100,7 +100,7 @@ public:
 
         for (std::size_t i = tail.size(); i >= 22; --i)
         {
-            if (detail::read_u32_le(tail.data() + i - 22) != detail::eccd_signature)
+            if (detail::read_u32_le(tail.data() + i - 22) != detail::eocd_signature)
                 continue;
 
             const std::byte* eocd = tail.data() + i - 22;
@@ -137,6 +137,9 @@ public:
     template<typename Sink>
     void for_each_entry(Sink&& sink)
     {
+        if (!m_opened)
+            return;
+
         auto cd = m_source.read(
             m_central_dir_offset,
             static_cast<std::size_t>(m_central_dir_size));
@@ -196,6 +199,9 @@ public:
         std::size_t& bytes_read)
     {
         bytes_read = 0;
+
+        if (info.is_encrypted)
+            return false;
 
         auto lfh = m_source.read(info.local_header_offset, 30);
         if (lfh.size() < 30)
