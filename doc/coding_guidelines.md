@@ -624,6 +624,116 @@ An explicit opt-in `inlined` backend header may include a 3rd-party header only 
 
 **The Why:** Singletons are globally mutable state. Utilizing them instantly destroys the thread-safety, lock-free concurrency, and reentrancy of the SDK. By explicitly passing a Context object down the call stack, the architecture guarantees that parallel execution pipelines remain physically isolated and highly testable, while preventing function signature bloat.
 
+### [API-STREAM-ACCESS_MODEL]
+
+**The Rule:** Components must select one of three interaction models based
+on physical access requirements:
+
+1. **Pull with random access**
+
+   For seekable sources:
+
+   ```cpp
+   source.size();
+   source.read(offset, max_len) -> std::span<const std::byte>;
+   ```
+
+2. **Push enumeration**
+
+   For archive traversal where the source controls iteration order:
+
+   ```cpp
+   archive.for_each_entry(sink);
+   ```
+
+3. **Stateful chunk/pump**
+
+   For sequential streaming where state cannot be reconstructed from a
+   raw offset:
+
+   ```cpp
+   entry_reader.read_chunk(dest, bytes_read);
+   ```
+
+A component must not invent a callback/push interface where pull is
+natural, and must not expose an offset-based API for stateful
+decompression.
+
+**The Why:** Choosing the wrong model causes unnecessary copying, hidden
+buffers, invalid span lifetimes, or incomplete streaming. This rule makes
+the architectural choice explicit and reviewable.
+
+### [API-STREAM-SEARCH_CARRY]
+
+**The Rule:** When a parser or detector must search a fixed set of
+substrings across streamed chunks, it must not accumulate the entire stream
+into a heap string.
+
+Use one of:
+
+1. A bounded overlap/carry buffer of at most:
+
+   ```cpp
+   max(marker.size() - 1)
+   ```
+
+2. An incremental matching state machine, such as Aho-Corasick, when
+   profiling shows that multiple/repeated patterns justify the extra
+   implementation complexity.
+
+Search the combined tail + current window, then update the carry from the
+tail of the current chunk. Do not allocate a new concatenated string for
+every chunk.
+
+**The Why:** Small markers split across chunk boundaries are common. A
+fixed carry buffer is allocation-free and deterministic. Accumulating the
+whole stream or reallocating a concatenated string per chunk turns
+detection into an attacker-controlled heap spike.
+
+### [API-STATE-CURSOR]
+
+**The Rule:** When an operation depends on hidden streaming or
+decompression state, expose a non-owning stateful cursor object. Do not
+try to represent that state as a raw starting offset.
+
+For ZIP entry streaming, separate STORE and DEFLATE cursors remove the
+need for decoder pointers:
+
+```cpp
+namespace df0::zip::store
+{
+class entry_reader
+{
+public:
+    entry_reader(Source& source, const entry_info& info);
+
+    bool read_chunk(std::span<std::byte> dest, std::size_t& bytes_read);
+    bool done() const noexcept;
+};
+}
+
+namespace df0::zip::deflate
+{
+class entry_reader
+{
+public:
+    entry_reader(Source& source, const entry_info& info, Decoder& decoder);
+
+    bool read_chunk(std::span<std::byte> dest, std::size_t& bytes_read);
+    bool done() const noexcept;
+};
+}
+```
+
+The cursor owns current input position, remaining compressed bytes, and
+uncompressed output position. It does not own the source or the decoder.
+
+**The Why:** A byte offset is sufficient only for STORE data. DEFLATE state
+includes bit position, history, and decoder state. An offset-based API
+would either be incomplete or force re-decompression from the beginning. A
+stateful cursor keeps ownership explicit and maps naturally to zlib-ng or
+a future native decoder.
+
 ### [API-HOST-SOVEREIGNTY]
 
 **The Rule:** The SDK must never police, constrain, or dictate the architectural choices of the user's injected dependencies (e.g., custom `Audit` implementations, custom `SafetyPolicy` panic hooks, or custom `Allocator` routing). While the SDK strictly bans exceptions, mutexes, and globals internally, users are entirely free to utilize them within the code they inject across the SDK boundary.
@@ -961,7 +1071,7 @@ policy variants are actually produced.
 
 **The Rule:** The physical `sizeof()` any single local variable, struct, or fixed-size array allocated on the C++ stack must strictly not exceed **1 Kilobyte (1024 bytes)**. Any local working state requiring more than 1KB must be requested from the arena.
 
-**The Why:** Parsers rely heavily on deep call stacks and recursion. Because standard OS thread stacks are limited (e.g., 1MB on Windows), allocating large fixed buffers on the stack will cause unpredictable Stack Overflow crashes on deeply nested documents.
+**The Why:** Parsers rely heavily on deep call stacks and recursion. Because standard OS thread stacks are limited (e.g., 1MB on Windows), allocating large fixed buffers on the stack will cause unpredictable Stack Overflow crashes on deeply nested documents. Repeated small fixed buffers across recursive call frames are bounded by `[ERR-RECURSION-LIMIT]`; a parser must not rely on stack consumption growing with untrusted nesting depth.
 
 ### [MEM-ARENA-LARGE_BYPASS]
 
@@ -986,6 +1096,78 @@ policy variants are actually produced.
 * **Propagation Mechanics:** Because our `df0::arena::allocator` is stateful and lacks a default constructor, the allocator must be passed by const reference (e.g., `const Allocator& alloc`) and manually propagated down to all dynamic children.
 
 **The Why:** By demanding the allocator exactly where the allocation happens, we guarantee pure Dependency Injection, making hidden heap allocations impossible and memory lifetimes instantly visible. Furthermore, passing by `const Allocator&` matches STL conventions and prevents expensive copies of stateful allocators, ensuring the exact same physical memory pointer cascades safely down the entire parsed tree.
+
+### [MEM-WORKSPACE-OWNERSHIP]
+
+**The Rule:** Stateful components requiring input-size-dependent memory
+must accept an injected `workspace` object. The workspace is the only
+mechanism through which a component may request scratch, cache, index, or
+other non-trivial working storage.
+
+The caller chooses the workspace backing:
+
+- fixed caller-provided span,
+- inline fixed storage,
+- allocator-backed arena.
+
+The component must not expose separate APIs for each backing. The
+component must compute the actual required bytes from untrusted metadata
+and fail deterministically if the workspace cannot satisfy the request.
+
+A workspace must expose at least:
+
+```cpp
+template<typename T>
+concept workspace =
+    requires(T& ws, std::size_t bytes, std::size_t alignment)
+    {
+        { ws.available() } -> std::convertible_to<std::size_t>;
+        { ws.allocate(bytes, alignment) } -> std::same_as<std::span<std::byte>>;
+        { ws.deallocate(std::span<std::byte>{}) };
+    };
+```
+
+`available()` must always return a finite remaining capacity. There is no
+“unlimited” workspace mode. Memory is finite, swap is not deterministic,
+and unlimited mode would reintroduce hidden growth.
+
+**The Why:** Without a single workspace abstraction, every component
+invents its own combination of template capacities, raw buffers,
+placement-new tricks, or hidden heap allocations. A workspace gives hosts
+one controlled memory boundary while letting each component keep ownership
+of its implementation-specific size details.
+
+### [MEM-CACHE-METADATA_BOUNDED]
+
+**The Rule:** Any cache, lookup table, or dynamic index whose size depends
+on untrusted input must be bounded by the injected workspace.
+
+Allowed forms, in order of preference:
+
+1. Fixed inline storage when the maximum size is a property of the format
+   or component.
+2. Caller-provided workspace with explicit failure on exhaustion.
+3. Allocator-backed workspace with a single `reserve` after validating the
+   untrusted count and total byte size.
+
+Default heap containers such as `std::vector<T>`, `std::map<K,V>`, and
+`std::unordered_map<K,V>` without an injected allocator are banned for
+such caches.
+
+**Parametrization:**
+
+- The primary limit is **total bytes**, not raw entry count.
+- Optional hints may include:
+  - expected entry count,
+  - expected filename bytes,
+  - expected hash load factor.
+- Hints must never replace the hard workspace budget.
+
+**The Why:** Attackers control ZIP central-directory counts, XML
+relationship lists, shared-string tables, and other metadata tables. A
+default `std::vector` grows with attacker-controlled size. Byte-budgeted
+workspace storage turns that into a predictable failure and keeps embedded
+memory consumption auditable.
 
 ### [MEM-LAZY-EVALUATION]
 
