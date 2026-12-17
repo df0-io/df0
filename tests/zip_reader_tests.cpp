@@ -91,7 +91,7 @@ std::vector<std::byte> build_test_archive()
     append_u16(zip, 0);                      // method (STORE)
     append_u16(zip, 0);                      // time
     append_u16(zip, 0);                      // date
-    append_u32(zip, 0);                      // crc32
+    append_u32(zip, 0x3610A686u);            // crc32 of "hello"
     append_u32(zip, static_cast<std::uint32_t>(data1.size())); // compressed
     append_u32(zip, static_cast<std::uint32_t>(data1.size())); // uncompressed
     append_u16(zip, static_cast<std::uint16_t>(name1.size()));
@@ -107,7 +107,7 @@ std::vector<std::byte> build_test_archive()
     append_u16(zip, 8);                      // method (DEFLATE)
     append_u16(zip, 0);
     append_u16(zip, 0);
-    append_u32(zip, 0);
+    append_u32(zip, 0x3610A686u);            // crc32 of "hello"
     append_u32(zip, static_cast<std::uint32_t>(data2.size())); // compressed
     append_u32(zip, 5);                      // uncompressed size
     append_u16(zip, static_cast<std::uint16_t>(name2.size()));
@@ -126,7 +126,7 @@ std::vector<std::byte> build_test_archive()
     append_u16(zip, 0);                      // method (STORE)
     append_u16(zip, 0);                      // time
     append_u16(zip, 0);                      // date
-    append_u32(zip, 0);                      // crc32
+    append_u32(zip, 0x3610A686u);            // crc32 of "hello"
     append_u32(zip, static_cast<std::uint32_t>(data1.size()));
     append_u32(zip, static_cast<std::uint32_t>(data1.size()));
     append_u16(zip, static_cast<std::uint16_t>(name1.size()));
@@ -146,7 +146,7 @@ std::vector<std::byte> build_test_archive()
     append_u16(zip, 8);                      // method (DEFLATE)
     append_u16(zip, 0);
     append_u16(zip, 0);
-    append_u32(zip, 0);
+    append_u32(zip, 0x3610A686u);            // crc32 of "hello"
     append_u32(zip, static_cast<std::uint32_t>(data2.size()));
     append_u32(zip, 5);
     append_u16(zip, static_cast<std::uint16_t>(name2.size()));

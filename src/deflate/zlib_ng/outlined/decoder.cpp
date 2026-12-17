@@ -11,7 +11,9 @@
 
 #include <zlib-ng.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <limits>
 
 namespace df0
 {
@@ -64,18 +66,24 @@ decode_result decoder::pump(
     }
 
     zng_stream& s = impl().stream;
+
+    const std::size_t max_u32 = static_cast<std::size_t>(
+        (std::numeric_limits<std::uint32_t>::max)());
+    const std::size_t submitted_in = std::min<std::size_t>(input.size(), max_u32);
+    const std::size_t submitted_out = std::min<std::size_t>(output.size(), max_u32);
+
     s.next_in = reinterpret_cast<std::uint8_t*>(
         const_cast<std::byte*>(input.data()));
-    s.avail_in = static_cast<std::uint32_t>(input.size());
+    s.avail_in = static_cast<std::uint32_t>(submitted_in);
 
     s.next_out = reinterpret_cast<std::uint8_t*>(output.data());
-    s.avail_out = static_cast<std::uint32_t>(output.size());
+    s.avail_out = static_cast<std::uint32_t>(submitted_out);
 
     const int flush = input_finished ? Z_FINISH : Z_NO_FLUSH;
     const int ret = zng_inflate(&s, flush);
 
-    result.input_consumed = input.size() - s.avail_in;
-    result.output_produced = output.size() - s.avail_out;
+    result.input_consumed = submitted_in - s.avail_in;
+    result.output_produced = submitted_out - s.avail_out;
 
     if (ret == Z_STREAM_END)
     {

@@ -92,11 +92,18 @@ public:
     template<typename Slot>
     bool read_into(const std::string& file_name, Slot&& slot)
     {
+        close_reading_file();
+
+        std::size_t total_size = 0;
+        if (!get_file_size(file_name, total_size))
+            return false;
+
         std::byte stack_buffer[1024];
-        std::size_t bytes_read = 0;
+        std::size_t total_read = 0;
 
         for (;;)
         {
+            std::size_t bytes_read = 0;
             if (!read_chunk(
                     file_name,
                     std::span<std::byte>{stack_buffer, sizeof(stack_buffer)},
@@ -105,14 +112,24 @@ public:
                 return false;
             }
 
-            if (bytes_read > 0)
-            {
-                std::forward<Slot>(slot)(
-                    std::span<const std::byte>{stack_buffer, bytes_read});
-            }
+            if (bytes_read == 0)
+                return total_read == total_size;
+
+            std::forward<Slot>(slot)(
+                std::span<const std::byte>{stack_buffer, bytes_read});
+
+            total_read += bytes_read;
+
+            if (total_read == total_size)
+                return true;
 
             if (bytes_read < sizeof(stack_buffer))
-                return true;
+            {
+                // The reader stopped before filling the entire destination.
+                // This should only happen at EOF; if we did not read the
+                // declared full entry size, treat it as malformed.
+                return false;
+            }
         }
     }
 

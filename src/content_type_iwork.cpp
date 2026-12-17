@@ -9,12 +9,13 @@
 
 #include "content_type_iwork.h"
 
-#include "deflate/decoder.hpp"
-#include "zip/archive.hpp"
-#include "zip/entry_info.hpp"
-#include "zip/span_source.hpp"
+#include "data_source.h"
+#include "zip/reader.hpp"
+#include "error_tags.h"
+#include "throw_if.h"
 
-#include <array>
+#include <exception>
+#include <string>
 #include <string_view>
 
 namespace df0::content_type::iwork
@@ -23,99 +24,105 @@ namespace df0::content_type::iwork
 void detect(data_source& data)
 {
     if (data.highest_mime_type_confidence() >= confidence::highest)
-		return;
+        return;
     if (!data.mime_types.empty())
     {
-        confidence zip_confidence = data.mime_type_confidence(mime_type { "application/zip" });
+        confidence zip_confidence = data.mime_type_confidence(mime_type{"application/zip"});
         if (zip_confidence < confidence::medium)
             return;
     }
-    zip::span_source source{data.span()};
-    zip::archive<zip::span_source> zip_archive{source};
+
+    zip::reader unzip{data.span()};
 
     try
     {
-        zip_archive.open();
+        unzip.open();
 
-        bool has_presentation = false;
-        bool has_index_xml = false;
-        bool has_index_apxl = false;
-        bool have_main_info = false;
-        zip::entry_info main_info{};
-
-        zip_archive.for_each_entry([&](const zip::entry_info& info)
-        {
-            if (info.file_name == "presentation.apxl")
-            {
-                has_presentation = true;
-            }
-            else if (info.file_name == "index.xml")
-            {
-                has_index_xml = true;
-                main_info = info;
-                main_info.file_name = {};
-                have_main_info = true;
-            }
-            else if (info.file_name == "index.apxl")
-            {
-                has_index_apxl = true;
-                main_info = info;
-                main_info.file_name = {};
-                have_main_info = true;
-            }
-        });
-
-        if (has_presentation)
+        if (unzip.exists("presentation.apxl"))
         {
             data.add_mime_type(
-                mime_type { "application/vnd.apple.keynote" },
+                mime_type{"application/vnd.apple.keynote"},
                 confidence::highest);
+            return;
         }
-        else if (has_index_xml || has_index_apxl)
+
+        std::string main_file;
+        if (unzip.exists("index.xml"))
+            main_file = "index.xml";
+        else if (unzip.exists("index.apxl"))
+            main_file = "index.apxl";
+        else
+            return;
+
+        struct marker_found
         {
-            if (have_main_info)
-            {
-                std::array<std::byte, 1024> buffer{};
-                std::size_t bytes_read = 0;
+        };
 
-                bool read_ok = false;
+        std::string tail;
+        bool found_pages = false;
+        bool found_numbers = false;
+        bool found_keynote = false;
 
-                if (zip::is_stored(main_info))
+        try
+        {
+            unzip.read_into(
+                main_file,
+                [&](std::span<const std::byte> chunk)
                 {
-                    read_ok = zip_archive.read_entry(main_info, buffer, bytes_read);
-                }
-                else if (zip::is_deflated(main_info))
-                {
-                    ::df0::deflate::decoder decoder;
-                    read_ok = zip_archive.read_entry(main_info, buffer, bytes_read, decoder);
-                }
+                    std::string_view sv{
+                        reinterpret_cast<const char*>(chunk.data()),
+                        chunk.size()};
 
-                if (read_ok)
-                {
-                    const std::string_view content{
-                        reinterpret_cast<const char*>(buffer.data()),
-                        bytes_read};
+                    std::string combined = tail + std::string{sv};
 
-                    if (content.find("<sl:document") != std::string_view::npos)
-                        data.add_mime_type(mime_type { "application/vnd.apple.pages" }, confidence::highest);
-                    else if (content.find("<ls:document") != std::string_view::npos)
-                        data.add_mime_type(mime_type { "application/vnd.apple.numbers" }, confidence::highest);
-                    else if (content.find("<key:presentation") != std::string_view::npos)
-                        data.add_mime_type(mime_type { "application/vnd.apple.keynote" }, confidence::highest);
-                    else
-                    {
-                        data.add_mime_type(mime_type { "application/vnd.apple.pages" }, confidence::low);
-                        data.add_mime_type(mime_type { "application/vnd.apple.numbers" }, confidence::low);
-                        data.add_mime_type(mime_type { "application/vnd.apple.keynote" }, confidence::low);
-                    }
-                }
-            }
+                    if (combined.find("<sl:document") != std::string::npos)
+                        found_pages = true;
+                    if (combined.find("<ls:document") != std::string::npos)
+                        found_numbers = true;
+                    if (combined.find("<key:presentation") != std::string::npos)
+                        found_keynote = true;
+
+                    if (found_pages || found_numbers || found_keynote)
+                        throw marker_found{};
+
+                    constexpr std::size_t lag = 31; // enough to catch split marker
+                    const std::size_t keep = std::min(lag, combined.size());
+                    tail = combined.substr(combined.size() - keep);
+                });
+        }
+        catch (marker_found&)
+        {
+            // Marker found; do not read the whole entry.
+        }
+
+        if (found_pages)
+        {
+            data.add_mime_type(
+                mime_type{"application/vnd.apple.pages"},
+                confidence::highest);
+            return;
+        }
+
+        if (found_numbers)
+        {
+            data.add_mime_type(
+                mime_type{"application/vnd.apple.numbers"},
+                confidence::highest);
+            return;
+        }
+
+        if (found_keynote)
+        {
+            data.add_mime_type(
+                mime_type{"application/vnd.apple.keynote"},
+                confidence::highest);
+            return;
         }
     }
-    catch (const std::exception& e)
+    catch (const std::exception&)
     {
         data.add_mime_type(
-            mime_type { "application/zip" },
+            mime_type{"application/zip"},
             confidence::low);
     }
 }

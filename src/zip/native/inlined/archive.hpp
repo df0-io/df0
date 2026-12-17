@@ -121,6 +121,20 @@ public:
                 continue;
 
             const std::byte* eocd = tail.data() + i - 22;
+
+            // Reject candidates that are not actually at the end of the archive.
+            const std::uint16_t comment_len = detail::read_u16_le(eocd + 20);
+            if (tail_start + (i - 22) + 22 + comment_len != total)
+                continue;
+
+            // Reject split/multi-disk archives; DF-0 ZIP primitive supports only
+            // single-disk archives for now.
+            DF0_THROW_IF(
+                detail::read_u16_le(eocd + 4) != 0 ||
+                detail::read_u16_le(eocd + 6) != 0,
+                "ZIP archive: split/multi-disk archives are not supported",
+                errors::uninterpretable_data{});
+
             m_entry_count = detail::read_u16_le(eocd + 10);
             m_central_dir_size = detail::read_u32_le(eocd + 12);
             m_central_dir_offset = detail::read_u32_le(eocd + 16);
@@ -131,6 +145,36 @@ public:
                 m_central_dir_offset == 0xFFFFFFFFu,
                 "ZIP archive: ZIP64 is not supported",
                 errors::uninterpretable_data{});
+
+            // Validate that the central directory is fully present and
+            // contains the declared number of complete records before
+            // accepting the archive.
+            const std::uint64_t cd_end = m_central_dir_offset + m_central_dir_size;
+            DF0_THROW_IF(
+                cd_end > total,
+                "ZIP archive: central directory extends past end of source",
+                errors::uninterpretable_data{});
+
+            auto cd = m_source.read(
+                m_central_dir_offset,
+                static_cast<std::size_t>(m_central_dir_size));
+
+            DF0_THROW_IF(
+                cd.size() != static_cast<std::size_t>(m_central_dir_size),
+                "ZIP archive: source returned short central directory",
+                errors::uninterpretable_data{});
+
+            {
+                std::size_t check_pos = 0;
+                entry_info tmp{};
+                for (std::uint32_t idx = 0; idx < m_entry_count; ++idx)
+                {
+                    if (!parse_entry_record(cd, check_pos, tmp))
+                        throw DF0_MAKE_ERROR(
+                            "ZIP archive: truncated or malformed central directory",
+                            errors::uninterpretable_data{});
+                }
+            }
 
             m_opened = true;
             return;
@@ -165,33 +209,12 @@ public:
 
         while (pos + 46 <= cd.size())
         {
-            if (detail::read_u32_le(cd.data() + pos) != detail::cdd_signature)
-                break;
-
-            const std::uint16_t fname_len = detail::read_u16_le(cd.data() + pos + 28);
-            const std::uint16_t extra_len = detail::read_u16_le(cd.data() + pos + 30);
-            const std::uint16_t comment_len = detail::read_u16_le(cd.data() + pos + 32);
-
-            if (pos + 46 + fname_len + extra_len + comment_len > cd.size())
-                break;
-
             entry_info info{};
+            if (!parse_entry_record(cd, pos, info))
+                break;
+
             info.index = index;
-            info.file_name = std::string_view{
-                reinterpret_cast<const char*>(cd.data() + pos + 46), fname_len};
-            info.compression_method = detail::read_u16_le(cd.data() + pos + 10);
-            info.crc32 = detail::read_u32_le(cd.data() + pos + 16);
-            info.compressed_size = detail::read_u32_le(cd.data() + pos + 20);
-            info.uncompressed_size = detail::read_u32_le(cd.data() + pos + 24);
-            info.local_header_offset = detail::read_u32_le(cd.data() + pos + 42);
-
-            const std::uint16_t flags = detail::read_u16_le(cd.data() + pos + 8);
-            info.is_encrypted = (flags & 0x0001u) != 0;
-            info.has_data_descriptor = (flags & 0x0008u) != 0;
-
             std::forward<Sink>(sink)(info);
-
-            pos += 46 + fname_len + extra_len + comment_len;
             ++index;
         }
     }
@@ -245,6 +268,9 @@ public:
 
         auto data = m_source.read(data_offset, requested);
         const std::size_t to_copy = std::min(requested, data.size());
+        if (to_copy != requested)
+            return false;
+
         if (to_copy > 0)
             std::memcpy(dest.data(), data.data(), to_copy);
         bytes_read = to_copy;
@@ -304,35 +330,46 @@ public:
 
         while (out_pos < dest.size())
         {
-            if (in_remaining == 0)
-                break;
+            const bool input_exhausted = (in_remaining == 0);
 
-            const std::size_t in_chunk_len = std::min<std::size_t>(
-                static_cast<std::size_t>(in_remaining), 4096);
-            auto in_chunk = m_source.read(in_pos, in_chunk_len);
-            if (in_chunk.empty())
+            std::size_t in_chunk_len = 0;
+            if (!input_exhausted)
+            {
+                in_chunk_len = std::min<std::size_t>(
+                    static_cast<std::size_t>(in_remaining), 4096);
+            }
+
+            auto in_chunk = input_exhausted
+                ? std::span<const std::byte>{}
+                : m_source.read(in_pos, in_chunk_len);
+
+            if (!input_exhausted && in_chunk.empty())
                 return false;
 
-            const bool finished = (in_remaining == in_chunk.size());
-            auto res = decoder.pump(in_chunk, dest.subspan(out_pos), finished);
+            const bool finished = input_exhausted || (in_remaining == in_chunk.size());
 
-            in_pos += res.input_consumed;
-            in_remaining -= res.input_consumed;
+            auto res = decoder.pump(
+                in_chunk,
+                dest.subspan(out_pos),
+                finished);
+
+            if (!input_exhausted)
+            {
+                in_pos += res.input_consumed;
+                in_remaining -= res.input_consumed;
+            }
             out_pos += res.output_produced;
 
             if (res.error)
                 return false;
+
             if (res.done)
                 break;
+
             if (res.input_consumed == 0 && res.output_produced == 0)
             {
-                // No progress from the decoder. Unless the stream has
-                // explicitly reached end-of-DEFLATE, this indicates a
-                // malformed or truncated stream. Fail loudly instead of
-                // silently truncating the output.
-                if (!res.done)
-                    return false;
-                break;
+                // No progress. If we have not reached a clean DEFLATE end, fail.
+                return false;
             }
         }
 
@@ -410,6 +447,59 @@ public:
     }
 
 private:
+    bool parse_entry_record(
+        const std::span<const std::byte>& cd,
+        std::size_t& pos,
+        entry_info& out) const
+    {
+        if (pos + 46 > cd.size())
+            return false;
+
+        if (detail::read_u32_le(cd.data() + pos) != detail::cdd_signature)
+            return false;
+
+        const std::uint16_t fname_len = detail::read_u16_le(cd.data() + pos + 28);
+        const std::uint16_t extra_len = detail::read_u16_le(cd.data() + pos + 30);
+        const std::uint16_t comment_len = detail::read_u16_le(cd.data() + pos + 32);
+
+        if (pos + 46 + fname_len + extra_len + comment_len > cd.size())
+            return false;
+
+        // Reject ZIP64 entry fields until the extra-field parser exists.
+        const std::uint32_t compressed = detail::read_u32_le(cd.data() + pos + 20);
+        const std::uint32_t uncompressed = detail::read_u32_le(cd.data() + pos + 24);
+        const std::uint32_t local_offset = detail::read_u32_le(cd.data() + pos + 42);
+
+        DF0_THROW_IF(
+            compressed == 0xFFFFFFFFu ||
+            uncompressed == 0xFFFFFFFFu ||
+            local_offset == 0xFFFFFFFFu,
+            "ZIP archive: ZIP64 entry fields are not supported",
+            errors::uninterpretable_data{});
+
+        // Reject entries that live on another disk.
+        DF0_THROW_IF(
+            detail::read_u16_le(cd.data() + pos + 34) != 0,
+            "ZIP archive: split/multi-disk entry is not supported",
+            errors::uninterpretable_data{});
+
+        out = entry_info{};
+        out.file_name = std::string_view{
+            reinterpret_cast<const char*>(cd.data() + pos + 46), fname_len};
+        out.compression_method = detail::read_u16_le(cd.data() + pos + 10);
+        out.crc32 = detail::read_u32_le(cd.data() + pos + 16);
+        out.compressed_size = compressed;
+        out.uncompressed_size = uncompressed;
+        out.local_header_offset = local_offset;
+
+        const std::uint16_t flags = detail::read_u16_le(cd.data() + pos + 8);
+        out.is_encrypted = (flags & 0x0001u) != 0;
+        out.has_data_descriptor = (flags & 0x0008u) != 0;
+
+        pos += 46 + fname_len + extra_len + comment_len;
+        return true;
+    }
+
     bool find_entry_info(std::uint32_t entry_index, entry_info& out_info)
     {
         auto cd = m_source.read(
@@ -421,35 +511,16 @@ private:
 
         while (pos + 46 <= cd.size())
         {
-            if (detail::read_u32_le(cd.data() + pos) != detail::cdd_signature)
-                break;
-
-            const std::uint16_t fname_len = detail::read_u16_le(cd.data() + pos + 28);
-            const std::uint16_t extra_len = detail::read_u16_le(cd.data() + pos + 30);
-            const std::uint16_t comment_len = detail::read_u16_le(cd.data() + pos + 32);
-
-            if (pos + 46 + fname_len + extra_len + comment_len > cd.size())
+            entry_info info{};
+            if (!parse_entry_record(cd, pos, info))
                 break;
 
             if (index == entry_index)
             {
-                out_info.index = index;
-                out_info.file_name = std::string_view{
-                    reinterpret_cast<const char*>(cd.data() + pos + 46), fname_len};
-                out_info.compression_method = detail::read_u16_le(cd.data() + pos + 10);
-                out_info.crc32 = detail::read_u32_le(cd.data() + pos + 16);
-                out_info.compressed_size = detail::read_u32_le(cd.data() + pos + 20);
-                out_info.uncompressed_size = detail::read_u32_le(cd.data() + pos + 24);
-                out_info.local_header_offset = detail::read_u32_le(cd.data() + pos + 42);
-
-                const std::uint16_t flags = detail::read_u16_le(cd.data() + pos + 8);
-                out_info.is_encrypted = (flags & 0x0001u) != 0;
-                out_info.has_data_descriptor = (flags & 0x0008u) != 0;
-
+                info.index = index;
+                out_info = info;
                 return true;
             }
-
-            pos += 46 + fname_len + extra_len + comment_len;
             ++index;
         }
 

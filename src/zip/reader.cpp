@@ -12,6 +12,8 @@
 #include "native/inlined/archive.hpp"
 #include "entry_info.hpp"
 #include "../deflate/decoder.hpp"
+#include "../error_tags.h"
+#include "../throw_if.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -58,6 +60,7 @@ struct cached_entry
     std::uint64_t compressed_size{0};
     std::uint64_t uncompressed_size{0};
     std::uint64_t local_header_offset{0};
+    bool is_encrypted{false};
 };
 
 } // namespace
@@ -88,11 +91,23 @@ struct reader::impl
         stream.seekg(0, std::ios::end);
         const auto size = stream.tellg();
         stream.seekg(0, std::ios::beg);
+
+        DF0_THROW_IF(size < 0, "Could not determine input stream size",
+                     errors::uninterpretable_data{});
+
+        owned_data.resize(static_cast<std::size_t>(size));
+
         if (size > 0)
         {
-            owned_data.resize(static_cast<std::size_t>(size));
-            stream.read(reinterpret_cast<char*>(owned_data.data()), size);
+            stream.read(reinterpret_cast<char*>(owned_data.data()),
+                        static_cast<std::streamsize>(size));
+
+            DF0_THROW_IF(
+                !stream || stream.gcount() != static_cast<std::streamsize>(size),
+                "Incomplete stream read while materializing ZIP input",
+                errors::uninterpretable_data{});
         }
+
         source.data = std::span<const std::byte>{
             owned_data.data(), owned_data.size()};
     }
@@ -117,6 +132,7 @@ struct reader::impl
             ce.compressed_size = info.compressed_size;
             ce.uncompressed_size = info.uncompressed_size;
             ce.local_header_offset = info.local_header_offset;
+            ce.is_encrypted = info.is_encrypted;
             entries.push_back(std::move(ce));
         });
 
@@ -144,25 +160,20 @@ struct reader::impl
     {
         close_current();
 
+        if (e.is_encrypted)
+            return false;
+
         auto lfh = source.read(e.local_header_offset, 30);
         if (lfh.size() < 30)
             return false;
 
-        std::uint32_t sig = 0;
-        std::memcpy(&sig, lfh.data(), 4);
-        if (sig != 0x04034b50u)
+        if (df0::zip::native::inlined::detail::read_u32_le(lfh.data()) != 0x04034b50u)
             return false;
 
-        std::uint16_t fname_len = 0;
-        std::uint16_t extra_len = 0;
-        std::memcpy(&fname_len, lfh.data() + 26, 2);
-        std::memcpy(&extra_len, lfh.data() + 28, 2);
-
-        streaming = true;
-        streaming_file_name = e.file_name;
-        streaming_compression_method = e.compression_method;
-        streaming_in_pos = e.local_header_offset + 30 + fname_len + extra_len;
-        streaming_in_remaining = e.compressed_size;
+        std::uint16_t fname_len =
+            df0::zip::native::inlined::detail::read_u16_le(lfh.data() + 26);
+        std::uint16_t extra_len =
+            df0::zip::native::inlined::detail::read_u16_le(lfh.data() + 28);
 
         if (e.compression_method == 8)
         {
@@ -171,6 +182,12 @@ struct reader::impl
             else if (!streaming_decoder->reset())
                 return false;
         }
+
+        streaming = true;
+        streaming_file_name = e.file_name;
+        streaming_compression_method = e.compression_method;
+        streaming_in_pos = e.local_header_offset + 30 + fname_len + extra_len;
+        streaming_in_remaining = e.compressed_size;
 
         return true;
     }
@@ -229,7 +246,7 @@ bool reader::read_chunk(
     if (!st.streaming || st.streaming_file_name != file_name)
     {
         const auto* e = st.find_entry(file_name);
-        if (!e)
+        if (!e || e->is_encrypted)
             return false;
         if (!st.start_entry(*e))
             return false;
@@ -248,6 +265,11 @@ bool reader::read_chunk(
             dest.size(),
             static_cast<std::size_t>(st.streaming_in_remaining));
         auto chunk = st.source.read(st.streaming_in_pos, chunk_len);
+        if (chunk.size() < chunk_len)
+        {
+            st.close_current();
+            return false;
+        }
         const auto to_copy = std::min(dest.size(), chunk.size());
         if (to_copy > 0)
             std::memcpy(dest.data(), chunk.data(), to_copy);
@@ -291,7 +313,10 @@ bool reader::read_chunk(
             out_pos += res.output_produced;
 
             if (res.error)
+            {
+                st.close_current();
                 return false;
+            }
 
             if (res.done)
             {
@@ -301,7 +326,10 @@ bool reader::read_chunk(
             }
 
             if (res.input_consumed == 0 && res.output_produced == 0)
-                break;
+            {
+                st.close_current();
+                return false;
+            }
         }
 
         bytes_read = out_pos;
