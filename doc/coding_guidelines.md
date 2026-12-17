@@ -1100,42 +1100,57 @@ policy variants are actually produced.
 ### [MEM-WORKSPACE-OWNERSHIP]
 
 **The Rule:** Stateful components requiring input-size-dependent memory
-must accept an injected `workspace` object. The workspace is the only
-mechanism through which a component may request scratch, cache, index, or
-other non-trivial working storage.
+must accept an injected workspace. A workspace is a finite, contiguous,
+caller-owned byte block.
 
-The caller chooses the workspace backing:
+The primary workspace type is `std::span<std::byte>`.
 
-- fixed caller-provided span,
-- inline fixed storage,
-- allocator-backed arena.
-
-The component must not expose separate APIs for each backing. The
-component must compute the actual required bytes from untrusted metadata
-and fail deterministically if the workspace cannot satisfy the request.
-
-A workspace must expose at least:
+A workspace provides only:
 
 ```cpp
-template<typename T>
-concept workspace =
-    requires(T& ws, std::size_t bytes, std::size_t alignment)
-    {
-        { ws.available() } -> std::convertible_to<std::size_t>;
-        { ws.allocate(bytes, alignment) } -> std::same_as<std::span<std::byte>>;
-        { ws.deallocate(std::span<std::byte>{}) };
-    };
+workspace.size();
+workspace.subspan(offset, size);
 ```
 
-`available()` must always return a finite remaining capacity. There is no
-“unlimited” workspace mode. Memory is finite, swap is not deterministic,
-and unlimited mode would reintroduce hidden growth.
+It has no hidden heap allocation and no unbounded growth.
+
+If a component needs variable-size, aligned allocations inside the
+workspace, it must construct an allocator over that workspace or over a
+subspan of it. The allocator is the only object that may expose
+`allocate`/`deallocate`.
+
+A component may:
+
+1. Use the workspace directly as a single scratch buffer.
+2. Split the workspace into multiple fixed subspans for nested
+   subcomponents.
+3. Construct an allocator from the workspace and use allocator-aware
+   standard containers.
+
+When a component has a hard non-negotiable baseline memory requirement,
+it must expose:
+
+```cpp
+static constexpr std::size_t min_workspace_size;
+```
+
+or an equivalent `consteval`/`constexpr` function. Callers use this value
+to reserve or split parent workspaces. If the component also has
+input-dependent dynamic memory needs, it must either return a typed
+error when the workspace is exhausted or validate the required dynamic
+size from untrusted metadata before allocation.
+
+This rule does **not** require a component to support all three usage
+models. It requires the component to use the workspace abstraction
+instead of hidden heap allocation.
 
 **The Why:** Without a single workspace abstraction, every component
 invents its own combination of template capacities, raw buffers,
-placement-new tricks, or hidden heap allocations. A workspace gives hosts
-one controlled memory boundary while letting each component keep ownership
-of its implementation-specific size details.
+placement-new tricks, or hidden heap allocations. A contiguous workspace
+gives hosts one controlled memory boundary while letting each component
+keep ownership of its implementation-specific layout and minimum size.
+Allocator behavior is a higher-level policy built on top of the
+workspace, not a property of the workspace itself.
 
 ### [MEM-CACHE-METADATA_BOUNDED]
 
@@ -1146,9 +1161,11 @@ Allowed forms, in order of preference:
 
 1. Fixed inline storage when the maximum size is a property of the format
    or component.
-2. Caller-provided workspace with explicit failure on exhaustion.
-3. Allocator-backed workspace with a single `reserve` after validating the
-   untrusted count and total byte size.
+2. Caller-provided contiguous workspace (`std::span<std::byte>`) with
+   explicit failure on exhaustion.
+3. Allocator-aware storage constructed from a subspan of the workspace,
+   with a single `reserve` after validating the untrusted count and total
+   byte size.
 
 Default heap containers such as `std::vector<T>`, `std::map<K,V>`, and
 `std::unordered_map<K,V>` without an injected allocator are banned for
