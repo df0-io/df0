@@ -1181,17 +1181,27 @@ both host sovereignty and implementation simplicity.
 ### [MEM-EXPLICIT-PROPAGATION]
 
 **The Rule:** Every function, method, or constructor that triggers dynamic
-memory allocation must explicitly require a caller-owned memory source:
-either a `workspace` or an `Allocator` constructed from such a workspace.
-Hidden global memory pools or default heap fallbacks are strictly banned.
+memory allocation must explicitly require a caller-owned `workspace`
+(`std::span<std::byte>`). Hidden global memory pools or default heap
+fallbacks are strictly banned.
+
+An `Allocator` is not an equal alternative to a workspace. It is a
+carving strategy constructed from a workspace or from a finite
+caller-owned memory region. A component may accept an `Allocator` instead
+of a workspace only as an explicit custom allocation policy, and only when:
+
+1. the allocator is constructed from a finite caller-owned memory region,
+2. the allocator provides equivalent bounds guarantees to a workspace,
+3. the component offers the normal workspace-injection path as the
+   default.
 
 * **Object State:** If a class requires dynamic memory for its own
   internal state, its constructor must require the workspace or an
-  allocator derived from that workspace.
+  explicit custom allocator derived from a caller-owned memory region.
 
 * **Worker Methods:** If a class or free function only allocates memory
   to generate an output, the executing method must require the workspace
-  or allocator as a parameter.
+  or an explicit custom allocator.
 
 * **Propagation Mechanics:** Because `df0::arena::allocator` is stateful
   and lacks a default constructor, it must be passed by const reference
