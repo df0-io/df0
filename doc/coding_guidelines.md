@@ -703,6 +703,12 @@ component’s required model, an adapter must convert the model. The
 adapter owns any additional storage or buffering required by the
 conversion.
 
+For conversions that would require unbounded buffering, the adapter must
+either be given a finite workspace and fail deterministically when the
+workspace is exhausted, or refuse the conversion with a typed DF-0 error.
+An adapter must never fall back to an unbounded heap allocation to
+complete a model conversion.
+
 Example: `df0::zip::span_source` is a pull adapter over a
 fully materialized in-memory span. If the host has only an unseekable
 pipe, it first materializes the pipe into a bounded workspace and then
