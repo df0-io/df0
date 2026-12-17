@@ -734,6 +734,65 @@ would either be incomplete or force re-decompression from the beginning. A
 stateful cursor keeps ownership explicit and maps naturally to zlib-ng or
 a future native decoder.
 
+### [API-STREAM-SOURCE_SPAN_CAPABILITY]
+
+**The Rule:** A random-access pull source must declare the maximum
+contiguous byte count it can return from a single `read()` call via:
+
+```cpp
+std::size_t max_contiguous_span() const noexcept;
+```
+
+`read(offset, byte_count)` is valid only when:
+
+```text
+byte_count <= max_contiguous_span()
+```
+
+For such valid requests, `read()` must return exactly:
+
+```text
+min(byte_count, size() - offset)
+```
+
+bytes.
+
+Component code must never request more than `max_contiguous_span()` in a
+single call. If it needs more data than that, it must:
+
+1. reassemble it using a bounded caller-owned workspace, or
+2. reject the input as exceeding deterministic limits.
+
+**The Why:** This makes the source implementation independent of
+component-specific assumptions. A file-backed source may use a fixed
+1024-byte buffer, while a memory-span source exposes its full size.
+Without this declared capability, a component may force arbitrary large
+allocations or fail on otherwise valid stream-backed sources.
+
+### [API-STREAM-MODEL_CONSISTENCY]
+
+**The Rule:** A component must not mix push-based output and pull-based
+output through the same active state without an explicit two-phase
+boundary.
+
+If enumeration and extraction have different lifetimes, expose them as
+separate objects or clearly separated phases. For example:
+
+* `zip::archive` is a stateless enumeration primitive.
+* `zip::entry_reader` is a stateful extraction cursor.
+
+A callback emitted by a push traversal must not re-enter the same
+traversal object to request pull data, because the traversal state may
+still hold source spans. If such access is genuinely needed, the
+component must copy the necessary metadata into caller-owned storage
+before invoking the callback, or reject reentrancy explicitly.
+
+**The Why:** Mixing push and pull on one active state makes span
+lifetimes and reentrancy ambiguous. A push callback that triggers a
+nested pull can invalidate the outer spans or corrupt traversal state.
+Separating enumeration from extraction keeps each interaction model
+predictable and reviewable under `[API-STREAM-ACCESS_MODEL]`.
+
 ### [API-HOST-SOVEREIGNTY]
 
 **The Rule:** The SDK must never police, constrain, or dictate the architectural choices of the user's injected dependencies (e.g., custom `Audit` implementations, custom `SafetyPolicy` panic hooks, or custom `Allocator` routing). While the SDK strictly bans exceptions, mutexes, and globals internally, users are entirely free to utilize them within the code they inject across the SDK boundary.
@@ -1313,15 +1372,48 @@ memory consumption auditable.
 
 ### [MEM-COPY-ZERO_DEFAULT]
 
-**The Rule:** If an algorithm reads contiguous data that does not require physical transformation, it must return a non-owning view (`std::span`, `std::string_view`) pointing directly to the source payload.
+**The Rule:** If an algorithm reads contiguous data that does not require
+physical transformation, it must return a non-owning view (`std::span`,
+`std::string_view`) pointing directly to the source payload.
 
-**The Why:** Prevents useless heap allocations and memory copying for plaintext tokens, dictionary keys, and uncompressed byte blocks, keeping the algorithm mathematically $O(1)$ regarding data size.
+Components must avoid copying pulled source data into local buffers simply
+to prolong a span after a source call. If a copy is required, it must be
+explicit and bounded by the injected workspace.
+
+When a component produces output that is a view of input, it must forward
+that view; it must not materialize it into a separately owned buffer.
+
+**The Why:** Prevents useless heap allocations and memory copying for
+plaintext tokens, dictionary keys, and uncompressed byte blocks, keeping
+the algorithm mathematically $O(1)$ regarding data size. It also prevents
+copying data merely to extend span lifetimes across source calls, which
+would otherwise turn zero-copy pulls into attacker-controlled copies.
 
 ### [MEM-IDIOMATIC-TRANSFORMS]
 
-**The Rule:** When an algorithm *must* physically transform data (e.g., decompressing a ZIP chunk), it must not use C-style pre-allocated output buffers. Instead, the algorithm must utilize the injected `Allocator` and return an idiomatic C++ container by value (e.g., `std::vector<T, Allocator>`).
+**The Rule:** When an algorithm *must* physically transform data (e.g.,
+decompressing a DEFLATE stream), it must not use C-style output buffers
+with hidden ownership or force the caller to guess sizes.
 
-**The Why:** C-style output buffers force the caller to guess sizes or make two passes. Returning a vector parameterized with the injected allocator is lightning-fast, 100% memory-safe, and provides a beautiful, modern C++ API.
+The component must choose one of the following models:
+
+1. **Stateful pump/cursor**: accept caller-provided `std::span<std::byte>`
+   output and return `bytes_read`/progress. This is the preferred model for
+   incremental streaming.
+
+2. **Allocator-aware complete result**: accept an injected workspace or
+   allocator and return an idiomatic C++ container by value, such as
+   `std::vector<T, Allocator>`, when the whole transformed value is
+   requested.
+
+Hidden scratch buffers must not be introduced by the component. The
+caller owns the output memory in all cases.
+
+**The Why:** C-style output buffers force the caller to guess sizes or make
+two passes. A stateful pump matches `[API-STREAM-ACCESS_MODEL]` and avoids
+hidden scratch buffers, while an allocator-aware complete result is
+lightning-fast, 100% memory-safe, and provides a beautiful, modern C++ API
+when the whole value is requested.
 
 ### [MEM-COROUTINE-RESTRICTION]
 
