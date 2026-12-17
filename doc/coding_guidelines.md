@@ -1342,15 +1342,23 @@ workspace, not a property of the workspace itself.
 
 ### Accepting an allocator instead of a workspace
 
-A component should accept an allocator as a constructor argument **only when**:
+A component may accept an allocator as a constructor argument **only when**
+one of the following conditions is mechanically true:
 
 1. The component is a generic container or allocator-aware utility whose
-   public type depends on the allocator type.
+   public type depends on the allocator type, such as a standard container
+   wrapper or a data structure exposed for generic use.
 2. The component's sole purpose is to allocate and deallocate memory
-   according to a host-supplied policy.
-3. The component does not internally manage a finite caller-owned
-   workspace itself, but the host wants to inject a custom allocation
-   strategy.
+   according to a caller-supplied policy, such as an arena or policy
+   allocator itself.
+3. The component is a low-level memory utility whose public API already
+   accepts an allocator type because that type is part of its template
+   signature, and an equivalent workspace-only interface cannot express
+   the required behavior.
+
+An allocator passed under this exception must still be constructed from a
+finite caller-owned workspace and must provide bounds guarantees equivalent
+to a workspace.
 
 In every other case, the component must accept a workspace
 (`std::span<std::byte>`) and construct an internal allocator from that
