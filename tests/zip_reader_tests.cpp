@@ -182,7 +182,7 @@ TEST(ZipReader, OpenInvalidArchiveThrowsDf0Error)
     zip::reader reader{empty_zip};
 
     // Malformed input must throw a DF-0 error, not std::runtime_error.
-    EXPECT_THROW(reader.open(), df0::error);
+    EXPECT_THROW(reader.open(), df0::errors::base);
 }
 
 TEST(ZipArchive, OpensFixtureAndEnumeratesEntries)
@@ -254,5 +254,5 @@ TEST(ZipArchive, EmptyInputThrowsDf0Error)
     zip::span_source source{std::span<const std::byte>{empty}};
     zip::archive<zip::span_source> arch{source};
 
-    EXPECT_THROW(arch.open(), df0::error);
+    EXPECT_THROW(arch.open(), df0::errors::base);
 }
