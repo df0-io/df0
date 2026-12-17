@@ -1185,15 +1185,26 @@ A component that accepts a workspace must expose:
 static constexpr std::size_t min_workspace_size() noexcept;
 ```
 
-The function may return 0. A return value of 0 means:
+The function returns the **minimum number of bytes required for the
+component to operate correctly on any valid input without failing due
+to workspace exhaustion**.
 
-- the component has no fixed, non-negotiable scratch buffer of its own, but
-- it may still allocate variable-size state from the injected workspace when
-  such state is actually needed.
+- If the component can operate correctly with no workspace (i.e., it
+  performs no input-size-dependent allocation and requires no scratch
+  buffer), it must return `0`.
+- If the component requires some fixed or variable-size workspace to
+  process input, that size must be represented by `min_workspace_size()`.
+- A caller may always allocate `min_workspace_size()` bytes and be
+  guaranteed that the component will not fail because of insufficient
+  workspace. If the component chooses to use additional workspace beyond
+  the minimum for optional optimizations, it must still function correctly
+  with only the minimum size.
 
-A caller may supply an empty workspace when the function returns 0 and the
-caller knows that no variable-size state will be requested. If state is
-requested later, allocation fails deterministically.
+If the caller supplies less than `min_workspace_size()` bytes, the
+component may return a typed error indicating insufficient workspace, but
+that is a caller precondition violation, not an ordinary runtime failure.
+The component must never spontaneously request more workspace than
+`min_workspace_size()` when given exactly that amount.
 
 A component that does not accept a workspace and performs no
 input-size-dependent allocation must not expose this function at all.
@@ -1228,8 +1239,11 @@ Such a component:
 
 - still accepts a workspace,
 - constructs an internal allocator from that workspace, or a subspan,
-- exposes `static constexpr std::size_t min_workspace_size() noexcept`
-  (which may return 0).
+- exposes `static constexpr std::size_t min_workspace_size() noexcept`.
+
+In both cases, `min_workspace_size()` must be the minimum size required
+for correct operation on any valid input. If the component can operate
+correctly with no workspace, it must return `0`.
 
 Use **neither workspace nor allocator** when:
 
@@ -1237,9 +1251,13 @@ Use **neither workspace nor allocator** when:
 
 Such a component must not expose `min_workspace_size()`.
 
-If the component also has input-dependent dynamic memory needs, it must
-either return a typed error when the workspace is exhausted or validate
-the required dynamic size from untrusted metadata before allocation.
+If the component’s dynamic memory needs are input-size-dependent, it must
+validate the required dynamic size from untrusted metadata and either
+reserve enough within the minimum workspace or return a typed error when
+the workspace is exhausted. It must not require more than
+`min_workspace_size()` bytes for valid inputs when the caller provides
+exactly that amount. Optional optimizations may use additional workspace,
+but the component must still function correctly with the minimum size.
 
 This rule does **not** require a component to support all three usage
 models. It requires the component to use the workspace abstraction
