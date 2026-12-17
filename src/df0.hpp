@@ -67,6 +67,7 @@
 
 // ZIP native archive primitives
 #include "zip/concepts/zip_source.hpp"
+#include "zip/span_source.hpp"
 #include "zip/entry_info.hpp"
 #include "zip/native/inlined/archive.hpp"
 #include "zip/archive.hpp"
