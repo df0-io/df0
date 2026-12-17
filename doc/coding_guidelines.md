@@ -661,26 +661,58 @@ decompression.
 
 Decision criteria:
 
-- **Pull input** when the component needs any of: random access to
-  arbitrary offsets, access to data near the end while parsing from the
-  beginning, repeated reads of the same range, total size before
+- **Pull input is required** when the consumable data requires random
+  access to arbitrary offsets, access to data near the end while parsing
+  from the beginning, repeated reads of the same range, total size before
   processing, or zero-copy spans from a contiguous source.
 
-- **Push input** only when: the source is naturally sequential /
-  non-seekable, the consumer can process each chunk as it arrives, and
+  Formats with central directories or metadata trailers — ZIP, TAR
+  index tables, etc. — fall into this category.
+
+- **Push input is required** only when the source is naturally sequential
+  / non-seekable, the consumer can process each chunk as it arrives, and
   the consumer does not require total size or suffix data first.
 
-- **Push output** when only the producer knows: iteration order, chunk
-  boundaries, span lifetime, or when the end of a record or entry occurs.
+  This is not a fallback for random-access formats. A random-access
+  component must not accept push input directly.
 
-- **Pull output** (stateful cursor) when: the consumer controls the
-  destination buffer, the producer must maintain decompression or parsing
-  state between calls, or the data cannot be re-derived from a simple
-  offset.
+- **Push output is required** when only the producer knows iteration
+  order, chunk boundaries, span lifetime, or when the end of a record or
+  entry occurs.
+
+- **Pull output, specifically a stateful cursor, is required** when the
+  producer must maintain decompression or parsing state between calls and
+  the data cannot be re-derived from a simple offset.
+
+  In this model, the **consumer controls the destination buffer**; the
+  **producer owns the stateful cursor**. This assignment is mandatory,
+  not optional.
 
 **The Why:** Choosing the wrong model causes unnecessary copying, hidden
 buffers, invalid span lifetimes, or incomplete streaming. This rule makes
 the architectural choice explicit and reviewable.
+
+### [API-STREAM-ADAPTER]
+
+**The Rule:** A component must expose exactly one stream model, chosen
+according to `[API-STREAM-ACCESS_MODEL]`. It must not duplicate its API
+to support both push and pull.
+
+If the host supplies a source/sink whose model does not match the
+component’s required model, an adapter must convert the model. The
+adapter owns any additional storage or buffering required by the
+conversion.
+
+Example: `df0::zip::span_source` is a pull adapter over a
+fully materialized in-memory span. If the host has only an unseekable
+pipe, it first materializes the pipe into a bounded workspace and then
+passes the resulting span to `zip::archive` through `zip::span_source`.
+The ZIP archive itself remains pull-only.
+
+**The Why:** Adding a second stream API to the same component creates
+hidden model switching and makes cursor/state lifetimes ambiguous. A
+separate adapter keeps the component’s policy explicit and lets callers
+selectively trade memory/copying for model compatibility.
 
 ### [API-STREAM-SEARCH_CARRY]
 
