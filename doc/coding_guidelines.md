@@ -769,6 +769,163 @@ component-specific assumptions. A file-backed source may use a fixed
 Without this declared capability, a component may force arbitrary large
 allocations or fail on otherwise valid stream-backed sources.
 
+This rule is the byte-specialization of
+`[API-STREAM-CONTRACT-PULL]` for `T = std::byte`.
+
+### [API-STREAM-CONTRACT-PULL]
+
+**The Rule:** Pull-based APIs must use three standard shapes.
+
+* **Pull input source**
+
+  A random-access contiguous source over element type `T` must expose:
+
+  ```cpp
+  std::uint64_t size() const noexcept;
+
+  std::size_t max_contiguous_span() const noexcept;
+
+  std::span<const T> read(
+      std::uint64_t offset,
+      std::size_t byte_or_element_count);
+  ```
+
+  `read()` is valid only when:
+
+  ```text
+  byte_or_element_count <= max_contiguous_span()
+  ```
+
+  For valid requests, `read()` must return exactly:
+
+  ```text
+  min(byte_or_element_count, size() - offset)
+  ```
+
+  elements or bytes. The source must not return more than requested. If
+  fewer are available because EOF is reached, that is the only permitted
+  short read. The returned span is valid only until the next call into the
+  same source.
+
+  For single-object random access, use this same contract with
+  `std::span<const T, 1>` or `byte_or_element_count == 1`.
+
+* **Pull output sink**
+
+  A component that emits data into a caller-provided destination must use:
+
+  ```cpp
+  std::size_t read_chunk(
+      std::span<T> dest);
+
+  // or a domain-specific name with identical shape
+  std::size_t write(
+      std::span<T> dest);
+  ```
+
+  `dest.size()` is the maximum number of elements/bytes the caller can
+  accept in one call. The function returns the number actually produced
+  into `dest`. The result must be:
+
+  ```text
+  0 <= produced <= dest.size()
+  ```
+
+  A return of 0 means “no more data” or “no progress possible”; it must
+  not be treated as success unless the whole stream was already known to
+  be complete.
+
+* **No min/max negotiation**
+
+  Pull APIs must not add `min_size`, `max_size`, `min_elems`, or
+  `max_elems` arguments. The source advertises `max_contiguous_span()`.
+  The reader requests exactly what it needs, up to that maximum. The
+  output sink receives only the caller’s current capacity and returns
+  actual production.
+
+**The Why:** These three shapes make pull components directly composable:
+
+```text
+source.read(offset, count) -> span<const T>
+transformer.pump(span<const T>, span<T>) -> produced
+sink.read_chunk(span<T>) -> produced
+```
+
+Without this rule, every stream pairing has to re-learn whether short
+reads are allowed, whether `size` is bytes or elements, whether a
+returned 0 means EOF or backpressure, and whether the source can return
+more than requested. Standardizing the contracts eliminates accidental
+copies, hidden buffers, and misuse of spans.
+
+### [API-STREAM-CONTRACT-PUSH]
+
+**The Rule:** Push-based APIs must use one standard shape.
+
+* **Push output source**
+
+  A component that owns iteration and pushes contiguous data chunks to a
+  receiver must accept a receiver object:
+
+  ```cpp
+  template<typename Sink>
+  pump_result pump(Sink&& sink);
+  ```
+
+  The receiver must be callable as:
+
+  ```cpp
+  flow_control operator()(std::span<const T> chunk);
+  ```
+
+  `flow_control` is a simple two-state result:
+
+  ```cpp
+  enum class flow_control
+  {
+      proceed,
+      stop
+  };
+  ```
+
+  The pushing component may call the receiver zero or more times. It must
+  pass contiguous spans that are valid only for the duration of the
+  receiver call. It should push each contiguous chunk as it naturally
+  becomes available; it must not manufacture extra copying merely to
+  produce a larger chunk.
+
+  If the receiver returns `flow_control::stop`, the pushing component must
+  stop pushing and return an exhausted/stopped status. If the receiver
+  needs to access data after the callback, it must copy it; the span is
+  not guaranteed to remain valid.
+
+* **Push input source**
+
+  For components that consume a push-based input source, the source is
+  the pushing component. The consumer is the receiver. The contract is the
+  same: the source calls the consumer with spans and honors the consumer’s
+  stop signal.
+
+* **No replay-from-beginning through push**
+
+  Push APIs are one-directional. If a receiver wants to reread a stream,
+  it must either receive a new source or copy the relevant spans when they
+  are delivered. The push contract does not provide a
+  “rewind/replay-from-beginning” mechanism.
+
+* **No min/max arguments**
+
+  Push APIs must not add `min_size`, `max_size`, or similar negotiation
+  parameters. The source decides the natural chunk size based on its own
+  contiguity. The receiver signals stop when it is done.
+
+**The Why:** `push` is the correct model when only the source knows the
+iteration order or chunk boundaries. Adding min/max arguments or rewind
+semantics forces the source to buffer data and turns a streaming callback
+into a hidden random-access adapter. A single standard callback shape
+makes push sources and sinks exchangeable without type-erasure:
+`std::function` is not required because the receiver is a template
+parameter.
+
 ### [API-STREAM-MODEL_CONSISTENCY]
 
 **The Rule:** A component must not mix push-based output and pull-based
