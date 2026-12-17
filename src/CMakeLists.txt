@@ -301,7 +301,7 @@ set(_df0_umbrella_public_libs
     df0_base64
     df0_content_type
     df0_http
-    df0_openai
+    df0_openrouter
     df0_xml
     df0_tokenization
 )
