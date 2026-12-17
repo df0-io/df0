@@ -20,28 +20,39 @@ namespace df0::zip::concepts
 {
 
 /**
- * @brief Non-owning byte source for ZIP central-directory and entry parsing.
+ * @brief Random-access contiguous-region byte source for ZIP parsing.
  *
- * A zip_source supports random-access reads of contiguous byte spans. The
- * caller supplies a destination length (not a destination buffer); the
- * source returns a span over its own storage which remains valid until the
- * next call to the same source.
+ * A zip_source models a contiguous random-access range, not a general
+ * buffered stream. The caller supplies a required byte count (not a
+ * destination buffer); the source returns a contiguous span over its own
+ * storage (or over caller-owned storage it materializes the requested
+ * range into). The span remains valid until the next call into the same
+ * source.
+ *
+ * @note This concept is intentionally narrower than a general streaming
+ *       byte source. It is designed for zero-copy sources that can hand
+ *       back a contiguous slice of their backing storage for an arbitrary
+ *       requested range — such as an in-memory `std::span` and a
+ *       memory-mapped file. Sources that can only satisfy short reads
+ *       from a small fixed internal buffer (e.g. a polling buffered
+ *       stream) must not model this concept; they require a separate
+ *       buffered/short-read source concept for incremental parsing.
  *
  * @note Implementations may reorganize, cache, or invalidate their backing
  *       storage between calls. Never hold a previously returned span across
  *       another call into the same source.
  *
- * @note For an in-bounds offset and a non-zero @p max_len, `read()` must
- *       return a span of exactly `min(max_len, size() - offset)` bytes.
- *       Callers such as `df0::zip::native::inlined::archive` rely on this
- *       full-range contract for central-directory and entry reads.
+ * @note For an in-bounds offset and a non-zero @p byte_count, `read()`
+ *       must return a span of exactly `min(byte_count, size() - offset)`
+ *       bytes. Callers such as `df0::zip::native::inlined::archive` rely
+ *       on this full-range contract for central-directory and entry reads.
  */
 template<typename T>
 concept zip_source =
-    requires(T& source, std::uint64_t offset, std::size_t max_len)
+    requires(T& source, std::uint64_t offset, std::size_t byte_count)
     {
         { source.size() } -> std::convertible_to<std::uint64_t>;
-        { source.read(offset, max_len) } -> std::same_as<std::span<const std::byte>>;
+        { source.read(offset, byte_count) } -> std::same_as<std::span<const std::byte>>;
     };
 
 } // namespace df0::zip::concepts
