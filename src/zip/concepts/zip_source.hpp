@@ -30,6 +30,11 @@ namespace df0::zip::concepts
  * @note Implementations may reorganize, cache, or invalidate their backing
  *       storage between calls. Never hold a previously returned span across
  *       another call into the same source.
+ *
+ * @note For an in-bounds offset and a non-zero @p max_len, `read()` must
+ *       return a span of exactly `min(max_len, size() - offset)` bytes.
+ *       Callers such as `df0::zip::native::inlined::archive` rely on this
+ *       full-range contract for central-directory and entry reads.
  */
 template<typename T>
 concept zip_source =

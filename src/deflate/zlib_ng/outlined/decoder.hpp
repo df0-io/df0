@@ -32,10 +32,14 @@ namespace df0::deflate::zlib_ng::outlined
  *       true streaming. It owns only zlib-ng's internal state; callers
  *       supply every byte buffer.
  *
- * @note This backend currently owns its pimpl and zlib-ng internal state.
- *       Those are predictable one-time allocations inside the outlined
- *       zlib-ng boundary. They are not yet routed through a DF-0 allocator;
- *       see follow-up work for a fixed-size/zalloc-enabled zlib-ng path.
+ * @note Transitional memory-policy deviation:
+ *       This decoder currently allocates its pimpl and zlib-ng internal
+ *       state through the default allocator. It does not yet accept a
+ *       `df0::workspace` or an allocator derived from one, because the
+ *       workspace/arena infrastructure is not yet implemented. This is a
+ *       known exception under [MEM-EXPLICIT-PROPAGATION], quarantined
+ *       inside this outlined backend and scheduled for elimination once
+ *       workspace support lands.
  */
 class DF0_CORE_EXPORT decoder : public df0::with_pimpl<decoder>
 {
