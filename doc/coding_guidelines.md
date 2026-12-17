@@ -1081,10 +1081,19 @@ policy variants are actually produced.
 
 ### [MEM-ALLOCATOR-FLEXIBILITY]
 
-**The Rule:** SDK components that require variable-size memory must first
-accept a `workspace` according to `[MEM-WORKSPACE-OWNERSHIP]`. From that
-workspace, the component may construct an `Allocator` (typically
-`df0::arena::allocator`) or use the workspace directly as a fixed buffer.
+**The Rule:** A component may choose one of three memory contract shapes:
+
+1. No input-size-dependent allocation:
+   no workspace and no allocator.
+
+2. Fixed-size working storage:
+   direct workspace usage; no allocator.
+
+3. Variable-size working storage:
+   workspace plus an internal allocator constructed from that workspace.
+
+The workspace is the mandatory injection point for cases 2 and 3. The
+allocator is an optional derived policy for case 3 only.
 
 If a component uses allocator-aware standard containers internally, those
 containers must be built with an allocator constructed from the injected
@@ -1170,12 +1179,24 @@ A component may:
 3. Construct an allocator from the workspace and use allocator-aware
    standard containers.
 
-When a component has a hard non-negotiable baseline memory requirement,
-it must expose a static constexpr member function:
+A component that accepts a workspace must expose:
 
 ```cpp
 static constexpr std::size_t min_workspace_size() noexcept;
 ```
+
+The function may return 0. A return value of 0 means:
+
+- the component has no fixed, non-negotiable scratch buffer of its own, but
+- it may still allocate variable-size state from the injected workspace when
+  such state is actually needed.
+
+A caller may supply an empty workspace when the function returns 0 and the
+caller knows that no variable-size state will be requested. If state is
+requested later, allocation fails deterministically.
+
+A component that does not accept a workspace and performs no
+input-size-dependent allocation must not expose this function at all.
 
 The function may compute the value from compile-time parameters or other
 consteval inputs. Callers can use this function to allocate a
@@ -1183,6 +1204,38 @@ consteval inputs. Callers can use this function to allocate a
 larger parent workspace at compile time. Use the function form, not a
 plain data member, to support compile-time computation and avoid ODR and
 linkage concerns in header-only components.
+
+### Choosing workspace vs allocator
+
+Use a **workspace** directly when:
+
+- the component’s worst-case working storage is known at compile time, and
+- that storage can be represented as one or a few fixed contiguous buffers.
+
+Such a component:
+
+- accepts `std::span<std::byte> workspace`,
+- splits it internally into fixed `subspan`s,
+- exposes `static constexpr std::size_t min_workspace_size() noexcept`.
+
+Use the **same workspace together with an allocator** when:
+
+- the component needs multiple variable-size allocations,
+- the final live set is input-size-dependent,
+- or it uses allocator-aware standard containers.
+
+Such a component:
+
+- still accepts a workspace,
+- constructs an internal allocator from that workspace, or a subspan,
+- exposes `static constexpr std::size_t min_workspace_size() noexcept`
+  (which may return 0).
+
+Use **neither workspace nor allocator** when:
+
+- the component performs no input-size-dependent allocation.
+
+Such a component must not expose `min_workspace_size()`.
 
 If the component also has input-dependent dynamic memory needs, it must
 either return a typed error when the workspace is exhausted or validate
