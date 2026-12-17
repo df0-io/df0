@@ -1340,6 +1340,26 @@ keep ownership of its implementation-specific layout and minimum size.
 Allocator behavior is a higher-level policy built on top of the
 workspace, not a property of the workspace itself.
 
+### Accepting an allocator instead of a workspace
+
+A component should accept an allocator as a constructor argument **only when**:
+
+1. The component is a generic container or allocator-aware utility whose
+   public type depends on the allocator type.
+2. The component's sole purpose is to allocate and deallocate memory
+   according to a host-supplied policy.
+3. The component does not internally manage a finite caller-owned
+   workspace itself, but the host wants to inject a custom allocation
+   strategy.
+
+In every other case, the component must accept a workspace
+(`std::span<std::byte>`) and construct an internal allocator from that
+workspace as needed.
+
+A high-level parser, reader, exporter, or transformer must **never**
+accept an allocator as a constructor parameter. It accepts a workspace
+or no memory source.
+
 ### [MEM-CACHE-METADATA_BOUNDED]
 
 **The Rule:** Any cache, lookup table, or dynamic index whose size depends
