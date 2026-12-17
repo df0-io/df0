@@ -659,6 +659,25 @@ A component must not invent a callback/push interface where pull is
 natural, and must not expose an offset-based API for stateful
 decompression.
 
+Decision criteria:
+
+- **Pull input** when the component needs any of: random access to
+  arbitrary offsets, access to data near the end while parsing from the
+  beginning, repeated reads of the same range, total size before
+  processing, or zero-copy spans from a contiguous source.
+
+- **Push input** only when: the source is naturally sequential /
+  non-seekable, the consumer can process each chunk as it arrives, and
+  the consumer does not require total size or suffix data first.
+
+- **Push output** when only the producer knows: iteration order, chunk
+  boundaries, span lifetime, or when the end of a record or entry occurs.
+
+- **Pull output** (stateful cursor) when: the consumer controls the
+  destination buffer, the producer must maintain decompression or parsing
+  state between calls, or the data cannot be re-derived from a simple
+  offset.
+
 **The Why:** Choosing the wrong model causes unnecessary copying, hidden
 buffers, invalid span lifetimes, or incomplete streaming. This rule makes
 the architectural choice explicit and reviewable.
@@ -734,44 +753,6 @@ would either be incomplete or force re-decompression from the beginning. A
 stateful cursor keeps ownership explicit and maps naturally to zlib-ng or
 a future native decoder.
 
-### [API-STREAM-SOURCE_SPAN_CAPABILITY]
-
-**The Rule:** A random-access pull source must declare the maximum
-contiguous byte count it can return from a single `read()` call via:
-
-```cpp
-std::size_t max_contiguous_span() const noexcept;
-```
-
-`read(offset, byte_count)` is valid only when:
-
-```text
-byte_count <= max_contiguous_span()
-```
-
-For such valid requests, `read()` must return exactly:
-
-```text
-min(byte_count, size() - offset)
-```
-
-bytes.
-
-Component code must never request more than `max_contiguous_span()` in a
-single call. If it needs more data than that, it must:
-
-1. reassemble it using a bounded caller-owned workspace, or
-2. reject the input as exceeding deterministic limits.
-
-**The Why:** This makes the source implementation independent of
-component-specific assumptions. A file-backed source may use a fixed
-1024-byte buffer, while a memory-span source exposes its full size.
-Without this declared capability, a component may force arbitrary large
-allocations or fail on otherwise valid stream-backed sources.
-
-This rule is the byte-specialization of
-`[API-STREAM-CONTRACT-PULL]` for `T = std::byte`.
-
 ### [API-STREAM-CONTRACT-PULL]
 
 **The Rule:** Pull-based APIs must use three standard shapes.
@@ -842,6 +823,9 @@ This rule is the byte-specialization of
   The reader requests exactly what it needs, up to that maximum. The
   output sink receives only the caller’s current capacity and returns
   actual production.
+
+For `T = std::byte`, the same contract applies and is used by components
+such as `df0::zip::native::inlined::archive`.
 
 **The Why:** These three shapes make pull components directly composable:
 

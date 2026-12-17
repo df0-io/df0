@@ -377,75 +377,6 @@ public:
         return true;
     }
 
-    /**
-     * @brief Reads up to @p dest.size() bytes of a STORE-compressed entry
-     *        at @p entry_index from the beginning of the entry.
-     *
-     * @param entry_index Central-directory entry index.
-     * @param dest        Destination buffer.
-     * @param bytes_read  Number of bytes actually written.
-     * @return True on success, false on error (or malformed archive).
-     *
-     * @note This overload handles uncompressed (STORE) entries only. Use the
-     *       `Decoder&` overload for DEFLATE-compressed entries.
-     * @note The destination buffer is not null-terminated. Only @p bytes_read
-     *       bytes are valid after the call.
-     * @note Compatibility helper. Prefer the overload that accepts an
-     *       @ref entry_info obtained from @ref for_each_entry, which
-     *       avoids re-parsing the central directory for every read.
-     */
-    bool read_entry(
-        std::uint32_t entry_index,
-        std::span<std::byte> dest,
-        std::size_t& bytes_read)
-    {
-        bytes_read = 0;
-
-        entry_info info{};
-        if (!find_entry_info(entry_index, info))
-            return false;
-
-        return read_entry(info, dest, bytes_read);
-    }
-
-    /**
-     * @brief Reads up to @p dest.size() bytes of a DEFLATE-compressed entry
-     *        at @p entry_index from the beginning of the entry.
-     *
-     * @tparam Decoder Must satisfy `df0::deflate::concepts::decoder`.
-     * @param entry_index Central-directory entry index.
-     * @param dest        Destination buffer.
-     * @param bytes_read  Number of bytes actually written.
-     * @param decoder     Caller-owned DEFLATE decoder. The decoder is not
-     *                    reset by this function; call `decoder.reset()`
-     *                    before reuse if the decoder holds state from a
-     *                    previous entry.
-     * @return True on success, false on error (or malformed archive).
-     *
-     * @note This overload handles DEFLATE-compressed entries only. Use the
-     *       STORE-only overload for uncompressed entries.
-     * @note The destination buffer is not null-terminated. Only @p bytes_read
-     *       bytes are valid after the call.
-     * @note Compatibility helper. Prefer the overload that accepts an
-     *       @ref entry_info obtained from @ref for_each_entry, which
-     *       avoids re-parsing the central directory for every read.
-     */
-    template<deflate::concepts::decoder Decoder>
-    bool read_entry(
-        std::uint32_t entry_index,
-        std::span<std::byte> dest,
-        std::size_t& bytes_read,
-        Decoder& decoder)
-    {
-        bytes_read = 0;
-
-        entry_info info{};
-        if (!find_entry_info(entry_index, info))
-            return false;
-
-        return read_entry(info, dest, bytes_read, decoder);
-    }
-
 private:
     bool parse_entry_record(
         const std::span<const std::byte>& cd,
@@ -498,33 +429,6 @@ private:
 
         pos += 46 + fname_len + extra_len + comment_len;
         return true;
-    }
-
-    bool find_entry_info(std::uint32_t entry_index, entry_info& out_info)
-    {
-        auto cd = m_source.read(
-            m_central_dir_offset,
-            static_cast<std::size_t>(m_central_dir_size));
-
-        std::size_t pos = 0;
-        std::uint32_t index = 0;
-
-        while (pos + 46 <= cd.size())
-        {
-            entry_info info{};
-            if (!parse_entry_record(cd, pos, info))
-                break;
-
-            if (index == entry_index)
-            {
-                info.index = index;
-                out_info = info;
-                return true;
-            }
-            ++index;
-        }
-
-        return false;
     }
 
     Source m_source;
