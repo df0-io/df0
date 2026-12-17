@@ -65,19 +65,8 @@
 #include "cosine_similarity.h"
 #include "archive/parser.hpp"
 
-// ZIP native archive primitives
-#include "zip/concepts/zip_source.hpp"
-#include "zip/span_source.hpp"
-#include "zip/entry_info.hpp"
-#include "zip/native/inlined/archive.hpp"
-#include "zip/archive.hpp"
-#include "zip/reader.hpp"
-
-// DEFLATE decoder facade
-#include "deflate/decode_result.hpp"
-#include "deflate/concepts/decoder.hpp"
-#include "deflate/zlib_ng/outlined/decoder.hpp"
-#include "deflate/decoder.hpp"
+#include "zip.hpp"
+#include "deflate.hpp"
 #include "ensure.h"
 #include "environment.h"
 #include "fuzzy_match.h"

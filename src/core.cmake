@@ -47,6 +47,11 @@ target_include_directories(df0_core PUBLIC
     $<INSTALL_INTERFACE:include>) # after installation headers are in include/df0
 
 install(TARGETS df0_core EXPORT df0_targets)
+install(FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/zip.hpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/deflate.hpp
+    DESTINATION include/df0
+)
 install(DIRECTORY
     ${CMAKE_CURRENT_SOURCE_DIR}/zip
     ${CMAKE_CURRENT_SOURCE_DIR}/deflate
