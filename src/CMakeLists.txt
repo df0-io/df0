@@ -53,7 +53,7 @@ include(fuzzy_match.cmake)
 include(content_type.cmake)
 
 include(http.cmake)
-include(openai.cmake)
+include(openrouter.cmake)
 include(cli.cmake)
 
 file(GLOB HEADERS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "*.h" "*.hpp")
@@ -266,8 +266,8 @@ install(DIRECTORY ppt/
 	PATTERN "*.hpp"
 )
 
-install(DIRECTORY openai/
-	DESTINATION include/df0/openai
+install(DIRECTORY openrouter/
+	DESTINATION include/df0/openrouter
 	FILES_MATCHING
 	PATTERN "*.h"
 	PATTERN "*.hpp"
@@ -301,7 +301,7 @@ set(_df0_umbrella_public_libs
     df0_base64
     df0_content_type
     df0_http
-    df0_openai
+    df0_openrouter
     df0_xml
     df0_tokenization
 )
