@@ -266,8 +266,8 @@ install(DIRECTORY ppt/
 	PATTERN "*.hpp"
 )
 
-install(DIRECTORY openai/
-	DESTINATION include/df0/openai
+install(DIRECTORY openrouter/
+	DESTINATION include/df0/openrouter
 	FILES_MATCHING
 	PATTERN "*.h"
 	PATTERN "*.hpp"
