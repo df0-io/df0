@@ -1081,21 +1081,64 @@ policy variants are actually produced.
 
 ### [MEM-ALLOCATOR-FLEXIBILITY]
 
-**The Rule:** SDK components that require dynamic memory must be templated on an `Allocator` type (typically via the injected execution context) to allow end-user substitution. The SDK must provide a high-performance default (e.g., `df0::arena::allocator`). Tuning parameters for this default arena (chunk size, bypass limits) must be configured via runtime constructor arguments, never template arguments.
+**The Rule:** SDK components that require variable-size memory must first
+accept a `workspace` according to `[MEM-WORKSPACE-OWNERSHIP]`. From that
+workspace, the component may construct an `Allocator` (typically
+`df0::arena::allocator`) or use the workspace directly as a fixed buffer.
 
-**The Why:** We must assume enterprise users (cloud-scale backend servers, embedded edge devices) have highly specific, proprietary memory managers. Providing a default `arena::allocator` offers a zero-configuration "Golden Path" for 99% of users, while strict template injection preserves standard C++ flexibility for the 1%. Keeping tuning parameters in the constructor prevents catastrophic type-system fragmentation.
+If a component uses allocator-aware standard containers internally, those
+containers must be built with an allocator constructed from the injected
+workspace, not from a default heap allocator.
+
+When custom allocator substitution is genuinely required (for example,
+the host needs a specialized allocation strategy beyond a simple arena
+bump allocator), the component may be templated on an `Allocator` type or
+accept an allocator as a policy. That allocator must still be constructed
+from a caller-owned workspace or be explicitly provided by the host.
+Default heap allocation remains banned.
+
+The SDK must provide a high-performance default allocator built over a
+workspace (e.g., `df0::arena::allocator`). Tuning parameters for this
+default allocator (chunk size, bypass limits) must be configured via
+runtime constructor arguments, never template arguments.
+
+**The Why:** A workspace gives the host a single, controllable memory
+boundary. The allocator is only a carving strategy on top of that boundary.
+Requiring every component to expose allocator template parameters for all
+dynamic memory usage would create type-system explosion. Requiring raw
+heap allocation would violate determinism. By making workspace the primary
+injection point and allocator the optional derived mechanism, we preserve
+both host sovereignty and implementation simplicity.
 
 ### [MEM-EXPLICIT-PROPAGATION]
 
-**The Rule:** Every function, method, or constructor that triggers dynamic memory allocation must explicitly require an Allocator instance. Hidden global memory pools or default heap fallbacks are strictly banned.
+**The Rule:** Every function, method, or constructor that triggers dynamic
+memory allocation must explicitly require a caller-owned memory source:
+either a `workspace` or an `Allocator` constructed from such a workspace.
+Hidden global memory pools or default heap fallbacks are strictly banned.
 
-* **Object State:** If a class requires dynamic memory for its own internal state, its constructor must require the allocator.
+* **Object State:** If a class requires dynamic memory for its own
+  internal state, its constructor must require the workspace or an
+  allocator derived from that workspace.
 
-* **Worker Methods:** If a class or free function only allocates memory to generate an output the executing method must require the allocator as a parameter.
+* **Worker Methods:** If a class or free function only allocates memory
+  to generate an output, the executing method must require the workspace
+  or allocator as a parameter.
 
-* **Propagation Mechanics:** Because our `df0::arena::allocator` is stateful and lacks a default constructor, the allocator must be passed by const reference (e.g., `const Allocator& alloc`) and manually propagated down to all dynamic children.
+* **Propagation Mechanics:** Because `df0::arena::allocator` is stateful
+  and lacks a default constructor, it must be passed by const reference
+  (e.g., `const Allocator& alloc`) and manually propagated to all dynamic
+  children. When a workspace is passed instead, the callee may construct
+  a local allocator from that workspace, but the workspace itself must be
+  propagated by const reference or by value if it is a lightweight
+  `std::span<std::byte>`.
 
-**The Why:** By demanding the allocator exactly where the allocation happens, we guarantee pure Dependency Injection, making hidden heap allocations impossible and memory lifetimes instantly visible. Furthermore, passing by `const Allocator&` matches STL conventions and prevents expensive copies of stateful allocators, ensuring the exact same physical memory pointer cascades safely down the entire parsed tree.
+**The Why:** By demanding an explicit memory source exactly where
+allocation happens, we guarantee pure Dependency Injection, make hidden
+heap allocations impossible, and make memory lifetimes instantly visible.
+Passing stateful allocators by const reference matches STL conventions
+and prevents expensive copies, while passing a workspace span is even
+lighter and avoids forcing the caller to know the allocator type.
 
 ### [MEM-WORKSPACE-OWNERSHIP]
 
@@ -1128,17 +1171,22 @@ A component may:
    standard containers.
 
 When a component has a hard non-negotiable baseline memory requirement,
-it must expose:
+it must expose a static constexpr member function:
 
 ```cpp
-static constexpr std::size_t min_workspace_size;
+static constexpr std::size_t min_workspace_size() noexcept;
 ```
 
-or an equivalent `consteval`/`constexpr` function. Callers use this value
-to reserve or split parent workspaces. If the component also has
-input-dependent dynamic memory needs, it must either return a typed
-error when the workspace is exhausted or validate the required dynamic
-size from untrusted metadata before allocation.
+The function may compute the value from compile-time parameters or other
+consteval inputs. Callers can use this function to allocate a
+`std::array<std::byte, Component::min_workspace_size()>` or to split a
+larger parent workspace at compile time. Use the function form, not a
+plain data member, to support compile-time computation and avoid ODR and
+linkage concerns in header-only components.
+
+If the component also has input-dependent dynamic memory needs, it must
+either return a typed error when the workspace is exhausted or validate
+the required dynamic size from untrusted metadata before allocation.
 
 This rule does **not** require a component to support all three usage
 models. It requires the component to use the workspace abstraction
