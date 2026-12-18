@@ -28,9 +28,9 @@ namespace df0::zip
  *        `df0::zip::archive` primitives.
  *
  * @note Do not add new usage. Migrate to `df0::zip::archive` directly and
- *       then remove this class. The old minizip-ng backend files
- *       (`src/zip/minizip_ng/outlined/reader.{hpp,cpp}`) should be
- *       deleted from the repository as a follow-up.
+ *       then remove this class. The old minizip-ng backend has already
+ *       been removed; this shim now sits on top of the native ZIP
+ *       primitives.
  */
 class DF0_CORE_EXPORT reader
 {

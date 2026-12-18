@@ -11,6 +11,7 @@
 
 #include "native/inlined/archive.hpp"
 #include "entry_info.hpp"
+#include "span_source.hpp"
 #include "store/entry_reader.hpp"
 #include "deflate/entry_reader.hpp"
 #include "../deflate/decoder.hpp"
@@ -33,28 +34,6 @@ namespace df0::zip
 namespace
 {
 
-struct span_source
-{
-    std::span<const std::byte> data;
-
-    std::uint64_t size() const noexcept
-    {
-        return data.size();
-    }
-
-    std::span<const std::byte> read(
-        std::uint64_t offset,
-        std::size_t max_len) const noexcept
-    {
-        if (offset >= data.size())
-            return {};
-        const auto available =
-            data.size() - static_cast<std::size_t>(offset);
-        const auto take = std::min(max_len, available);
-        return data.subspan(static_cast<std::size_t>(offset), take);
-    }
-};
-
 struct cached_entry
 {
     std::string file_name;
@@ -70,12 +49,12 @@ struct cached_entry
 
 struct reader::impl
 {
-    using store_reader_t = store::entry_reader<span_source>;
+    using store_reader_t = store::entry_reader<zip::span_source>;
     using deflate_reader_t =
-        deflate::entry_reader<span_source, ::df0::deflate::decoder>;
+        deflate::entry_reader<zip::span_source, ::df0::deflate::decoder>;
 
     std::vector<std::byte> owned_data;
-    span_source source;
+    zip::span_source source;
     std::vector<cached_entry> entries;
     bool opened{false};
 
@@ -115,8 +94,8 @@ struct reader::impl
                 errors::uninterpretable_data{});
         }
 
-        source.data = std::span<const std::byte>{
-            owned_data.data(), owned_data.size()};
+        source = zip::span_source{
+            std::span<const std::byte>{owned_data.data(), owned_data.size()}};
     }
 
     void open()
