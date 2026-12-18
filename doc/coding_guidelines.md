@@ -801,6 +801,39 @@ component emit different domain events as its parser/cursor progresses.
 It also maps cleanly to coroutine-free state machines required by
 `[MEM-COROUTINE-RESTRICTION]`.
 
+### [API-STREAM-CURSOR_NAMING]
+
+**The Rule:** A stateful pull-driven event emitter must be named and
+documented as a `cursor`, not an `iterator`.
+
+A cursor exposes:
+
+```cpp
+template<typename Receiver>
+step_result next(Receiver&& receiver);
+```
+
+and may emit zero, one, or more events per call, may return `need_input`,
+and may emit different event types.
+
+Standard `begin()`/`end()` range-based adapters may be provided later only
+for the narrow subset where:
+
+1. each `next()` emits exactly zero or one homogeneous event,
+2. `need_input` is never returned,
+3. `done` is terminal.
+
+Such an adapter is a convenience, not the primary API. The synchronous XML
+`children()` view is an example of that subset. General archive/file/stream
+cursors must not falsely advertise iterator semantics.
+
+**The Why:** Calling a pull-event cursor an `iterator` creates incorrect
+C++ expectations about `operator*`, `operator++`, and equivalence. `cursor`
+clearly communicates explicit progress and callback delivery without
+promising standard iterator behavior. This keeps the public API honest and
+prevents misuse when asynchronous or heterogeneous events are later
+introduced.
+
 ### [API-STREAM-ADAPTER]
 
 **The Rule:** Prefer component code specialization over adapters.
