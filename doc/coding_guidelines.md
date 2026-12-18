@@ -717,7 +717,7 @@ select its algorithm with `if constexpr` based on the source category.
 
    ```cpp
    bool seek(std::uint64_t offset);
-   std::size_t read_some(std::span<std::byte> dest);
+   std::span<const std::byte> read_some(std::span<std::byte> dest);
    ```
 
 3. **Unseekable stream source**
@@ -727,8 +727,22 @@ select its algorithm with `if constexpr` based on the source category.
    "not ready yet" indication.
 
    ```cpp
-   std::size_t read_some(std::span<std::byte> dest);
+   std::span<const std::byte> read_some(std::span<std::byte> dest);
    ```
+
+For stream sources, `read_some` returns the actual bytes read as a span.
+
+The returned span may be:
+
+- a subspan of the caller-provided `dest`, if the source copied data into it, or
+- a span into source-owned contiguous memory (e.g., an internal cache or a
+  memory-mapped region) if the source can satisfy the read without copying.
+
+Callers must always use the returned span and must not assume `dest` was
+written. `dest` is an optional scratch area that the source may use when it
+does not already have the requested data in contiguous memory.
+
+The returned span is valid only until the next call into the same source.
 
 A source must not combine span-returning `read(offset, byte_count)` with
 stream-style `read_some(dest)` in the same primary interface. If an
