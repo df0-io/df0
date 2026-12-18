@@ -65,6 +65,11 @@ public:
             "ZIP store entry_reader: entry is not STORE-compressed",
             errors::uninterpretable_data{});
 
+        DF0_THROW_IF(
+            info.compressed_size != info.uncompressed_size,
+            "ZIP store entry_reader: STORE entry compressed and uncompressed sizes differ",
+            errors::uninterpretable_data{});
+
         auto lfh = m_source->read(info.local_header_offset, 30);
         DF0_THROW_IF(
             lfh.size() < 30,
@@ -119,6 +124,22 @@ public:
         m_position += chunk.size();
         m_remaining -= chunk.size();
         return chunk;
+    }
+
+    /**
+     * @brief True when the STORE entry has been fully consumed.
+     */
+    bool done() const noexcept
+    {
+        return m_remaining == 0;
+    }
+
+    /**
+     * @brief Always false: STORE entries cannot produce backend errors.
+     */
+    bool error() const noexcept
+    {
+        return false;
     }
 
 private:

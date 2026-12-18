@@ -94,6 +94,12 @@ public:
             m_central_dir_size = detail::read_u32_le(eocd + 12);
             m_central_dir_offset = detail::read_u32_le(eocd + 16);
 
+            const std::uint64_t eocd_offset =
+                tail_start + static_cast<std::uint64_t>(i - 22);
+
+            if (m_central_dir_offset + m_central_dir_size != eocd_offset)
+                continue;
+
             // ZIP64 is not yet supported in this primitive.
             DF0_THROW_IF (m_entry_count == 0xFFFF ||
                 m_central_dir_size == 0xFFFFFFFFu ||

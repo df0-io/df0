@@ -225,11 +225,11 @@ TEST(ZipArchive, OpensFixtureAndEnumeratesEntries)
         if (result == df0::stream::step_result::progress)
             continue;
 
-        if (result == df0::stream::step_result::done ||
-            result == df0::stream::step_result::error)
-        {
+        if (result == df0::stream::step_result::done)
             break;
-        }
+
+        if (result == df0::stream::step_result::error)
+            FAIL() << "ZIP directory cursor reported an error";
 
         FAIL() << "Unexpected need_input for contiguous ZIP source";
     }

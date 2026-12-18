@@ -39,6 +39,10 @@ namespace df0::deflate::native::inlined
  *       internal buffer that retains any unconsumed input between
  *       calls. The buffer is a fixed inline array, so `read_some`
  *       performs no per-call heap allocation.
+ * @note The supplied CompressedSource must be synchronous. An empty
+ *       result from its `read_some()` means EOF, not temporary
+ *       unavailability. Non-blocking sources require a separate
+ *       status-bearing adapter.
  */
 template<typename CompressedSource, concepts::decoder Decoder>
 class reader
@@ -57,15 +61,15 @@ public:
 
     reader(const reader&) = delete;
     reader& operator=(const reader&) = delete;
-    reader(reader&&) noexcept = default;
+    reader(reader&&) = delete;
     reader& operator=(reader&&) = delete;
 
     /**
      * @brief Reads up to @p dest.size() decompressed bytes into @p dest.
      *
      * @return A subspan of @p dest holding the bytes produced this call.
-     *         Empty only when the stream is exhausted or a backend error
-     *         occurred (backend errors terminate the stream).
+     *         Empty when the stream is exhausted or a backend error
+     *         occurred. Call @ref error to distinguish failure from EOF.
      */
     std::span<const std::byte> read_some(std::span<std::byte> dest)
     {
@@ -117,6 +121,24 @@ public:
         }
 
         return dest.subspan(0, out_pos);
+    }
+
+    /**
+     * @brief True when the DEFLATE stream ended normally.
+     */
+    bool done() const noexcept
+    {
+        return m_done;
+    }
+
+    /**
+     * @brief True when a backend error terminated the stream.
+     *
+     * An empty read after error means failure, not EOF.
+     */
+    bool error() const noexcept
+    {
+        return m_error;
     }
 
 private:

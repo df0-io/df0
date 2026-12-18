@@ -712,8 +712,10 @@ select its algorithm with `if constexpr` based on the source category.
 3. **Unseekable stream source**
 
    A sequential source that requires a caller-provided destination buffer.
-   It has no seek and no size query. It may return short reads or a
-   "not ready yet" indication.
+   It has no seek and no size query. It may return short reads. An empty
+   returned span means end-of-stream. Temporarily unavailable/non-blocking
+   sources must use a separate status-bearing adapter and must not model
+   this bare span-returning contract.
 
    ```cpp
    std::span<const std::byte> read_some(std::span<std::byte> dest);

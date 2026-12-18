@@ -40,6 +40,7 @@ struct cached_entry
     std::string file_name;
     std::uint32_t index{0};
     std::uint16_t compression_method{0};
+    std::uint32_t crc32{0};
     std::uint64_t compressed_size{0};
     std::uint64_t uncompressed_size{0};
     std::uint64_t local_header_offset{0};
@@ -122,6 +123,7 @@ struct reader::impl
                 ce.file_name = std::string{info.file_name};
                 ce.index = info.index;
                 ce.compression_method = info.compression_method;
+                ce.crc32 = info.crc32;
                 ce.compressed_size = info.compressed_size;
                 ce.uncompressed_size = info.uncompressed_size;
                 ce.local_header_offset = info.local_header_offset;
@@ -166,6 +168,7 @@ struct reader::impl
     {
         entry_info info{};
         info.compression_method = e.compression_method;
+        info.crc32 = e.crc32;
         info.compressed_size = e.compressed_size;
         info.uncompressed_size = e.uncompressed_size;
         info.local_header_offset = e.local_header_offset;
@@ -290,10 +293,23 @@ bool reader::read_chunk(
 
     if (out.empty())
     {
-        // End of entry (or unrecoverable backend error). Close so the
-        // next call restarts from the beginning.
+        const bool has_error = std::visit(
+            [](auto& reader_ptr)
+            {
+                using reader_ptr_t = std::decay_t<decltype(reader_ptr)>;
+
+                if constexpr (std::is_same_v<reader_ptr_t, std::monostate>)
+                    return false;
+                else
+                    return reader_ptr->error();
+            },
+            st.active_reader);
+
         st.close_current();
-        return true;
+
+        // Empty means EOF only when the underlying byte reader did not
+        // report a terminal backend error.
+        return !has_error;
     }
 
     if (out.data() != dest.data())
@@ -305,7 +321,22 @@ bool reader::read_chunk(
     // the active reader immediately, otherwise a later read of the same
     // file would see a stale exhausted cursor.
     if (bytes_read < dest.size())
+    {
+        const bool has_error = std::visit(
+            [](auto& reader_ptr)
+            {
+                using reader_ptr_t = std::decay_t<decltype(reader_ptr)>;
+
+                if constexpr (std::is_same_v<reader_ptr_t, std::monostate>)
+                    return false;
+                else
+                    return reader_ptr->error();
+            },
+            st.active_reader);
+
         st.close_current();
+        return !has_error;
+    }
 
     return true;
 }

@@ -112,6 +112,22 @@ public:
         return m_reader.read_some(dest);
     }
 
+    /**
+     * @brief True when the DEFLATE stream ended normally.
+     */
+    bool done() const noexcept
+    {
+        return m_reader.done();
+    }
+
+    /**
+     * @brief True when a backend error terminated the stream.
+     */
+    bool error() const noexcept
+    {
+        return m_reader.error();
+    }
+
 private:
     using inner_reader_t =
         ::df0::deflate::reader<detail::range_source<source_type>, decoder_type>;
