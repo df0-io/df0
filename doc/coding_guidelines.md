@@ -636,11 +636,14 @@ following decision sequence:
    A component consuming a byte source must specialize its algorithm
    with `if constexpr` for the supported source categories.
 
-   A stateful byte transform, such as raw DEFLATE decoding, must expose a
-   stateful cursor/pump according to `[API-STATE-CURSOR]`.
+   A stateful byte reader, such as a DEFLATE decoder wrapper or a ZIP
+   entry reader, is not a distinct stream model. It is an implementation
+   of one of the byte-source categories from
+   `[API-STREAM-SOURCE-TAXONOMY]` and must model either the
+   seekable-stream or unseekable-stream category according to its
+   physical capabilities.
 
-2. **Stateful event source with heterogeneous events or
-   `need_input` support**
+2. **Everything else that is stateful or domain-specific**
 
    Use `[API-STREAM-PULL_EVENT]`.
 
@@ -655,30 +658,22 @@ following decision sequence:
    event types per step, or that may require additional input before
    producing the next event.
 
-3. **Simple homogeneous chunk stream**
-
-   Use `[API-STREAM-CONTRACT-PUSH]` only when:
-
-   - the source owns iteration order and chunk boundaries,
-   - every emitted payload is the same kind of contiguous chunk,
-   - the source never needs to request more input from the caller
-     before emitting a chunk,
-   - no heterogeneous domain events are required.
-
-   In all other cases, use `[API-STREAM-PULL_EVENT]`.
+There is no third path. A simple homogeneous chunk source is expressed
+through the same `next(receiver)` state machine; it merely never returns
+`need_input`.
 
 A component must not mix these models through the same active state.
 If enumeration and extraction have different lifetimes, separate them
-according to `[API-STREAM-MODEL_CONSISTENCY]` and `[API-STATE-CURSOR]`.
+according to `[API-STREAM-MODEL_CONSISTENCY]`.
 
 **The Why:** Raw byte transport and domain event dispatch have different
 physical requirements. Byte sources are classified by their physical
 contiguity and seeking ability. Stateful parsers/emitters need
 caller-driven progress so they can stop for input and emit heterogeneous
-events without type erasure. Simple homogeneous push is useful, but it
-must not be used to smuggle hidden state requests or heterogenous types.
-This decision rule prevents the same interface from accidentally
-compressing three incompatible models into one.
+events without type erasure. A separate simple-push contract is
+redundant: the pull-driven model already handles homogeneous chunk
+sources, and retaining one uniform model prevents the same interface
+from accidentally compressing incompatible contracts into one.
 
 ### [API-STREAM-SOURCE-TAXONOMY]
 
@@ -751,6 +746,16 @@ for each physical source shape and can preserve zero-copy behaviour.
 Adapters are a fallback, not a replacement for component specialization
 (see `[API-STREAM-ADAPTER]`). A component must not force a source to
 implement a contract it cannot physically honor.
+
+Stateful byte cursors, such as ZIP entry readers and DEFLATE readers,
+must model either the seekable-stream or unseekable-stream category
+according to their physical capabilities. They must not introduce a
+separate `read_chunk`/`done()` contract, and they must not represent
+hidden streaming state as a raw starting offset. DEFLATE state includes
+bit position, history, and decoder state, so an offset-based API would
+either be incomplete or force re-decompression from the beginning. A
+stateful cursor keeps ownership explicit and maps naturally to zlib-ng
+or a future native decoder.
 
 **The Why:** Collapsing contiguous memory sources, seekable streams, and
 sequential streams into one interface forces every source to emulate
@@ -862,121 +867,7 @@ fixed carry buffer is allocation-free and deterministic. Accumulating the
 whole stream or reallocating a concatenated string per chunk turns
 detection into an attacker-controlled heap spike.
 
-### [API-STATE-CURSOR]
 
-**The Rule:** When an operation depends on hidden streaming or
-decompression state, expose a non-owning stateful cursor object. Do not
-try to represent that state as a raw starting offset.
-
-For ZIP entry streaming, separate STORE and DEFLATE cursors remove the
-need for decoder pointers:
-
-```cpp
-namespace df0::zip::store
-{
-class entry_reader
-{
-public:
-    entry_reader(Source& source, const entry_info& info);
-
-    bool read_chunk(std::span<std::byte> dest, std::size_t& bytes_read);
-    bool done() const noexcept;
-};
-}
-
-namespace df0::zip::deflate
-{
-class entry_reader
-{
-public:
-    entry_reader(Source& source, const entry_info& info, Decoder& decoder);
-
-    bool read_chunk(std::span<std::byte> dest, std::size_t& bytes_read);
-    bool done() const noexcept;
-};
-}
-```
-
-The cursor owns current input position, remaining compressed bytes, and
-uncompressed output position. It does not own the source or the decoder.
-
-**The Why:** A byte offset is sufficient only for STORE data. DEFLATE state
-includes bit position, history, and decoder state. An offset-based API
-would either be incomplete or force re-decompression from the beginning. A
-stateful cursor keeps ownership explicit and maps naturally to zlib-ng or
-a future native decoder.
-
-### [API-STREAM-CONTRACT-PUSH]
-
-**The Rule:** Push-based APIs for simple homogeneous span streams must
-use one standard shape. Use `[API-STREAM-PULL_EVENT]` instead when the
-component emits heterogeneous events, or when the component may require
-additional input before completing an operation.
-
-* **Push output source**
-
-  A component that owns iteration and pushes contiguous data chunks to a
-  receiver must accept a receiver object:
-
-  ```cpp
-  template<typename Sink>
-  pump_result pump(Sink&& sink);
-  ```
-
-  The receiver must be callable as:
-
-  ```cpp
-  flow_control operator()(std::span<const T> chunk);
-  ```
-
-  `flow_control` is a simple two-state result:
-
-  ```cpp
-  enum class flow_control
-  {
-      proceed,
-      stop
-  };
-  ```
-
-  The pushing component may call the receiver zero or more times. It must
-  pass contiguous spans that are valid only for the duration of the
-  receiver call. It should push each contiguous chunk as it naturally
-  becomes available; it must not manufacture extra copying merely to
-  produce a larger chunk.
-
-  If the receiver returns `flow_control::stop`, the pushing component must
-  stop pushing and return an exhausted/stopped status. If the receiver
-  needs to access data after the callback, it must copy it; the span is
-  not guaranteed to remain valid.
-
-* **Push input source**
-
-  For components that consume a push-based input source, the source is
-  the pushing component. The consumer is the receiver. The contract is the
-  same: the source calls the consumer with spans and honors the consumer’s
-  stop signal.
-
-* **No replay-from-beginning through push**
-
-  Push APIs are one-directional. If a receiver wants to reread a stream,
-  it must either receive a new source or copy the relevant spans when they
-  are delivered. The push contract does not provide a
-  “rewind/replay-from-beginning” mechanism.
-
-* **No min/max arguments**
-
-  Push APIs must not add `min_size`, `max_size`, or similar negotiation
-  parameters. The source decides the natural chunk size based on its own
-  contiguity. The receiver signals stop when it is done.
-
-**The Why:** `push` is the correct model when only the source knows the
-iteration order or chunk boundaries. Adding min/max arguments or rewind
-semantics forces the source to buffer data and turns a streaming callback
-into a hidden random-access adapter. A single standard callback shape
-makes push sources and sinks exchangeable without type-erasure:
-`std::function` is not required because the receiver is a template
-parameter.
 
 ### [API-STREAM-MODEL_CONSISTENCY]
 
