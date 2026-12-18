@@ -893,9 +893,9 @@ Use one of:
    profiling shows that multiple/repeated patterns justify the extra
    implementation complexity.
 
-Search the combined tail + current window, then update the carry from the
-tail of the current chunk. Do not allocate a new concatenated string for
-every chunk.
+Search the combined previous carry + current window, then update the carry
+from the tail of that combined window. Do not allocate a new concatenated
+string for every chunk.
 
 **The Why:** Small markers split across chunk boundaries are common. A
 fixed carry buffer is allocation-free and deterministic. Accumulating the
