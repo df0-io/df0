@@ -65,7 +65,10 @@ struct reader::impl
     bool streaming{false};
     std::string streaming_file_name;
     std::unique_ptr<::df0::deflate::decoder> streaming_deflate_backend;
-    std::variant<std::monostate, store_reader_t, deflate_reader_t> active_reader;
+    std::variant<
+        std::monostate,
+        std::unique_ptr<store_reader_t>,
+        std::unique_ptr<deflate_reader_t>> active_reader;
 
     explicit impl(std::span<const std::byte> src)
         : source{src}
@@ -183,7 +186,8 @@ struct reader::impl
 
             if (e.compression_method == 0)
             {
-                active_reader.emplace<store_reader_t>(source, info);
+                active_reader.emplace<std::unique_ptr<store_reader_t>>(
+                    std::make_unique<store_reader_t>(source, info));
             }
             else if (e.compression_method == 8)
             {
@@ -193,8 +197,9 @@ struct reader::impl
                 else if (!streaming_deflate_backend->reset())
                     return false;
 
-                active_reader.emplace<deflate_reader_t>(
-                    source, info, *streaming_deflate_backend);
+                active_reader.emplace<std::unique_ptr<deflate_reader_t>>(
+                    std::make_unique<deflate_reader_t>(
+                        source, info, *streaming_deflate_backend));
             }
             else
             {
@@ -272,13 +277,14 @@ bool reader::read_chunk(
     }
 
     auto out = std::visit(
-        [dest](auto& reader) -> std::span<const std::byte>
+        [dest](auto& reader_ptr) -> std::span<const std::byte>
         {
-            if constexpr (std::is_same_v<std::decay_t<decltype(reader)>,
-                                         std::monostate>)
+            using reader_ptr_t = std::decay_t<decltype(reader_ptr)>;
+
+            if constexpr (std::is_same_v<reader_ptr_t, std::monostate>)
                 return {};
             else
-                return reader.read_some(dest);
+                return reader_ptr->read_some(dest);
         },
         st.active_reader);
 

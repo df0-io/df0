@@ -31,17 +31,17 @@ namespace df0::zip::native::inlined
 /**
  * @brief Allocation-free stateless ZIP archive primitive.
  *
- * @tparam Source A `df0::zip::concepts::zip_source` implementation.
+ * @tparam source_type A `df0::zip::concepts::zip_source` implementation.
  *
  * @note The archive itself performs no heap allocation and holds no
  *       internal read buffers. All byte movement is delegated to the
- *       caller-owned @p Source and to `df0::deflate::decoder`.
+ *       caller-owned @p source and to `df0::deflate::decoder`.
  */
-template<concepts::zip_source Source>
+template<concepts::zip_source source_type>
 class archive
 {
 public:
-    explicit archive(Source source)
+    explicit archive(source_type source)
         : m_source{std::move(source)}
     {}
 
@@ -148,9 +148,9 @@ public:
      * @note @ref entry_info::file_name is only valid until the next call
      *       into the cursor's underlying source (the next `next()` call).
      */
-    directory_cursor<Source> entries() noexcept
+    directory_cursor<source_type> entries() noexcept
     {
-        return directory_cursor<Source>{
+        return directory_cursor<source_type>{
             m_source,
             m_central_dir_offset,
             m_central_dir_size,
@@ -159,7 +159,7 @@ public:
     }
 
 private:
-    Source m_source;
+    source_type m_source;
     std::uint64_t m_entry_count{0};
     std::uint64_t m_central_dir_offset{0};
     std::uint64_t m_central_dir_size{0};

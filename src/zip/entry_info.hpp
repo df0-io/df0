@@ -20,8 +20,8 @@ namespace df0::zip
  * @brief Metadata for a single ZIP central-directory entry.
  *
  * @note @ref file_name is a non-owning view into the archive's central
- *       directory buffer and is only valid for the duration of the
- *       `for_each_entry` callback.
+ *       directory buffer and is valid only until the next call into the
+ *       `directory_cursor` or its underlying source.
  */
 struct entry_info
 {

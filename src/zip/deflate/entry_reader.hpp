@@ -38,11 +38,11 @@ namespace detail
  * `df0::deflate::reader`. Ignores @p dest and returns the underlying
  * source's own view.
  */
-template<concepts::zip_source Source>
+template<concepts::zip_source source_type>
 class range_source
 {
 public:
-    range_source(Source& source, std::uint64_t start, std::uint64_t size)
+    range_source(source_type& source, std::uint64_t start, std::uint64_t size)
         : m_source{&source}
         , m_pos{start}
         , m_remaining{size}
@@ -64,7 +64,7 @@ public:
     }
 
 private:
-    Source* m_source;
+    source_type* m_source;
     std::uint64_t m_pos{0};
     std::uint64_t m_remaining{0};
 };
@@ -79,13 +79,13 @@ private:
  * `[API-STREAM-SOURCE-TAXONOMY]`. The `pump`-based backend contract is
  * hidden inside `df0::deflate::reader`.
  *
- * @tparam Source  A `df0::zip::concepts::zip_source` implementation.
- * @tparam Decoder A `df0::deflate::concepts::decoder` backend.
+ * @tparam source_type  A `df0::zip::concepts::zip_source` implementation.
+ * @tparam decoder_type A `df0::deflate::concepts::decoder` backend.
  *
  * @note The @p source and @p decoder references must outlive the reader.
  */
-template<concepts::zip_source Source,
-         ::df0::deflate::concepts::decoder Decoder>
+template<concepts::zip_source source_type,
+         ::df0::deflate::concepts::decoder decoder_type>
 class entry_reader
 {
 public:
@@ -94,11 +94,11 @@ public:
      *
      * @param source  The underlying ZIP byte source.
      * @param info    Entry metadata from
-     *                `df0::zip::archive::for_each_entry`.
+     *                `df0::zip::directory_cursor::next`.
      * @param decoder Caller-owned DEFLATE backend. The backend must be in
      *                its initial state (or reset beforehand if reused).
      */
-    entry_reader(Source& source, const entry_info& info, Decoder& decoder)
+    entry_reader(source_type& source, const entry_info& info, decoder_type& decoder)
         : m_reader{make_reader(source, info, decoder)}
     {}
 
@@ -114,10 +114,10 @@ public:
 
 private:
     using inner_reader_t =
-        ::df0::deflate::reader<detail::range_source<Source>, Decoder>;
+        ::df0::deflate::reader<detail::range_source<source_type>, decoder_type>;
 
     static std::uint64_t compute_payload_offset(
-        Source& source, const entry_info& info)
+        source_type& source, const entry_info& info)
     {
         DF0_THROW_IF(
             info.is_encrypted,
@@ -149,10 +149,10 @@ private:
     }
 
     static inner_reader_t make_reader(
-        Source& source, const entry_info& info, Decoder& decoder)
+        source_type& source, const entry_info& info, decoder_type& decoder)
     {
         const std::uint64_t offset = compute_payload_offset(source, info);
-        detail::range_source<Source> cs{source, offset, info.compressed_size};
+        detail::range_source<source_type> cs{source, offset, info.compressed_size};
         return inner_reader_t{std::move(cs), decoder};
     }
 

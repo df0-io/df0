@@ -47,9 +47,9 @@ namespace df0::zip::concepts
  *       bytes. Callers such as `df0::zip::native::inlined::archive` rely
  *       on this full-range contract for central-directory and entry reads.
  */
-template<typename T>
+template<typename source_type>
 concept zip_source =
-    requires(T& source, std::uint64_t offset, std::size_t byte_count)
+    requires(source_type& source, std::uint64_t offset, std::size_t byte_count)
     {
         { source.size() } -> std::convertible_to<std::uint64_t>;
         { source.read(offset, byte_count) } -> std::same_as<std::span<const std::byte>>;

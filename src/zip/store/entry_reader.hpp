@@ -33,13 +33,13 @@ namespace df0::zip::store
  * `[API-STREAM-SOURCE-TAXONOMY]`. It exposes `seek()` and
  * `read_some(dest)` and owns no heap buffers.
  *
- * @tparam Source A `df0::zip::concepts::zip_source` implementation.
+ * @tparam source_type A `df0::zip::concepts::zip_source` implementation.
  *
  * @note The @p source reference must outlive the reader.
  * @note The span returned by `read_some` is valid only until the next
- *       call into the underlying `Source`.
+ *       call into the underlying source.
  */
-template<concepts::zip_source Source>
+template<concepts::zip_source source_type>
 class entry_reader
 {
 public:
@@ -48,9 +48,9 @@ public:
      *
      * @param source The underlying ZIP byte source.
      * @param info   Entry metadata obtained from
-     *               `df0::zip::archive::for_each_entry`.
+     *               `df0::zip::directory_cursor::next`.
      */
-    entry_reader(Source& source, const entry_info& info)
+    entry_reader(source_type& source, const entry_info& info)
         : m_source{&source}
         , m_total{info.uncompressed_size}
         , m_remaining{info.uncompressed_size}
@@ -122,7 +122,7 @@ public:
     }
 
 private:
-    Source* m_source;
+    source_type* m_source;
     std::uint64_t m_payload_offset{0};
     std::uint64_t m_total{0};
     std::uint64_t m_remaining{0};
