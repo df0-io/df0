@@ -756,9 +756,13 @@ adapter is needed to convert between these models, it must be a separate
 type that owns the necessary storage and is governed by
 `[API-STREAM-ADAPTER]`.
 
-Components may provide optimized paths for multiple source categories
-using `if constexpr`, but they must not force a source to implement a
-contract it cannot physically honor.
+Components should prefer specializing their own logic for each source
+category with `if constexpr`. The component owns the optimal handling
+for each physical source shape and can preserve zero-copy behaviour.
+
+Adapters are a fallback, not a replacement for component specialization
+(see `[API-STREAM-ADAPTER]`). A component must not force a source to
+implement a contract it cannot physically honor.
 
 **The Why:** Collapsing contiguous memory sources, seekable streams, and
 sequential streams into one interface forces every source to emulate
@@ -806,31 +810,42 @@ It also maps cleanly to coroutine-free state machines required by
 
 ### [API-STREAM-ADAPTER]
 
-**The Rule:** A component must expose exactly one stream model, chosen
-according to `[API-STREAM-ACCESS_MODEL]`. It must not duplicate its API
-to support both push and pull.
+**The Rule:** Prefer component code specialization over adapters.
 
-If the host supplies a source/sink whose model does not match the
-component’s required model, an adapter must convert the model. The
-adapter owns any additional storage or buffering required by the
-conversion.
+When a component physically supports multiple source categories, it must
+select the optimal path internally with `if constexpr` rather than
+requiring the caller to wrap a source in an adapter. The component owns
+the knowledge of how to consume each source shape with minimal copies and
+maximum locality.
 
-For conversions that would require unbounded buffering, the adapter must
-either be given a finite workspace and fail deterministically when the
-workspace is exhausted, or refuse the conversion with a typed DF-0 error.
-An adapter must never fall back to an unbounded heap allocation to
-complete a model conversion.
+Example: `zip::archive` may provide a fast path for contiguous sources
+and a separate fallback path for seekable or unseekable stream sources,
+selected at compile time from the source concept. It must not require a
+`zip_stream_to_span_adapter` just to operate on a stream when it can
+specialize its own implementation.
 
-Example: `df0::zip::span_source` is a pull adapter over a
-fully materialized in-memory span. If the host has only an unseekable
-pipe, it first materializes the pipe into a bounded workspace and then
-passes the resulting span to `zip::archive` through `zip::span_source`.
-The ZIP archive itself remains pull-only.
+Adapters may be used only when:
 
-**The Why:** Adding a second stream API to the same component creates
-hidden model switching and makes cursor/state lifetimes ambiguous. A
-separate adapter keeps the component’s policy explicit and lets callers
-selectively trade memory/copying for model compatibility.
+1. The component is non-template/outlined and cannot be specialized for
+   multiple source categories.
+2. The component is an external C ABI boundary where a single concrete
+   source shape is required.
+3. The host intentionally wants to convert a source/sink for reuse across
+   multiple components or to enforce an external memory policy.
+
+In those cases, the adapter owns any additional storage or buffering
+required by the conversion. For conversions that would require unbounded
+buffering, the adapter must either be given a finite workspace and fail
+deterministically when the workspace is exhausted, or refuse the
+conversion with a typed DF-0 error. An adapter must never fall back to an
+unbounded heap allocation to complete a model conversion.
+
+**The Why:** Component specialization keeps the zero-copy path inside the
+component and avoids introducing an intermediate object whose only job is
+to hide a source mismatch. Adapters usually add indirection and often add
+copying. They are useful as host-level utilities or boundary bridges, but
+they must not become the SDK’s primary answer whenever two stream models
+differ. Prefer adapting the component logic, not wrapping the source.
 
 ### [API-STREAM-SEARCH_CARRY]
 
