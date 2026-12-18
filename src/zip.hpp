@@ -17,6 +17,8 @@
 #include "zip/native/inlined/archive.hpp"
 #include "zip/archive.hpp"
 #include "zip/reader.hpp"
+#include "zip/store/entry_reader.hpp"
+#include "zip/deflate/entry_reader.hpp"
 // IWYU pragma: end_exports
 
 #endif // DF0_ZIP_HPP

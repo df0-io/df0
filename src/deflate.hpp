@@ -15,6 +15,8 @@
 #include "deflate/concepts/decoder.hpp"
 #include "deflate/zlib_ng/outlined/decoder.hpp"
 #include "deflate/decoder.hpp"
+#include "deflate/native/inlined/reader.hpp"
+#include "deflate/reader.hpp"
 // IWYU pragma: end_exports
 
 #endif // DF0_DEFLATE_HPP
