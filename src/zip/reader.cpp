@@ -300,6 +300,13 @@ bool reader::read_chunk(
         std::memcpy(dest.data(), out.data(), out.size());
 
     bytes_read = out.size();
+
+    // A short non-empty read means we hit the end of this entry. Close
+    // the active reader immediately, otherwise a later read of the same
+    // file would see a stale exhausted cursor.
+    if (bytes_read < dest.size())
+        st.close_current();
+
     return true;
 }
 
