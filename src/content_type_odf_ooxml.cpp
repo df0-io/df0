@@ -10,6 +10,7 @@
 #include "content_type_odf_ooxml.h"
 
 #include "deflate/decoder.hpp"
+#include "stream/step_result.hpp"
 #include "zip/archive.hpp"
 #include "zip/deflate/entry_reader.hpp"
 #include "zip/entry_info.hpp"
@@ -72,30 +73,49 @@ void detect(data_source& data)
         std::array<std::byte, 256> mimetype_buffer{};
         std::size_t mimetype_size = 0;
 
-        zip_archive.for_each_entry([&](const zip::entry_info& info)
+        auto entries = zip_archive.entries();
+
+        for (;;)
         {
-            if (info.file_name == "word/document.xml")
+            auto result = entries.next([&](const zip::entry_info& info)
             {
-                is_docx = true;
-            }
-            else if (info.file_name == "xl/workbook.xml")
+                if (info.file_name == "word/document.xml")
+                {
+                    is_docx = true;
+                }
+                else if (info.file_name == "xl/workbook.xml")
+                {
+                    is_xlsx = true;
+                }
+                else if (info.file_name == "ppt/presentation.xml")
+                {
+                    is_pptx = true;
+                }
+                else if (info.file_name == "mimetype")
+                {
+                    has_mimetype = true;
+                    // Copy only the metadata we need. Do not retain
+                    // `file_name`, since it points into the central-directory
+                    // span and is only valid for the duration of this callback.
+                    mimetype_info = info;
+                    mimetype_info.file_name = {};
+                }
+            });
+
+            if (result == df0::stream::step_result::progress)
+                continue;
+
+            if (result == df0::stream::step_result::done ||
+                result == df0::stream::step_result::error)
             {
-                is_xlsx = true;
+                break;
             }
-            else if (info.file_name == "ppt/presentation.xml")
-            {
-                is_pptx = true;
-            }
-            else if (info.file_name == "mimetype")
-            {
-                has_mimetype = true;
-                // Copy only the metadata we need. Do not retain
-                // `file_name`, since it points into the central-directory
-                // span and is only valid for the duration of this callback.
-                mimetype_info = info;
-                mimetype_info.file_name = {};
-            }
-        });
+
+            DF0_THROW_IF(
+                result == df0::stream::step_result::need_input,
+                "Unexpected need_input for contiguous ZIP source",
+                errors::uninterpretable_data{});
+        }
 
         if (is_docx)
         {

@@ -14,6 +14,7 @@
 #include "span_source.hpp"
 #include "store/entry_reader.hpp"
 #include "deflate/entry_reader.hpp"
+#include "../stream/step_result.hpp"
 #include "../deflate/decoder.hpp"
 #include "../error_tags.h"
 #include "../throw_if.h"
@@ -108,18 +109,37 @@ struct reader::impl
         ::df0::zip::native::inlined::archive<span_source> arch{source};
         arch.open();
 
-        arch.for_each_entry([this](const entry_info& info)
+        auto entry_cursor = arch.entries();
+
+        for (;;)
         {
-            cached_entry ce{};
-            ce.file_name = std::string{info.file_name};
-            ce.index = info.index;
-            ce.compression_method = info.compression_method;
-            ce.compressed_size = info.compressed_size;
-            ce.uncompressed_size = info.uncompressed_size;
-            ce.local_header_offset = info.local_header_offset;
-            ce.is_encrypted = info.is_encrypted;
-            entries.push_back(std::move(ce));
-        });
+            auto result = entry_cursor.next([this](const entry_info& info)
+            {
+                cached_entry ce{};
+                ce.file_name = std::string{info.file_name};
+                ce.index = info.index;
+                ce.compression_method = info.compression_method;
+                ce.compressed_size = info.compressed_size;
+                ce.uncompressed_size = info.uncompressed_size;
+                ce.local_header_offset = info.local_header_offset;
+                ce.is_encrypted = info.is_encrypted;
+                entries.push_back(std::move(ce));
+            });
+
+            if (result == df0::stream::step_result::progress)
+                continue;
+
+            if (result == df0::stream::step_result::done ||
+                result == df0::stream::step_result::error)
+            {
+                break;
+            }
+
+            DF0_THROW_IF(
+                result == df0::stream::step_result::need_input,
+                "Unexpected need_input for contiguous ZIP source",
+                errors::uninterpretable_data{});
+        }
 
         opened = true;
     }
@@ -265,8 +285,7 @@ bool reader::read_chunk(
     if (out.empty())
     {
         // End of entry (or unrecoverable backend error). Close so the
-        // next call restarts from the beginning — matching the legacy
-        // `zip::reader` contract this shim preserves.
+        // next call restarts from the beginning.
         st.close_current();
         return true;
     }

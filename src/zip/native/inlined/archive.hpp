@@ -10,6 +10,9 @@
 #ifndef DF0_ZIP_NATIVE_INLINED_ARCHIVE_HPP
 #define DF0_ZIP_NATIVE_INLINED_ARCHIVE_HPP
 
+#include "detail/central_directory.hpp"
+#include "directory_cursor.hpp"
+#include "../../../stream/step_result.hpp"
 #include "../../concepts/zip_source.hpp"
 #include "../../entry_info.hpp"
 #include "../../../error_tags.h"
@@ -17,60 +20,13 @@
 #include "../../../throw_if.h"
 
 #include <algorithm>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <span>
-#include <string_view>
 #include <utility>
 
 namespace df0::zip::native::inlined
 {
-
-namespace detail
-{
-
-inline std::uint16_t byteswap_u16(std::uint16_t v) noexcept
-{
-    return static_cast<std::uint16_t>((v << 8) | (v >> 8));
-}
-
-inline std::uint32_t byteswap_u32(std::uint32_t v) noexcept
-{
-    return ((v & 0x000000FFu) << 24) |
-           ((v & 0x0000FF00u) << 8)  |
-           ((v & 0x00FF0000u) >> 8)  |
-           ((v & 0xFF000000u) >> 24);
-}
-
-inline std::uint16_t read_u16_le(const std::byte* p) noexcept
-{
-    std::uint16_t v = 0;
-    std::memcpy(&v, p, sizeof(v));
-
-    if constexpr (std::endian::native == std::endian::big)
-        v = detail::byteswap_u16(v);
-
-    return v;
-}
-
-inline std::uint32_t read_u32_le(const std::byte* p) noexcept
-{
-    std::uint32_t v = 0;
-    std::memcpy(&v, p, sizeof(v));
-
-    if constexpr (std::endian::native == std::endian::big)
-        v = detail::byteswap_u32(v);
-
-    return v;
-}
-
-inline constexpr std::uint32_t eocd_signature = 0x06054b50u;
-inline constexpr std::uint32_t cdd_signature  = 0x02014b50u;
-inline constexpr std::uint32_t lfh_signature  = 0x04034b50u;
-
-} // namespace detail
 
 /**
  * @brief Allocation-free stateless ZIP archive primitive.
@@ -168,7 +124,7 @@ public:
                 entry_info tmp{};
                 for (std::uint32_t idx = 0; idx < m_entry_count; ++idx)
                 {
-                    if (!parse_entry_record(cd, check_pos, tmp))
+                    if (!detail::parse_entry_record(cd, check_pos, tmp))
                         throw DF0_MAKE_ERROR(
                             "ZIP archive: truncated or malformed central directory",
                             errors::uninterpretable_data{});
@@ -187,91 +143,22 @@ public:
     }
 
     /**
-     * @brief Invokes @p sink with each @ref entry_info parsed from the
-     *        central directory.
+     * @brief Returns a pull-driven cursor over the central directory.
      *
-     * @note @ref entry_info::file_name is only valid for the duration of
-     *       the call. Copy it if you need it longer.
+     * @note @ref entry_info::file_name is only valid until the next call
+     *       into the cursor's underlying source (the next `next()` call).
      */
-    template<typename Sink>
-    void for_each_entry(Sink&& sink)
+    directory_cursor<Source> entries() noexcept
     {
-        if (!m_opened)
-            return;
-
-        auto cd = m_source.read(
+        return directory_cursor<Source>{
+            m_source,
             m_central_dir_offset,
-            static_cast<std::size_t>(m_central_dir_size));
-
-        std::size_t pos = 0;
-        std::uint32_t index = 0;
-
-        while (pos + 46 <= cd.size())
-        {
-            entry_info info{};
-            if (!parse_entry_record(cd, pos, info))
-                break;
-
-            info.index = index;
-            std::forward<Sink>(sink)(info);
-            ++index;
-        }
+            m_central_dir_size,
+            static_cast<std::uint32_t>(m_entry_count)
+        };
     }
 
 private:
-    bool parse_entry_record(
-        const std::span<const std::byte>& cd,
-        std::size_t& pos,
-        entry_info& out) const
-    {
-        if (pos + 46 > cd.size())
-            return false;
-
-        if (detail::read_u32_le(cd.data() + pos) != detail::cdd_signature)
-            return false;
-
-        const std::uint16_t fname_len = detail::read_u16_le(cd.data() + pos + 28);
-        const std::uint16_t extra_len = detail::read_u16_le(cd.data() + pos + 30);
-        const std::uint16_t comment_len = detail::read_u16_le(cd.data() + pos + 32);
-
-        if (pos + 46 + fname_len + extra_len + comment_len > cd.size())
-            return false;
-
-        // Reject ZIP64 entry fields until the extra-field parser exists.
-        const std::uint32_t compressed = detail::read_u32_le(cd.data() + pos + 20);
-        const std::uint32_t uncompressed = detail::read_u32_le(cd.data() + pos + 24);
-        const std::uint32_t local_offset = detail::read_u32_le(cd.data() + pos + 42);
-
-        DF0_THROW_IF(
-            compressed == 0xFFFFFFFFu ||
-            uncompressed == 0xFFFFFFFFu ||
-            local_offset == 0xFFFFFFFFu,
-            "ZIP archive: ZIP64 entry fields are not supported",
-            errors::uninterpretable_data{});
-
-        // Reject entries that live on another disk.
-        DF0_THROW_IF(
-            detail::read_u16_le(cd.data() + pos + 34) != 0,
-            "ZIP archive: split/multi-disk entry is not supported",
-            errors::uninterpretable_data{});
-
-        out = entry_info{};
-        out.file_name = std::string_view{
-            reinterpret_cast<const char*>(cd.data() + pos + 46), fname_len};
-        out.compression_method = detail::read_u16_le(cd.data() + pos + 10);
-        out.crc32 = detail::read_u32_le(cd.data() + pos + 16);
-        out.compressed_size = compressed;
-        out.uncompressed_size = uncompressed;
-        out.local_header_offset = local_offset;
-
-        const std::uint16_t flags = detail::read_u16_le(cd.data() + pos + 8);
-        out.is_encrypted = (flags & 0x0001u) != 0;
-        out.has_data_descriptor = (flags & 0x0008u) != 0;
-
-        pos += 46 + fname_len + extra_len + comment_len;
-        return true;
-    }
-
     Source m_source;
     std::uint64_t m_entry_count{0};
     std::uint64_t m_central_dir_offset{0};

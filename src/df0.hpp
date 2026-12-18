@@ -106,6 +106,7 @@
 #include "serialization_mail_elements.h"
 #include "ssl_certificate.h"
 #include "standard_filter.h"
+#include "stream.hpp"
 #include "strong_type.h"
 #include "tracing.h"
 #include "tuple_utils.h"

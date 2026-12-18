@@ -24,13 +24,12 @@ namespace df0::zip
 
 /**
  * @brief Transitional compatibility shim implementing the legacy
- *        `df0::zip::reader` API on top of the new stateless
+ *        `df0::zip::reader` API on top of the stateless
  *        `df0::zip::archive` primitives.
  *
- * @note Do not add new usage. Migrate to `df0::zip::archive` directly and
- *       then remove this class. The old minizip-ng backend has already
- *       been removed; this shim now sits on top of the native ZIP
- *       primitives.
+ * @note Do not add new usage. Prefer `df0::zip::archive` and its
+ *       `entries()` cursor. This class exists only as a temporary
+ *       compatibility layer.
  */
 class DF0_CORE_EXPORT reader
 {

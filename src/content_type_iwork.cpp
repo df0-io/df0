@@ -152,25 +152,44 @@ void detect(data_source& data)
         zip::entry_info index_xml_info{};
         zip::entry_info index_apxl_info{};
 
-        archive.for_each_entry([&](const zip::entry_info& info)
+        auto entries = archive.entries();
+
+        for (;;)
         {
-            if (info.file_name == "presentation.apxl")
+            auto result = entries.next([&](const zip::entry_info& info)
             {
-                has_presentation_apxl = true;
-            }
-            else if (info.file_name == "index.xml")
+                if (info.file_name == "presentation.apxl")
+                {
+                    has_presentation_apxl = true;
+                }
+                else if (info.file_name == "index.xml")
+                {
+                    has_index_xml = true;
+                    index_xml_info = info;
+                    index_xml_info.file_name = {};
+                }
+                else if (info.file_name == "index.apxl")
+                {
+                    has_index_apxl = true;
+                    index_apxl_info = info;
+                    index_apxl_info.file_name = {};
+                }
+            });
+
+            if (result == df0::stream::step_result::progress)
+                continue;
+
+            if (result == df0::stream::step_result::done ||
+                result == df0::stream::step_result::error)
             {
-                has_index_xml = true;
-                index_xml_info = info;
-                index_xml_info.file_name = {};
+                break;
             }
-            else if (info.file_name == "index.apxl")
-            {
-                has_index_apxl = true;
-                index_apxl_info = info;
-                index_apxl_info.file_name = {};
-            }
-        });
+
+            DF0_THROW_IF(
+                result == df0::stream::step_result::need_input,
+                "Unexpected need_input for contiguous ZIP source",
+                errors::uninterpretable_data{});
+        }
 
         if (has_presentation_apxl)
         {

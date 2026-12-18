@@ -50,11 +50,13 @@ install(TARGETS df0_core EXPORT df0_targets)
 install(FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/zip.hpp
     ${CMAKE_CURRENT_SOURCE_DIR}/deflate.hpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/stream.hpp
     DESTINATION include/df0
 )
 install(DIRECTORY
     ${CMAKE_CURRENT_SOURCE_DIR}/zip
     ${CMAKE_CURRENT_SOURCE_DIR}/deflate
+    ${CMAKE_CURRENT_SOURCE_DIR}/stream
     DESTINATION include/df0
     FILES_MATCHING PATTERN "*.hpp"
 )

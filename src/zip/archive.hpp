@@ -18,18 +18,9 @@ namespace df0::zip
 /**
  * @brief Public entry point for the DF-0 ZIP archive primitive.
  *
- * The archive is a stateless, allocation-free enumeration primitive built
- * on top of a caller-supplied `df0::zip::concepts::zip_source`. It exposes
- * only central-directory enumeration:
- *
- *     void open();
- *     std::uint64_t entry_count() const;
- *     template<typename Sink> void for_each_entry(Sink&& sink);
- *
- * Entry extraction is performed by dedicated stateful byte-source readers
- * under `df0::zip::store::entry_reader` and
- * `df0::zip::deflate::entry_reader`, each of which models one of the
- * byte-source categories from `[API-STREAM-SOURCE-TAXONOMY]`.
+ * The archive is a stateless, allocation-free layout validator. Use
+ * `entries()` to obtain a `directory_cursor` for pull-driven entry
+ * enumeration.
  */
 template<concepts::zip_source Source>
 using archive = native::inlined::archive<Source>;

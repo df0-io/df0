@@ -9,6 +9,7 @@
 
 #include "content_type_xlsb.h"
 
+#include "stream/step_result.hpp"
 #include "zip/archive.hpp"
 #include "zip/entry_info.hpp"
 #include "zip/span_source.hpp"
@@ -50,11 +51,30 @@ void detect(data_source& data)
 
         bool found = false;
 
-        zip_archive.for_each_entry([&](const zip::entry_info& info)
+        auto entries = zip_archive.entries();
+
+        for (;;)
         {
-            if (info.file_name == "xl/workbook.bin")
-                found = true;
-        });
+            auto result = entries.next([&](const zip::entry_info& info)
+            {
+                if (info.file_name == "xl/workbook.bin")
+                    found = true;
+            });
+
+            if (result == df0::stream::step_result::progress)
+                continue;
+
+            if (result == df0::stream::step_result::done ||
+                result == df0::stream::step_result::error)
+            {
+                break;
+            }
+
+            DF0_THROW_IF(
+                result == df0::stream::step_result::need_input,
+                "Unexpected need_input for contiguous ZIP source",
+                errors::uninterpretable_data{});
+        }
 
         if (found)
             data.add_mime_type(

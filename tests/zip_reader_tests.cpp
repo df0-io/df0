@@ -14,6 +14,7 @@
 #include "zip/store/entry_reader.hpp"
 #include "zip/deflate/entry_reader.hpp"
 #include "deflate/decoder.hpp"
+#include "stream/step_result.hpp"
 #include "gtest/gtest.h"
 #include "error.h"
 
@@ -202,20 +203,36 @@ TEST(ZipArchive, OpensFixtureAndEnumeratesEntries)
     bool have_store = false;
     bool have_deflate = false;
 
-    arch.for_each_entry([&](const zip::entry_info& info)
+    auto entries = arch.entries();
+
+    for (;;)
     {
-        names.emplace_back(info.file_name);
-        if (info.file_name == "store.txt")
+        auto result = entries.next([&](const zip::entry_info& info)
         {
-            store_info = info;
-            have_store = true;
-        }
-        else if (info.file_name == "deflate.txt")
+            names.emplace_back(info.file_name);
+            if (info.file_name == "store.txt")
+            {
+                store_info = info;
+                have_store = true;
+            }
+            else if (info.file_name == "deflate.txt")
+            {
+                deflate_info = info;
+                have_deflate = true;
+            }
+        });
+
+        if (result == df0::stream::step_result::progress)
+            continue;
+
+        if (result == df0::stream::step_result::done ||
+            result == df0::stream::step_result::error)
         {
-            deflate_info = info;
-            have_deflate = true;
+            break;
         }
-    });
+
+        FAIL() << "Unexpected need_input for contiguous ZIP source";
+    }
 
     ASSERT_EQ(names.size(), 2u);
     EXPECT_EQ(names[0], "store.txt");
