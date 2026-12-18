@@ -692,6 +692,98 @@ Decision criteria:
 buffers, invalid span lifetimes, or incomplete streaming. This rule makes
 the architectural choice explicit and reviewable.
 
+### [API-STREAM-SOURCE-TAXONOMY]
+
+**The Rule:** Byte-oriented sources must choose one of three physical
+contracts, not an arbitrary mix. A component that consumes a source must
+select its algorithm with `if constexpr` based on the source category.
+
+1. **Contiguous source**
+
+   A random-access source that owns or exposes a contiguous byte range.
+   It returns spans over its own storage and must satisfy full-range reads.
+
+   ```cpp
+   std::uint64_t size() const noexcept;
+   std::span<const std::byte> read(
+       std::uint64_t offset,
+       std::size_t byte_count);
+   ```
+
+2. **Seekable stream source**
+
+   A random-access source that requires a caller-provided destination
+   buffer. It has explicit `seek` support and may return short reads.
+
+   ```cpp
+   bool seek(std::uint64_t offset);
+   std::size_t read_some(std::span<std::byte> dest);
+   ```
+
+3. **Unseekable stream source**
+
+   A sequential source that requires a caller-provided destination buffer.
+   It has no seek and no size query. It may return short reads or a
+   "not ready yet" indication.
+
+   ```cpp
+   std::size_t read_some(std::span<std::byte> dest);
+   ```
+
+A source must not combine span-returning `read(offset, byte_count)` with
+stream-style `read_some(dest)` in the same primary interface. If an
+adapter is needed to convert between these models, it must be a separate
+type that owns the necessary storage and is governed by
+`[API-STREAM-ADAPTER]`.
+
+Components may provide optimized paths for multiple source categories
+using `if constexpr`, but they must not force a source to implement a
+contract it cannot physically honor.
+
+**The Why:** Collapsing contiguous memory sources, seekable streams, and
+sequential streams into one interface forces every source to emulate
+capabilities it does not physically have — either by copying into hidden
+buffers or by pretending short reads do not happen. Splitting the taxonomy
+lets a component select an optimal path at compile time without hidden
+storage, while keeping each source honest about what it actually provides.
+It also gives adapters a clear, narrow mandate: materialize one category
+into another using caller-owned storage, never silently.
+
+### [API-STREAM-PULL_EVENT]
+
+**The Rule:** Stateful components that emit heterogeneous events and that
+may require additional input before completing an operation must expose a
+pull-driven event source:
+
+```cpp
+template<typename Receiver>
+step_result next(Receiver&& receiver);
+```
+
+The component owns all state. The caller drives progress by repeatedly
+calling `next`.
+
+`step_result` must distinguish:
+
+- `need_input` — no event emitted yet but more source data is required,
+- `progress` — one or more receiver callbacks were emitted,
+- `done` — the whole logical operation completed,
+- `error` — a typed failure occurred.
+
+The receiver is an overloaded/templated callable and may be invoked zero
+or more times per `next` call with different event types.
+
+This model is pull at the caller boundary but push internally. It
+preserves backpressure and asynchronous-friendly operation without
+`std::function`, virtual dispatch, or hidden queues.
+
+**The Why:** Pure push forces the source to own completion and backpressure.
+Pure pull forces the caller to know all possible event types in advance.
+Pull-driven event dispatch gives the caller control while letting the
+component emit different domain events as its parser/cursor progresses.
+It also maps cleanly to coroutine-free state machines required by
+`[MEM-COROUTINE-RESTRICTION]`.
+
 ### [API-STREAM-ADAPTER]
 
 **The Rule:** A component must expose exactly one stream model, chosen
