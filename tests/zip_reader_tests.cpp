@@ -11,6 +11,8 @@
 #include "zip/entry_info.hpp"
 #include "zip/reader.hpp"
 #include "zip/span_source.hpp"
+#include "zip/store/entry_reader.hpp"
+#include "zip/deflate/entry_reader.hpp"
 #include "deflate/decoder.hpp"
 #include "gtest/gtest.h"
 #include "error.h"
@@ -228,24 +230,31 @@ TEST(ZipArchive, OpensFixtureAndEnumeratesEntries)
     EXPECT_FALSE(store_info.is_encrypted);
     EXPECT_FALSE(deflate_info.is_encrypted);
 
-    // STORE read path.
-    std::array<std::byte, 64> buf{};
-    std::size_t bytes_read = 0;
-    ASSERT_TRUE(arch.read_entry(store_info, buf, bytes_read));
-    ASSERT_EQ(bytes_read, 5u);
-    EXPECT_EQ(
-        std::string(reinterpret_cast<const char*>(buf.data()), bytes_read),
-        "hello");
+    // STORE read path via the seekable stream-source entry_reader.
+    {
+        zip::store::entry_reader<zip::span_source> reader{source, store_info};
+        std::array<std::byte, 64> buf{};
+        auto out = reader.read_some(std::span<std::byte>{buf});
+        ASSERT_EQ(out.size(), 5u);
+        EXPECT_EQ(
+            std::string(reinterpret_cast<const char*>(out.data()), out.size()),
+            "hello");
+    }
 
-    // DEFLATE read path (raw stored-block).
-    std::array<std::byte, 64> dbuf{};
-    std::size_t dbytes = 0;
-    ::df0::deflate::decoder decoder;
-    ASSERT_TRUE(arch.read_entry(deflate_info, dbuf, dbytes, decoder));
-    ASSERT_EQ(dbytes, 5u);
-    EXPECT_EQ(
-        std::string(reinterpret_cast<const char*>(dbuf.data()), dbytes),
-        "hello");
+    // DEFLATE read path (raw stored-block) via the unseekable stream-source
+    // entry_reader.
+    {
+        ::df0::deflate::decoder decoder;
+        zip::deflate::entry_reader<
+            zip::span_source, ::df0::deflate::decoder> reader{
+            source, deflate_info, decoder};
+        std::array<std::byte, 64> dbuf{};
+        auto out = reader.read_some(std::span<std::byte>{dbuf});
+        ASSERT_EQ(out.size(), 5u);
+        EXPECT_EQ(
+            std::string(reinterpret_cast<const char*>(out.data()), out.size()),
+            "hello");
+    }
 }
 
 TEST(ZipArchive, EmptyInputThrowsDf0Error)

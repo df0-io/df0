@@ -1,0 +1,134 @@
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
+#ifndef DF0_DEFLATE_NATIVE_INLINED_READER_HPP
+#define DF0_DEFLATE_NATIVE_INLINED_READER_HPP
+
+#include "../../concepts/decoder.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <utility>
+
+namespace df0::deflate::native::inlined
+{
+
+/**
+ * @brief Unseekable stream-source decompression reader.
+ *
+ * Wraps a `df0::deflate::concepts::decoder` backend (which exposes the
+ * raw `pump` contract) behind the standard unseekable-stream-source
+ * interface from `[API-STREAM-SOURCE-TAXONOMY]`:
+ *
+ *     std::span<const std::byte> read_some(std::span<std::byte> dest);
+ *
+ * @tparam CompressedSource A stream source exposing `read_some()` over
+ *         the compressed bytes. May return either a view into its own
+ *         storage or a view into @p dest.
+ * @tparam Decoder          A `deflate::concepts::decoder` backend.
+ *
+ * @note Compressed bytes are fed into the backend through a small
+ *       internal buffer that retains any unconsumed input between
+ *       calls. The buffer is a fixed inline array, so `read_some`
+ *       performs no per-call heap allocation.
+ */
+template<typename CompressedSource, concepts::decoder Decoder>
+class reader
+{
+public:
+    /**
+     * @brief Constructs the reader over @p source and @p backend.
+     *
+     * @param source  The compressed-byte stream source.
+     * @param backend The DEFLATE backend. Must outlive this reader.
+     */
+    reader(CompressedSource source, Decoder& backend)
+        : m_source{std::move(source)}
+        , m_backend{&backend}
+    {}
+
+    reader(const reader&) = delete;
+    reader& operator=(const reader&) = delete;
+    reader(reader&&) noexcept = default;
+    reader& operator=(reader&&) = delete;
+
+    /**
+     * @brief Reads up to @p dest.size() decompressed bytes into @p dest.
+     *
+     * @return A subspan of @p dest holding the bytes produced this call.
+     *         Empty only when the stream is exhausted or a backend error
+     *         occurred (backend errors terminate the stream).
+     */
+    std::span<const std::byte> read_some(std::span<std::byte> dest)
+    {
+        if (m_done || m_error || dest.empty())
+            return {};
+
+        std::size_t out_pos = 0;
+
+        while (out_pos < dest.size())
+        {
+            if (m_pending_input.empty() && !m_input_finished)
+            {
+                m_pending_input = m_source.read_some(
+                    std::span<std::byte>{
+                        m_in_buffer.data(), m_in_buffer.size()});
+                if (m_pending_input.empty())
+                    m_input_finished = true;
+            }
+
+            const bool finish_now = m_input_finished;
+
+            auto res = m_backend->pump(
+                m_pending_input,
+                dest.subspan(out_pos),
+                finish_now);
+
+            m_pending_input = m_pending_input.subspan(res.input_consumed);
+            out_pos += res.output_produced;
+
+            if (res.error)
+            {
+                m_error = true;
+                break;
+            }
+
+            if (res.done)
+            {
+                m_done = true;
+                break;
+            }
+
+            if (res.input_consumed == 0 &&
+                res.output_produced == 0 &&
+                finish_now)
+            {
+                m_error = true;
+                break;
+            }
+        }
+
+        return dest.subspan(0, out_pos);
+    }
+
+private:
+    CompressedSource m_source;
+    Decoder* m_backend;
+    std::array<std::byte, 512> m_in_buffer{};
+    std::span<const std::byte> m_pending_input{};
+    bool m_done{false};
+    bool m_error{false};
+    bool m_input_finished{false};
+};
+
+} // namespace df0::deflate::native::inlined
+
+#endif // DF0_DEFLATE_NATIVE_INLINED_READER_HPP

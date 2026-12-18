@@ -11,6 +11,8 @@
 
 #include "native/inlined/archive.hpp"
 #include "entry_info.hpp"
+#include "store/entry_reader.hpp"
+#include "deflate/entry_reader.hpp"
 #include "../deflate/decoder.hpp"
 #include "../error_tags.h"
 #include "../throw_if.h"
@@ -22,6 +24,7 @@
 #include <istream>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace df0::zip
@@ -67,18 +70,22 @@ struct cached_entry
 
 struct reader::impl
 {
+    using store_reader_t = store::entry_reader<span_source>;
+    using deflate_reader_t =
+        deflate::entry_reader<span_source, ::df0::deflate::decoder>;
+
     std::vector<std::byte> owned_data;
     span_source source;
     std::vector<cached_entry> entries;
     bool opened{false};
 
-    // Current streaming state.
+    // Current streaming state. The active reader delegates all decompression
+    // and byte movement to the standard byte-source readers from
+    // `[API-STREAM-SOURCE-TAXONOMY]`.
     bool streaming{false};
     std::string streaming_file_name;
-    std::uint16_t streaming_compression_method{0};
-    std::uint64_t streaming_in_pos{0};
-    std::uint64_t streaming_in_remaining{0};
-    std::unique_ptr<::df0::deflate::decoder> streaming_decoder;
+    std::unique_ptr<::df0::deflate::decoder> streaming_deflate_backend;
+    std::variant<std::monostate, store_reader_t, deflate_reader_t> active_reader;
 
     explicit impl(std::span<const std::byte> src)
         : source{src}
@@ -117,8 +124,7 @@ struct reader::impl
         entries.clear();
         streaming = false;
         streaming_file_name.clear();
-        streaming_in_pos = 0;
-        streaming_in_remaining = 0;
+        active_reader = std::monostate{};
 
         ::df0::zip::native::inlined::archive<span_source> arch{source};
         arch.open();
@@ -151,9 +157,18 @@ struct reader::impl
     {
         streaming = false;
         streaming_file_name.clear();
-        streaming_in_pos = 0;
-        streaming_in_remaining = 0;
-        streaming_compression_method = 0;
+        active_reader = std::monostate{};
+    }
+
+    static entry_info to_entry_info(const cached_entry& e)
+    {
+        entry_info info{};
+        info.compression_method = e.compression_method;
+        info.compressed_size = e.compressed_size;
+        info.uncompressed_size = e.uncompressed_size;
+        info.local_header_offset = e.local_header_offset;
+        info.is_encrypted = e.is_encrypted;
+        return info;
     }
 
     bool start_entry(const cached_entry& e)
@@ -163,32 +178,37 @@ struct reader::impl
         if (e.is_encrypted)
             return false;
 
-        auto lfh = source.read(e.local_header_offset, 30);
-        if (lfh.size() < 30)
-            return false;
-
-        if (df0::zip::native::inlined::detail::read_u32_le(lfh.data()) != 0x04034b50u)
-            return false;
-
-        std::uint16_t fname_len =
-            df0::zip::native::inlined::detail::read_u16_le(lfh.data() + 26);
-        std::uint16_t extra_len =
-            df0::zip::native::inlined::detail::read_u16_le(lfh.data() + 28);
-
-        if (e.compression_method == 8)
+        try
         {
-            if (!streaming_decoder)
-                streaming_decoder = std::make_unique<::df0::deflate::decoder>();
-            else if (!streaming_decoder->reset())
+            const entry_info info = to_entry_info(e);
+
+            if (e.compression_method == 0)
+            {
+                active_reader.emplace<store_reader_t>(source, info);
+            }
+            else if (e.compression_method == 8)
+            {
+                if (!streaming_deflate_backend)
+                    streaming_deflate_backend =
+                        std::make_unique<::df0::deflate::decoder>();
+                else if (!streaming_deflate_backend->reset())
+                    return false;
+
+                active_reader.emplace<deflate_reader_t>(
+                    source, info, *streaming_deflate_backend);
+            }
+            else
+            {
                 return false;
+            }
+        }
+        catch (const std::exception&)
+        {
+            return false;
         }
 
         streaming = true;
         streaming_file_name = e.file_name;
-        streaming_compression_method = e.compression_method;
-        streaming_in_pos = e.local_header_offset + 30 + fname_len + extra_len;
-        streaming_in_remaining = e.compressed_size;
-
         return true;
     }
 };
@@ -252,91 +272,31 @@ bool reader::read_chunk(
             return false;
     }
 
-    // STORE entry — no decompression.
-    if (st.streaming_compression_method == 0)
+    auto out = std::visit(
+        [dest](auto& reader) -> std::span<const std::byte>
+        {
+            if constexpr (std::is_same_v<std::decay_t<decltype(reader)>,
+                                         std::monostate>)
+                return {};
+            else
+                return reader.read_some(dest);
+        },
+        st.active_reader);
+
+    if (out.empty())
     {
-        if (st.streaming_in_remaining == 0)
-        {
-            st.close_current();
-            return true;
-        }
-
-        const auto chunk_len = std::min<std::size_t>(
-            dest.size(),
-            static_cast<std::size_t>(st.streaming_in_remaining));
-        auto chunk = st.source.read(st.streaming_in_pos, chunk_len);
-        if (chunk.size() < chunk_len)
-        {
-            st.close_current();
-            return false;
-        }
-        const auto to_copy = std::min(dest.size(), chunk.size());
-        if (to_copy > 0)
-            std::memcpy(dest.data(), chunk.data(), to_copy);
-
-        st.streaming_in_pos += to_copy;
-        st.streaming_in_remaining -= to_copy;
-        bytes_read = to_copy;
-
-        if (st.streaming_in_remaining == 0)
-            st.close_current();
-
+        // End of entry (or unrecoverable backend error). Close so the
+        // next call restarts from the beginning — matching the legacy
+        // `zip::reader` contract this shim preserves.
+        st.close_current();
         return true;
     }
 
-    // DEFLATE entry — feed source spans through the decoder.
-    if (st.streaming_compression_method == 8)
-    {
-        if (!st.streaming_decoder)
-            return false;
+    if (out.data() != dest.data())
+        std::memcpy(dest.data(), out.data(), out.size());
 
-        std::size_t out_pos = 0;
-
-        while (out_pos < dest.size())
-        {
-            if (st.streaming_in_remaining == 0)
-                break;
-
-            const auto in_chunk_len = std::min<std::size_t>(
-                static_cast<std::size_t>(st.streaming_in_remaining), 4096);
-            auto in_chunk = st.source.read(st.streaming_in_pos, in_chunk_len);
-            if (in_chunk.empty())
-                return false;
-
-            const bool finished =
-                (st.streaming_in_remaining == in_chunk.size());
-            auto res = st.streaming_decoder->pump(
-                in_chunk, dest.subspan(out_pos), finished);
-
-            st.streaming_in_pos += res.input_consumed;
-            st.streaming_in_remaining -= res.input_consumed;
-            out_pos += res.output_produced;
-
-            if (res.error)
-            {
-                st.close_current();
-                return false;
-            }
-
-            if (res.done)
-            {
-                st.close_current();
-                bytes_read = out_pos;
-                return true;
-            }
-
-            if (res.input_consumed == 0 && res.output_produced == 0)
-            {
-                st.close_current();
-                return false;
-            }
-        }
-
-        bytes_read = out_pos;
-        return true;
-    }
-
-    return false;
+    bytes_read = out.size();
+    return true;
 }
 
 void reader::close_reading_file()

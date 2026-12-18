@@ -11,10 +11,13 @@
 
 #include "deflate/decoder.hpp"
 #include "zip/archive.hpp"
+#include "zip/deflate/entry_reader.hpp"
 #include "zip/entry_info.hpp"
 #include "zip/span_source.hpp"
+#include "zip/store/entry_reader.hpp"
 
 #include <array>
+#include <cstring>
 #include <string_view>
 
 namespace df0::content_type::odf_ooxml
@@ -118,12 +121,37 @@ void detect(data_source& data)
 
             if (zip::is_stored(mimetype_info))
             {
-                read_ok = zip_archive.read_entry(mimetype_info, mimetype_buffer, mimetype_size);
+                zip::store::entry_reader<zip::span_source> reader{
+                    source, mimetype_info};
+                auto chunk = reader.read_some(
+                    std::span<std::byte>{mimetype_buffer});
+                if (!chunk.empty())
+                {
+                    if (chunk.data() != mimetype_buffer.data())
+                        std::memcpy(mimetype_buffer.data(),
+                                    chunk.data(),
+                                    chunk.size());
+                    mimetype_size = chunk.size();
+                    read_ok = true;
+                }
             }
             else if (zip::is_deflated(mimetype_info))
             {
                 ::df0::deflate::decoder decoder;
-                read_ok = zip_archive.read_entry(mimetype_info, mimetype_buffer, mimetype_size, decoder);
+                zip::deflate::entry_reader<
+                    zip::span_source, ::df0::deflate::decoder> reader{
+                    source, mimetype_info, decoder};
+                auto chunk = reader.read_some(
+                    std::span<std::byte>{mimetype_buffer});
+                if (!chunk.empty())
+                {
+                    if (chunk.data() != mimetype_buffer.data())
+                        std::memcpy(mimetype_buffer.data(),
+                                    chunk.data(),
+                                    chunk.size());
+                    mimetype_size = chunk.size();
+                    read_ok = true;
+                }
             }
 
             if (read_ok)

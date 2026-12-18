@@ -1,0 +1,134 @@
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
+#ifndef DF0_ZIP_STORE_ENTRY_READER_HPP
+#define DF0_ZIP_STORE_ENTRY_READER_HPP
+
+#include "../concepts/zip_source.hpp"
+#include "../entry_info.hpp"
+#include "../native/inlined/archive.hpp"
+#include "../../error_tags.h"
+#include "../../make_error.h"
+#include "../../throw_if.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+namespace df0::zip::store
+{
+
+/**
+ * @brief Seekable stream-source reader over a single STORE-compressed
+ *        ZIP entry.
+ *
+ * Models the seekable-stream-source category from
+ * `[API-STREAM-SOURCE-TAXONOMY]`. It exposes `seek()` and
+ * `read_some(dest)` and owns no heap buffers.
+ *
+ * @tparam Source A `df0::zip::concepts::zip_source` implementation.
+ *
+ * @note The @p source reference must outlive the reader.
+ * @note The span returned by `read_some` is valid only until the next
+ *       call into the underlying `Source`.
+ */
+template<concepts::zip_source Source>
+class entry_reader
+{
+public:
+    /**
+     * @brief Opens a STORE entry for streaming reads.
+     *
+     * @param source The underlying ZIP byte source.
+     * @param info   Entry metadata obtained from
+     *               `df0::zip::archive::for_each_entry`.
+     */
+    entry_reader(Source& source, const entry_info& info)
+        : m_source{&source}
+        , m_total{info.uncompressed_size}
+        , m_remaining{info.uncompressed_size}
+    {
+        DF0_THROW_IF(
+            info.is_encrypted,
+            "ZIP store entry_reader: encrypted entries are not supported",
+            errors::uninterpretable_data{});
+
+        DF0_THROW_IF(
+            info.compression_method != 0,
+            "ZIP store entry_reader: entry is not STORE-compressed",
+            errors::uninterpretable_data{});
+
+        auto lfh = m_source->read(info.local_header_offset, 30);
+        DF0_THROW_IF(
+            lfh.size() < 30,
+            "ZIP store entry_reader: truncated local file header",
+            errors::uninterpretable_data{});
+
+        DF0_THROW_IF(
+            native::inlined::detail::read_u32_le(lfh.data()) != native::inlined::detail::lfh_signature,
+            "ZIP store entry_reader: bad local file header signature",
+            errors::uninterpretable_data{});
+
+        const std::uint16_t fname_len =
+            native::inlined::detail::read_u16_le(lfh.data() + 26);
+        const std::uint16_t extra_len =
+            native::inlined::detail::read_u16_le(lfh.data() + 28);
+
+        m_payload_offset =
+            info.local_header_offset + 30 + fname_len + extra_len;
+    }
+
+    /**
+     * @brief Repositions the reader to @p offset within the entry payload.
+     *
+     * @return True if @p offset is within `[0, uncompressed_size]`;
+     *         false otherwise.
+     */
+    bool seek(std::uint64_t offset)
+    {
+        if (offset > m_total)
+            return false;
+        m_position = offset;
+        m_remaining = m_total - offset;
+        return true;
+    }
+
+    /**
+     * @brief Reads up to @p dest.size() bytes from the current position.
+     *
+     * @return A span of the bytes actually delivered. May be a view into
+     *         the underlying `Source` memory. Empty at end of entry.
+     */
+    std::span<const std::byte> read_some(std::span<std::byte> dest)
+    {
+        if (m_remaining == 0 || dest.empty())
+            return {};
+
+        const std::size_t request = std::min<std::size_t>(
+            dest.size(),
+            static_cast<std::size_t>(m_remaining));
+
+        auto chunk = m_source->read(m_payload_offset + m_position, request);
+        m_position += chunk.size();
+        m_remaining -= chunk.size();
+        return chunk;
+    }
+
+private:
+    Source* m_source;
+    std::uint64_t m_payload_offset{0};
+    std::uint64_t m_total{0};
+    std::uint64_t m_remaining{0};
+    std::uint64_t m_position{0};
+};
+
+} // namespace df0::zip::store
+
+#endif // DF0_ZIP_STORE_ENTRY_READER_HPP

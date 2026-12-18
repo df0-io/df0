@@ -10,16 +10,123 @@
 #include "content_type_iwork.h"
 
 #include "data_source.h"
-#include "zip/reader.hpp"
+#include "deflate/decoder.hpp"
 #include "error_tags.h"
-#include "throw_if.h"
+#include "zip/archive.hpp"
+#include "zip/deflate/entry_reader.hpp"
+#include "zip/entry_info.hpp"
+#include "zip/span_source.hpp"
+#include "zip/store/entry_reader.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
 #include <exception>
-#include <string>
 #include <string_view>
 
 namespace df0::content_type::iwork
 {
+
+namespace
+{
+
+struct marker_state
+{
+    bool pages{false};
+    bool numbers{false};
+    bool keynote{false};
+
+    bool done() const noexcept
+    {
+        return pages || numbers || keynote;
+    }
+};
+
+/**
+ * @brief Streams @p reader and searches for iWork root markers.
+ *
+ * Uses a bounded carry buffer (see `[API-STREAM-SEARCH_CARRY]`) so no
+ * chunk-sized heap allocations happen and markers split across chunk
+ * boundaries are still recognised.
+ */
+template<typename Reader>
+void scan_for_markers(Reader& reader, marker_state& state)
+{
+    // Longest marker is "<key:presentation" (17 chars).
+    constexpr std::size_t carry_bytes = 16;
+    constexpr std::size_t chunk_bytes = 512;
+
+    std::byte buffer[chunk_bytes];
+
+    char carry[carry_bytes];
+    std::size_t carry_len = 0;
+
+    while (!state.done())
+    {
+        auto chunk_bytes_span = reader.read_some(
+            std::span<std::byte>{buffer, sizeof(buffer)});
+
+        if (chunk_bytes_span.empty())
+            break;
+
+        const std::string_view chunk{
+            reinterpret_cast<const char*>(chunk_bytes_span.data()),
+            chunk_bytes_span.size()};
+
+        // Search the chunk body.
+        if (chunk.find("<sl:document") != std::string_view::npos)
+            state.pages = true;
+        if (chunk.find("<ls:document") != std::string_view::npos)
+            state.numbers = true;
+        if (chunk.find("<key:presentation") != std::string_view::npos)
+            state.keynote = true;
+        if (state.done())
+            break;
+
+        // Search the boundary (previous carry + first part of chunk).
+        const std::size_t take =
+            std::min<std::size_t>(carry_bytes, chunk.size());
+        char boundary[carry_bytes * 2];
+        if (carry_len > 0)
+            std::memcpy(boundary, carry, carry_len);
+        if (take > 0)
+            std::memcpy(boundary + carry_len, chunk.data(), take);
+
+        const std::string_view bs{boundary, carry_len + take};
+        if (bs.find("<sl:document") != std::string_view::npos)
+            state.pages = true;
+        if (bs.find("<ls:document") != std::string_view::npos)
+            state.numbers = true;
+        if (bs.find("<key:presentation") != std::string_view::npos)
+            state.keynote = true;
+        if (state.done())
+            break;
+
+        // Update carry with the tail of the stream.
+        if (chunk.size() >= carry_bytes)
+        {
+            std::memcpy(carry,
+                        chunk.data() + chunk.size() - carry_bytes,
+                        carry_bytes);
+            carry_len = carry_bytes;
+        }
+        else
+        {
+            char combined[carry_bytes * 2];
+            if (carry_len > 0)
+                std::memcpy(combined, carry, carry_len);
+            std::memcpy(combined + carry_len, chunk.data(), chunk.size());
+
+            const std::size_t total = carry_len + chunk.size();
+            const std::size_t new_len =
+                std::min<std::size_t>(carry_bytes, total);
+            std::memcpy(carry, combined + total - new_len, new_len);
+            carry_len = new_len;
+        }
+    }
+}
+
+} // namespace
 
 void detect(data_source& data)
 {
@@ -32,13 +139,40 @@ void detect(data_source& data)
             return;
     }
 
-    zip::reader unzip{data.span()};
+    zip::span_source source{data.span()};
+    zip::archive<zip::span_source> archive{source};
 
     try
     {
-        unzip.open();
+        archive.open();
 
-        if (unzip.exists("presentation.apxl"))
+        bool has_presentation_apxl = false;
+        bool has_index_xml = false;
+        bool has_index_apxl = false;
+        zip::entry_info index_xml_info{};
+        zip::entry_info index_apxl_info{};
+
+        archive.for_each_entry([&](const zip::entry_info& info)
+        {
+            if (info.file_name == "presentation.apxl")
+            {
+                has_presentation_apxl = true;
+            }
+            else if (info.file_name == "index.xml")
+            {
+                has_index_xml = true;
+                index_xml_info = info;
+                index_xml_info.file_name = {};
+            }
+            else if (info.file_name == "index.apxl")
+            {
+                has_index_apxl = true;
+                index_apxl_info = info;
+                index_apxl_info.file_name = {};
+            }
+        });
+
+        if (has_presentation_apxl)
         {
             data.add_mime_type(
                 mime_type{"application/vnd.apple.keynote"},
@@ -46,56 +180,36 @@ void detect(data_source& data)
             return;
         }
 
-        std::string main_file;
-        if (unzip.exists("index.xml"))
-            main_file = "index.xml";
-        else if (unzip.exists("index.apxl"))
-            main_file = "index.apxl";
+        const zip::entry_info* main_info = nullptr;
+        if (has_index_xml)
+            main_info = &index_xml_info;
+        else if (has_index_apxl)
+            main_info = &index_apxl_info;
         else
             return;
 
-        struct marker_found
+        marker_state state;
+
+        if (zip::is_stored(*main_info))
         {
-        };
-
-        std::string tail;
-        bool found_pages = false;
-        bool found_numbers = false;
-        bool found_keynote = false;
-
-        try
-        {
-            unzip.read_into(
-                main_file,
-                [&](std::span<const std::byte> chunk)
-                {
-                    std::string_view sv{
-                        reinterpret_cast<const char*>(chunk.data()),
-                        chunk.size()};
-
-                    std::string combined = tail + std::string{sv};
-
-                    if (combined.find("<sl:document") != std::string::npos)
-                        found_pages = true;
-                    if (combined.find("<ls:document") != std::string::npos)
-                        found_numbers = true;
-                    if (combined.find("<key:presentation") != std::string::npos)
-                        found_keynote = true;
-
-                    if (found_pages || found_numbers || found_keynote)
-                        throw marker_found{};
-
-                    constexpr std::size_t lag = 31; // enough to catch split marker
-                    const std::size_t keep = std::min(lag, combined.size());
-                    tail = combined.substr(combined.size() - keep);
-                });
+            zip::store::entry_reader<zip::span_source> reader{
+                source, *main_info};
+            scan_for_markers(reader, state);
         }
-        catch (marker_found&)
+        else if (zip::is_deflated(*main_info))
         {
-            // Marker found; do not read the whole entry.
+            ::df0::deflate::decoder decoder;
+            zip::deflate::entry_reader<
+                zip::span_source, ::df0::deflate::decoder> reader{
+                source, *main_info, decoder};
+            scan_for_markers(reader, state);
+        }
+        else
+        {
+            return;
         }
 
-        if (found_pages)
+        if (state.pages)
         {
             data.add_mime_type(
                 mime_type{"application/vnd.apple.pages"},
@@ -103,7 +217,7 @@ void detect(data_source& data)
             return;
         }
 
-        if (found_numbers)
+        if (state.numbers)
         {
             data.add_mime_type(
                 mime_type{"application/vnd.apple.numbers"},
@@ -111,7 +225,7 @@ void detect(data_source& data)
             return;
         }
 
-        if (found_keynote)
+        if (state.keynote)
         {
             data.add_mime_type(
                 mime_type{"application/vnd.apple.keynote"},

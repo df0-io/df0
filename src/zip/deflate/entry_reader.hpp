@@ -1,0 +1,164 @@
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
+#ifndef DF0_ZIP_DEFLATE_ENTRY_READER_HPP
+#define DF0_ZIP_DEFLATE_ENTRY_READER_HPP
+
+#include "../concepts/zip_source.hpp"
+#include "../entry_info.hpp"
+#include "../native/inlined/archive.hpp"
+#include "../../deflate/concepts/decoder.hpp"
+#include "../../deflate/reader.hpp"
+#include "../../error_tags.h"
+#include "../../make_error.h"
+#include "../../throw_if.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+namespace df0::zip::deflate
+{
+
+namespace detail
+{
+
+/**
+ * @brief Stream source over a bounded byte range of a `zip_source`.
+ *
+ * Converts `Source::read(offset, count)` (contiguous-view API) into the
+ * unseekable-stream-source `read_some(dest)` API expected by
+ * `df0::deflate::reader`. Ignores @p dest and returns the underlying
+ * source's own view.
+ */
+template<concepts::zip_source Source>
+class range_source
+{
+public:
+    range_source(Source& source, std::uint64_t start, std::uint64_t size)
+        : m_source{&source}
+        , m_pos{start}
+        , m_remaining{size}
+    {}
+
+    std::span<const std::byte> read_some(std::span<std::byte> /*dest*/)
+    {
+        if (m_remaining == 0)
+            return {};
+
+        const std::size_t take = std::min<std::size_t>(
+            static_cast<std::size_t>(m_remaining),
+            4096);
+
+        auto chunk = m_source->read(m_pos, take);
+        m_pos += chunk.size();
+        m_remaining -= chunk.size();
+        return chunk;
+    }
+
+private:
+    Source* m_source;
+    std::uint64_t m_pos{0};
+    std::uint64_t m_remaining{0};
+};
+
+} // namespace detail
+
+/**
+ * @brief Unseekable stream-source reader over a single DEFLATE-compressed
+ *        ZIP entry.
+ *
+ * Models the unseekable-stream-source category from
+ * `[API-STREAM-SOURCE-TAXONOMY]`. The `pump`-based backend contract is
+ * hidden inside `df0::deflate::reader`.
+ *
+ * @tparam Source  A `df0::zip::concepts::zip_source` implementation.
+ * @tparam Decoder A `df0::deflate::concepts::decoder` backend.
+ *
+ * @note The @p source and @p decoder references must outlive the reader.
+ */
+template<concepts::zip_source Source,
+         ::df0::deflate::concepts::decoder Decoder>
+class entry_reader
+{
+public:
+    /**
+     * @brief Opens a DEFLATE entry for streaming reads.
+     *
+     * @param source  The underlying ZIP byte source.
+     * @param info    Entry metadata from
+     *                `df0::zip::archive::for_each_entry`.
+     * @param decoder Caller-owned DEFLATE backend. The backend must be in
+     *                its initial state (or reset beforehand if reused).
+     */
+    entry_reader(Source& source, const entry_info& info, Decoder& decoder)
+        : m_reader{make_reader(source, info, decoder)}
+    {}
+
+    /**
+     * @brief Reads up to @p dest.size() decompressed bytes.
+     *
+     * @return A subspan of @p dest holding the bytes produced this call.
+     */
+    std::span<const std::byte> read_some(std::span<std::byte> dest)
+    {
+        return m_reader.read_some(dest);
+    }
+
+private:
+    using inner_reader_t =
+        ::df0::deflate::reader<detail::range_source<Source>, Decoder>;
+
+    static std::uint64_t compute_payload_offset(
+        Source& source, const entry_info& info)
+    {
+        DF0_THROW_IF(
+            info.is_encrypted,
+            "ZIP deflate entry_reader: encrypted entries are not supported",
+            errors::uninterpretable_data{});
+
+        DF0_THROW_IF(
+            info.compression_method != 8,
+            "ZIP deflate entry_reader: entry is not DEFLATE-compressed",
+            errors::uninterpretable_data{});
+
+        auto lfh = source.read(info.local_header_offset, 30);
+        DF0_THROW_IF(
+            lfh.size() < 30,
+            "ZIP deflate entry_reader: truncated local file header",
+            errors::uninterpretable_data{});
+
+        DF0_THROW_IF(
+            native::inlined::detail::read_u32_le(lfh.data()) != native::inlined::detail::lfh_signature,
+            "ZIP deflate entry_reader: bad local file header signature",
+            errors::uninterpretable_data{});
+
+        const std::uint16_t fname_len =
+            native::inlined::detail::read_u16_le(lfh.data() + 26);
+        const std::uint16_t extra_len =
+            native::inlined::detail::read_u16_le(lfh.data() + 28);
+
+        return info.local_header_offset + 30 + fname_len + extra_len;
+    }
+
+    static inner_reader_t make_reader(
+        Source& source, const entry_info& info, Decoder& decoder)
+    {
+        const std::uint64_t offset = compute_payload_offset(source, info);
+        detail::range_source<Source> cs{source, offset, info.compressed_size};
+        return inner_reader_t{std::move(cs), decoder};
+    }
+
+    inner_reader_t m_reader;
+};
+
+} // namespace df0::zip::deflate
+
+#endif // DF0_ZIP_DEFLATE_ENTRY_READER_HPP

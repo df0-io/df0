@@ -1529,29 +1529,38 @@ would otherwise turn zero-copy pulls into attacker-controlled copies.
 
 ### [MEM-IDIOMATIC-TRANSFORMS]
 
-**The Rule:** When an algorithm *must* physically transform data (e.g.,
-decompressing a DEFLATE stream), it must not use C-style output buffers
-with hidden ownership or force the caller to guess sizes.
+**The Rule:** When an algorithm must physically transform data
+(e.g., decompressing a DEFLATE stream), it must not use C-style output
+buffers with hidden ownership or force the caller to guess sizes.
 
 The component must choose one of the following models:
 
-1. **Stateful pump/cursor**: accept caller-provided `std::span<std::byte>`
-   output and return `bytes_read`/progress. This is the preferred model for
-   incremental streaming.
+1. **Stream-source transform**
 
-2. **Allocator-aware complete result**: accept an injected workspace or
+   For incremental streaming, expose a stateful byte reader that models
+   either the seekable or unseekable stream-source category from
+   `[API-STREAM-SOURCE-TAXONOMY]`. The required operation is:
+
+   ```cpp
+   std::span<const std::byte> read_some(std::span<std::byte> dest);
+   ```
+
+   Seekable transforms additionally expose `seek()`.
+
+2. **Allocator-aware complete result**
+
+   For a whole transformed value, accept an injected workspace or
    allocator and return an idiomatic C++ container by value, such as
-   `std::vector<T, Allocator>`, when the whole transformed value is
-   requested.
+   `std::vector<T, Allocator>`.
 
 Hidden scratch buffers must not be introduced by the component. The
 caller owns the output memory in all cases.
 
 **The Why:** C-style output buffers force the caller to guess sizes or make
-two passes. A stateful pump matches `[API-STREAM-ACCESS_MODEL]` and avoids
-hidden scratch buffers, while an allocator-aware complete result is
-lightning-fast, 100% memory-safe, and provides a beautiful, modern C++ API
-when the whole value is requested.
+two passes. A stateful stream-source transform matches
+`[API-STREAM-SOURCE-TAXONOMY]` and avoids hidden scratch buffers, while an
+allocator-aware complete result is memory-safe and idiomatic when the
+whole value is requested.
 
 ### [MEM-COROUTINE-RESTRICTION]
 
