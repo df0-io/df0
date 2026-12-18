@@ -710,6 +710,12 @@ select its algorithm with `if constexpr` based on the source category.
        std::size_t byte_count);
    ```
 
+   For a valid request, `read()` must return exactly
+   `min(byte_count, size() - offset)` bytes. A short read is permitted
+   only at EOF. The returned span is valid only until the next call into
+   the same source. Pull sources must not add `min_size`, `max_size`,
+   `min_elems`, or `max_elems` negotiation arguments.
+
 2. **Seekable stream source**
 
    A random-access source that requires a caller-provided destination
@@ -897,97 +903,12 @@ would either be incomplete or force re-decompression from the beginning. A
 stateful cursor keeps ownership explicit and maps naturally to zlib-ng or
 a future native decoder.
 
-### [API-STREAM-CONTRACT-PULL]
-
-**The Rule:** Pull-based APIs must use three standard shapes.
-
-* **Pull input source**
-
-  A random-access contiguous source over element type `T` must expose:
-
-  ```cpp
-  std::uint64_t size() const noexcept;
-
-  std::size_t max_contiguous_span() const noexcept;
-
-  std::span<const T> read(
-      std::uint64_t offset,
-      std::size_t byte_or_element_count);
-  ```
-
-  `read()` is valid only when:
-
-  ```text
-  byte_or_element_count <= max_contiguous_span()
-  ```
-
-  For valid requests, `read()` must return exactly:
-
-  ```text
-  min(byte_or_element_count, size() - offset)
-  ```
-
-  elements or bytes. The source must not return more than requested. If
-  fewer are available because EOF is reached, that is the only permitted
-  short read. The returned span is valid only until the next call into the
-  same source.
-
-  For single-object random access, use this same contract with
-  `std::span<const T, 1>` or `byte_or_element_count == 1`.
-
-* **Pull output sink**
-
-  A component that emits data into a caller-provided destination must use:
-
-  ```cpp
-  std::size_t read_chunk(
-      std::span<T> dest);
-
-  // or a domain-specific name with identical shape
-  std::size_t write(
-      std::span<T> dest);
-  ```
-
-  `dest.size()` is the maximum number of elements/bytes the caller can
-  accept in one call. The function returns the number actually produced
-  into `dest`. The result must be:
-
-  ```text
-  0 <= produced <= dest.size()
-  ```
-
-  A return of 0 means “no more data” or “no progress possible”; it must
-  not be treated as success unless the whole stream was already known to
-  be complete.
-
-* **No min/max negotiation**
-
-  Pull APIs must not add `min_size`, `max_size`, `min_elems`, or
-  `max_elems` arguments. The source advertises `max_contiguous_span()`.
-  The reader requests exactly what it needs, up to that maximum. The
-  output sink receives only the caller’s current capacity and returns
-  actual production.
-
-For `T = std::byte`, the same contract applies and is used by components
-such as `df0::zip::native::inlined::archive`.
-
-**The Why:** These three shapes make pull components directly composable:
-
-```text
-source.read(offset, count) -> span<const T>
-transformer.pump(span<const T>, span<T>) -> produced
-sink.read_chunk(span<T>) -> produced
-```
-
-Without this rule, every stream pairing has to re-learn whether short
-reads are allowed, whether `size` is bytes or elements, whether a
-returned 0 means EOF or backpressure, and whether the source can return
-more than requested. Standardizing the contracts eliminates accidental
-copies, hidden buffers, and misuse of spans.
-
 ### [API-STREAM-CONTRACT-PUSH]
 
-**The Rule:** Push-based APIs must use one standard shape.
+**The Rule:** Push-based APIs for simple homogeneous span streams must
+use one standard shape. Use `[API-STREAM-PULL_EVENT]` instead when the
+component emits heterogeneous events, or when the component may require
+additional input before completing an operation.
 
 * **Push output source**
 
