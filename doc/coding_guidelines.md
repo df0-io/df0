@@ -626,71 +626,59 @@ An explicit opt-in `inlined` backend header may include a 3rd-party header only 
 
 ### [API-STREAM-ACCESS_MODEL]
 
-**The Rule:** Components must select one of three interaction models based
-on physical access requirements:
+**The Rule:** Components must choose the correct stream model from the
+following decision sequence:
 
-1. **Pull with random access**
+1. **Raw byte source/sink**
 
-   For seekable sources:
+   Use `[API-STREAM-SOURCE-TAXONOMY]`.
 
-   ```cpp
-   source.size();
-   source.read(offset, max_len) -> std::span<const std::byte>;
-   ```
+   A component consuming a byte source must specialize its algorithm
+   with `if constexpr` for the supported source categories.
 
-2. **Push enumeration**
+   A stateful byte transform, such as raw DEFLATE decoding, must expose a
+   stateful cursor/pump according to `[API-STATE-CURSOR]`.
 
-   For archive traversal where the source controls iteration order:
+2. **Stateful event source with heterogeneous events or
+   `need_input` support**
 
-   ```cpp
-   archive.for_each_entry(sink);
-   ```
+   Use `[API-STREAM-PULL_EVENT]`.
 
-3. **Stateful chunk/pump**
-
-   For sequential streaming where state cannot be reconstructed from a
-   raw offset:
+   The component owns all state and exposes:
 
    ```cpp
-   entry_reader.read_chunk(dest, bytes_read);
+   template<typename Receiver>
+   step_result next(Receiver&& receiver);
    ```
 
-A component must not invent a callback/push interface where pull is
-natural, and must not expose an offset-based API for stateful
-decompression.
+   This is mandatory for domain parsers/emitters that can emit different
+   event types per step, or that may require additional input before
+   producing the next event.
 
-Decision criteria:
+3. **Simple homogeneous chunk stream**
 
-- **Pull input is required** when the consumable data requires random
-  access to arbitrary offsets, access to data near the end while parsing
-  from the beginning, repeated reads of the same range, total size before
-  processing, or zero-copy spans from a contiguous source.
+   Use `[API-STREAM-CONTRACT-PUSH]` only when:
 
-  Formats with central directories or metadata trailers — ZIP, TAR
-  index tables, etc. — fall into this category.
+   - the source owns iteration order and chunk boundaries,
+   - every emitted payload is the same kind of contiguous chunk,
+   - the source never needs to request more input from the caller
+     before emitting a chunk,
+   - no heterogeneous domain events are required.
 
-- **Push input is required** only when the source is naturally sequential
-  / non-seekable, the consumer can process each chunk as it arrives, and
-  the consumer does not require total size or suffix data first.
+   In all other cases, use `[API-STREAM-PULL_EVENT]`.
 
-  This is not a fallback for random-access formats. A random-access
-  component must not accept push input directly.
+A component must not mix these models through the same active state.
+If enumeration and extraction have different lifetimes, separate them
+according to `[API-STREAM-MODEL_CONSISTENCY]` and `[API-STATE-CURSOR]`.
 
-- **Push output is required** when only the producer knows iteration
-  order, chunk boundaries, span lifetime, or when the end of a record or
-  entry occurs.
-
-- **Pull output, specifically a stateful cursor, is required** when the
-  producer must maintain decompression or parsing state between calls and
-  the data cannot be re-derived from a simple offset.
-
-  In this model, the **consumer controls the destination buffer**; the
-  **producer owns the stateful cursor**. This assignment is mandatory,
-  not optional.
-
-**The Why:** Choosing the wrong model causes unnecessary copying, hidden
-buffers, invalid span lifetimes, or incomplete streaming. This rule makes
-the architectural choice explicit and reviewable.
+**The Why:** Raw byte transport and domain event dispatch have different
+physical requirements. Byte sources are classified by their physical
+contiguity and seeking ability. Stateful parsers/emitters need
+caller-driven progress so they can stop for input and emit heterogeneous
+events without type erasure. Simple homogeneous push is useful, but it
+must not be used to smuggle hidden state requests or heterogenous types.
+This decision rule prevents the same interface from accidentally
+compressing three incompatible models into one.
 
 ### [API-STREAM-SOURCE-TAXONOMY]
 
