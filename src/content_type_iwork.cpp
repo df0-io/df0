@@ -12,6 +12,7 @@
 #include "data_source.h"
 #include "deflate/decoder.hpp"
 #include "error_tags.h"
+#include "stream/step_result.hpp"
 #include "zip/archive.hpp"
 #include "zip/deflate/entry_reader.hpp"
 #include "zip/entry_info.hpp"
