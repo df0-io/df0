@@ -76,7 +76,7 @@ struct reader::impl
     }
 
     explicit impl(std::istream& stream)
-        : source{}
+        : source{std::span<const std::byte>{}}
     {
         stream.seekg(0, std::ios::end);
         const auto size = stream.tellg();
