@@ -824,6 +824,31 @@ storage, while keeping each source honest about what it actually provides.
 It also gives adapters a clear, narrow mandate: materialize one category
 into another using caller-owned storage, never silently.
 
+### [API-STREAM-STATEFUL]
+
+**The Rule:** Any stateful stream component, including readers, cursors,
+searchers, transformers, and entry readers, must:
+
+1. Use static polymorphism (`[DESIGN-DISPATCH-STATIC]`) for source, policy,
+   and decoder/pattern types. It must not introduce `virtual`,
+   `std::function`, or runtime type erasure.
+
+2. Perform no hidden input-size-dependent heap allocation. Any working
+   memory must be one of:
+
+   - caller-provided spans,
+   - fixed inline storage compliant with `[MEM-STACK-LIMITS]`,
+   - memory obtained through an injected workspace/allocator under
+     `[MEM-WORKSPACE-OWNERSHIP]`.
+
+3. Keep fixed internal buffers within the `[MEM-STACK-LIMITS]` limit or
+   store them as object state allocated from caller-provided memory.
+
+**The Why:** Stream components are the most likely place for accidental
+hidden buffers and dynamic dispatch. A single general rule keeps all
+cursor/reader/searcher types consistent without repeating the same
+constraints in every domain-specific rule.
+
 ### [API-STREAM-PULL_EVENT]
 
 **The Rule:** Stateful components that emit heterogeneous events and that
@@ -953,14 +978,13 @@ Search the combined previous carry + current window, then update the carry
 from the tail of that combined window. Do not allocate a new concatenated
 string for every chunk.
 
-A reusable streaming search component must:
+A reusable streaming search component must follow
+`[API-STREAM-STATEFUL]` and additionally:
 
-- be templated on the source and pattern types,
-- perform no heap allocation,
-- keep all scratch/carry storage within the limit mandated by
-  `[MEM-STACK-LIMITS]`,
-- select text vs binary pattern conversion at compile time, not through
-  a runtime discriminator.
+- be templated on the source type and pattern type,
+- select text vs binary pattern conversion at compile time,
+- use a bounded carry buffer sized from the maximum pattern length,
+- not allocate a new concatenated buffer per chunk.
 
 The concrete buffer sizes, default maximum pattern length, template
 parameter names, and exact working-buffer layout are implementation
