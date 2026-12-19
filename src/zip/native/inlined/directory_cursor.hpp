@@ -32,6 +32,12 @@ namespace df0::zip::native::inlined
  *
  * @tparam source_type A `df0::zip::concepts::zip_source` implementation.
  *
+ * @note Preferred construction is through `archive::entries()`.
+ *       Direct construction is supported only for callers that have
+ *       already validated `central_dir_offset`, `central_dir_size`, and
+ *       `entry_count` through `archive::open()`. The cursor itself still
+ *       performs record-by-record bounds checks.
+ *
  * @note The underlying source must outlive the cursor.
  */
 template<concepts::zip_source source_type>

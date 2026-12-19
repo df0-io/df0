@@ -41,6 +41,11 @@ namespace detail
  * unseekable-stream-source `read_some(dest)` API expected by
  * `df0::deflate::reader`. Ignores @p dest and returns the underlying
  * source's own view.
+ *
+ * @note This source is only driven by `df0::deflate::native::inlined::reader`.
+ *       The DEFLATE reader never calls `read_some` with an empty destination;
+ *       therefore `need_input` for an empty `dest` is a defensive contract
+ *       violation path for unsupported direct callers.
  */
 template<concepts::zip_source source_type>
 class range_source

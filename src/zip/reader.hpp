@@ -74,6 +74,12 @@ public:
     /**
      * @brief Reads up to @p dest.size() bytes of an entry into @p dest.
      *
+     * @note This legacy shim preserves the old fill-or-EOF contract:
+     *       success with fewer bytes than @p dest.size() means EOF, except
+     *       for the final short non-empty read which is always followed by a
+     *       zero-byte EOF result. New code should use ZIP entry readers and
+     *       `read_result` directly.
+     *
      * @note Opens the entry on the first call for a given @p file_name and
      *       maintains decoder state across successive calls until the entry
      *       is exhausted or @ref close_reading_file is invoked.

@@ -15,5 +15,6 @@
 #include "stream/concepts/contiguous_source.hpp"
 #include "stream/concepts/seekable_stream_source.hpp"
 #include "stream/concepts/unseekable_stream_source.hpp"
+#include "stream/pattern_searcher.hpp"
 
 #endif // DF0_STREAM_HPP

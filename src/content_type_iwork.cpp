@@ -12,6 +12,7 @@
 #include "data_source.h"
 #include "deflate/decoder.hpp"
 #include "error_tags.h"
+#include "stream/pattern_searcher.hpp"
 #include "stream/step_result.hpp"
 #include "zip/archive.hpp"
 #include "zip/deflate/entry_reader.hpp"
@@ -20,6 +21,7 @@
 #include "zip/store/entry_reader.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstring>
 #include <exception>
@@ -42,93 +44,6 @@ struct marker_state
         return pages || numbers || keynote;
     }
 };
-
-/**
- * @brief Streams @p reader and searches for iWork root markers.
- *
- * Uses a bounded carry buffer (see `[API-STREAM-SEARCH_CARRY]`) so no
- * chunk-sized heap allocations happen and markers split across chunk
- * boundaries are still recognised.
- */
-template<typename Reader>
-void scan_for_markers(Reader& reader, marker_state& state)
-{
-    // Longest marker is "<key:presentation" (17 chars).
-    constexpr std::size_t carry_bytes = 16;
-    constexpr std::size_t chunk_bytes = 512;
-
-    std::byte buffer[chunk_bytes];
-
-    char carry[carry_bytes];
-    std::size_t carry_len = 0;
-
-    while (!state.done())
-    {
-        auto res = reader.read_some(
-            std::span<std::byte>{buffer, sizeof(buffer)});
-
-        if (res.status != df0::stream::step_result::progress ||
-            res.data.empty())
-            break;
-
-        const auto chunk_bytes_span = res.data;
-
-        const std::string_view chunk{
-            reinterpret_cast<const char*>(chunk_bytes_span.data()),
-            chunk_bytes_span.size()};
-
-        // Search the chunk body.
-        if (chunk.find("<sl:document") != std::string_view::npos)
-            state.pages = true;
-        if (chunk.find("<ls:document") != std::string_view::npos)
-            state.numbers = true;
-        if (chunk.find("<key:presentation") != std::string_view::npos)
-            state.keynote = true;
-        if (state.done())
-            break;
-
-        // Search the boundary (previous carry + first part of chunk).
-        const std::size_t take =
-            std::min<std::size_t>(carry_bytes, chunk.size());
-        char boundary[carry_bytes * 2];
-        if (carry_len > 0)
-            std::memcpy(boundary, carry, carry_len);
-        if (take > 0)
-            std::memcpy(boundary + carry_len, chunk.data(), take);
-
-        const std::string_view bs{boundary, carry_len + take};
-        if (bs.find("<sl:document") != std::string_view::npos)
-            state.pages = true;
-        if (bs.find("<ls:document") != std::string_view::npos)
-            state.numbers = true;
-        if (bs.find("<key:presentation") != std::string_view::npos)
-            state.keynote = true;
-        if (state.done())
-            break;
-
-        // Update carry with the tail of the stream.
-        if (chunk.size() >= carry_bytes)
-        {
-            std::memcpy(carry,
-                        chunk.data() + chunk.size() - carry_bytes,
-                        carry_bytes);
-            carry_len = carry_bytes;
-        }
-        else
-        {
-            char combined[carry_bytes * 2];
-            if (carry_len > 0)
-                std::memcpy(combined, carry, carry_len);
-            std::memcpy(combined + carry_len, chunk.data(), chunk.size());
-
-            const std::size_t total = carry_len + chunk.size();
-            const std::size_t new_len =
-                std::min<std::size_t>(carry_bytes, total);
-            std::memcpy(carry, combined + total - new_len, new_len);
-            carry_len = new_len;
-        }
-    }
-}
 
 } // namespace
 
@@ -215,19 +130,57 @@ void detect(data_source& data)
 
         marker_state state;
 
+        std::array<std::string_view, 3> patterns = {
+            "<sl:document",
+            "<ls:document",
+            "<key:presentation"
+        };
+
+        auto handle_match = [&](const auto& match)
+        {
+            switch (match.pattern_index)
+            {
+            case 0: state.pages = true; break;
+            case 1: state.numbers = true; break;
+            case 2: state.keynote = true; break;
+            default: break;
+            }
+        };
+
         if (zip::is_stored(*main_info))
         {
             zip::store::entry_reader<zip::span_source> reader{
                 source, *main_info};
-            scan_for_markers(reader, state);
+
+            stream::native::inlined::pattern_searcher<
+                zip::store::entry_reader<zip::span_source>> searcher{
+                    reader, std::span<const std::string_view>{patterns}};
+
+            while (!state.done())
+            {
+                auto r = searcher.next(handle_match);
+                if (r != df0::stream::step_result::progress)
+                    break;
+            }
         }
         else if (zip::is_deflated(*main_info))
         {
             ::df0::deflate::decoder decoder;
             zip::deflate::entry_reader<
                 zip::span_source, ::df0::deflate::decoder> reader{
-                source, *main_info, decoder};
-            scan_for_markers(reader, state);
+                    source, *main_info, decoder};
+
+            stream::native::inlined::pattern_searcher<
+                zip::deflate::entry_reader<
+                    zip::span_source, ::df0::deflate::decoder>> searcher{
+                        reader, std::span<const std::string_view>{patterns}};
+
+            while (!state.done())
+            {
+                auto r = searcher.next(handle_match);
+                if (r != df0::stream::step_result::progress)
+                    break;
+            }
         }
         else
         {
@@ -258,6 +211,9 @@ void detect(data_source& data)
             return;
         }
     }
+    // ZIP structure errors are not propagated for content-type
+    // detection. Detection is best-effort and malformed archives
+    // intentionally fall back to existing MIME hints.
     catch (const std::exception&)
     {
         data.add_mime_type(

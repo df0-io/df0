@@ -1,0 +1,221 @@
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
+#ifndef DF0_STREAM_NATIVE_INLINED_PATTERN_SEARCHER_HPP
+#define DF0_STREAM_NATIVE_INLINED_PATTERN_SEARCHER_HPP
+
+#include "../../step_result.hpp"
+#include "../../read_result.hpp"
+#include "../../../error_tags.h"
+#include "../../../throw_if.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <span>
+#include <string_view>
+
+namespace df0::stream::native::inlined
+{
+
+/**
+ * @brief Streaming multi-pattern searcher over a byte source.
+ *
+ * Concrete implementation of `[API-STREAM-SEARCH_CARRY]`: a bounded
+ * carry buffer of `max_pattern_size - 1` bytes tracks matches that
+ * span chunk boundaries, so no whole-stream accumulation happens and
+ * no heap allocation is performed.
+ *
+ * The searcher drives a caller-supplied stream source (either seekable
+ * or unseekable; see `[API-STREAM-SOURCE-TAXONOMY]`) via `read_some()`
+ * and reports matches through a caller-supplied receiver.
+ *
+ * @tparam source_type      A stream source exposing
+ *                          `read_some(std::span<std::byte>)`.
+ * @tparam max_pattern_size Maximum pattern length in bytes.
+ *
+ * @note Patterns must be non-empty and no longer than
+ *       @p max_pattern_size. The constructor throws a DF-0 error on
+ *       violation.
+ * @note The source reference must outlive this searcher.
+ * @note A single `next()` call may invoke the receiver multiple times
+ *       when multiple matches are found within the newly read data.
+ *       Overlapping occurrences of the same pattern are reported
+ *       independently.
+ */
+template<typename source_type, std::size_t max_pattern_size = 128>
+class pattern_searcher
+{
+    static_assert(max_pattern_size > 0,
+                  "pattern_searcher: max_pattern_size must be positive");
+
+public:
+    struct match
+    {
+        std::size_t pattern_index;
+        std::uint64_t offset;
+    };
+
+    /**
+     * @brief Constructs the searcher over @p source with @p patterns.
+     *
+     * @param source   The byte source to scan. Must outlive this object.
+     * @param patterns Caller-owned list of patterns to search for.
+     *
+     * @throws df0 error via DF0_THROW_IF if any pattern is empty or
+     *         longer than @p max_pattern_size.
+     */
+    pattern_searcher(
+        source_type& source,
+        std::span<const std::string_view> patterns)
+        : m_source{&source}
+        , m_patterns{patterns}
+    {
+        for (const auto& pat : m_patterns)
+        {
+            DF0_THROW_IF(
+                pat.empty(),
+                "pattern_searcher: pattern must be non-empty",
+                errors::program_logic{});
+            DF0_THROW_IF(
+                pat.size() > max_pattern_size,
+                "pattern_searcher: pattern larger than max_pattern_size",
+                errors::program_logic{});
+        }
+    }
+
+    /**
+     * @brief Advances the search, emitting matches through @p receiver.
+     *
+     * @return
+     *   - `step_result::progress` if one or more matches were emitted;
+     *   - `step_result::need_input` if the source returned `need_input`
+     *     (caller may retry after more input becomes available);
+     *   - `step_result::error` if the source returned `error`;
+     *   - `step_result::done` at end of source.
+     */
+    template<typename receiver_type>
+    df0::stream::step_result next(receiver_type&& receiver)
+    {
+        if (m_done)
+            return df0::stream::step_result::done;
+
+        if (m_has_error)
+            return df0::stream::step_result::error;
+
+        while (true)
+        {
+            // Single contiguous working buffer: carry (if any) is placed
+            // at the front, then the fresh read fills the tail directly.
+            std::byte window_buf[carry_capacity + chunk_buffer_size];
+
+            if (m_carry_len > 0)
+                std::memcpy(window_buf, m_carry.data(), m_carry_len);
+
+            auto src_result = m_source->read_some(
+                std::span<std::byte>{
+                    window_buf + m_carry_len,
+                    chunk_buffer_size});
+
+            if (src_result.status == df0::stream::step_result::error)
+            {
+                m_has_error = true;
+                return df0::stream::step_result::error;
+            }
+
+            if (src_result.status == df0::stream::step_result::need_input)
+                return df0::stream::step_result::need_input;
+
+            if (src_result.status == df0::stream::step_result::done)
+            {
+                m_done = true;
+                return df0::stream::step_result::done;
+            }
+
+            const auto chunk_bytes = src_result.data;
+            if (chunk_bytes.empty())
+            {
+                // Source claimed progress without producing bytes.
+                // Treat as need_input to avoid an infinite loop.
+                return df0::stream::step_result::need_input;
+            }
+
+            const std::size_t chunk_len = chunk_bytes.size();
+
+            // If the source did not return a span into our destination
+            // (e.g. it returned a view into its own storage), copy it in.
+            if (chunk_bytes.data() != window_buf + m_carry_len)
+            {
+                std::memcpy(window_buf + m_carry_len,
+                            chunk_bytes.data(),
+                            chunk_len);
+            }
+
+            const std::size_t window_len = m_carry_len + chunk_len;
+            bool any_match = false;
+
+            for (std::size_t pos = 0; pos < window_len; ++pos)
+            {
+                for (std::size_t p = 0; p < m_patterns.size(); ++p)
+                {
+                    const auto pat = m_patterns[p];
+                    if (pat.size() > window_len - pos)
+                        continue;
+
+                    if (std::memcmp(window_buf + pos,
+                                    pat.data(),
+                                    pat.size()) != 0)
+                        continue;
+
+                    // A match entirely within the previous iteration's
+                    // carry was already emitted; only report matches that
+                    // extend past the carry boundary into the fresh data.
+                    if (pos + pat.size() <= m_carry_len)
+                        continue;
+
+                    receiver(match{p, m_stream_pos + pos});
+                    any_match = true;
+                }
+            }
+
+            const std::size_t new_carry_len =
+                window_len > carry_capacity ? carry_capacity : window_len;
+
+            if (new_carry_len > 0)
+                std::memcpy(m_carry.data(),
+                            window_buf + window_len - new_carry_len,
+                            new_carry_len);
+
+            m_carry_len = new_carry_len;
+            m_stream_pos += window_len - new_carry_len;
+
+            if (any_match)
+                return df0::stream::step_result::progress;
+        }
+    }
+
+private:
+    static constexpr std::size_t chunk_buffer_size = 512;
+    static constexpr std::size_t carry_capacity = max_pattern_size - 1;
+    static constexpr std::size_t carry_storage_size =
+        carry_capacity > 0 ? carry_capacity : 1;
+
+    source_type* m_source;
+    std::span<const std::string_view> m_patterns;
+    std::array<std::byte, carry_storage_size> m_carry{};
+    std::size_t m_carry_len{0};
+    std::uint64_t m_stream_pos{0};
+    bool m_done{false};
+    bool m_has_error{false};
+};
+
+} // namespace df0::stream::native::inlined
+
+#endif // DF0_STREAM_NATIVE_INLINED_PATTERN_SEARCHER_HPP

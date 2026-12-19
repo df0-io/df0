@@ -10,6 +10,7 @@
 #include "content_type_odf_ooxml.h"
 
 #include "deflate/decoder.hpp"
+#include "stream/pattern_searcher.hpp"
 #include "stream/step_result.hpp"
 #include "zip/archive.hpp"
 #include "zip/deflate/entry_reader.hpp"
@@ -70,8 +71,6 @@ void detect(data_source& data)
         bool is_pptx = false;
         bool has_mimetype = false;
         zip::entry_info mimetype_info{};
-        std::array<std::byte, 256> mimetype_buffer{};
-        std::size_t mimetype_size = 0;
 
         auto entries = zip_archive.entries();
 
@@ -141,47 +140,45 @@ void detect(data_source& data)
         }
         else if (has_mimetype)
         {
-            auto read_mimetype_prefix =
-                [&](auto& reader)
+            std::array<std::string_view, 4> patterns = {
+                "application/vnd.oasis.opendocument.text",
+                "application/vnd.oasis.opendocument.spreadsheet",
+                "application/vnd.oasis.opendocument.presentation",
+                "application/vnd.oasis.opendocument.graphics"
+            };
+
+            bool found_text = false;
+            bool found_spreadsheet = false;
+            bool found_presentation = false;
+            bool found_graphics = false;
+
+            auto handle_match = [&](const auto& match)
+            {
+                switch (match.pattern_index)
                 {
-                    std::size_t total = 0;
-
-                    while (total < mimetype_buffer.size())
-                    {
-                        auto res = reader.read_some(
-                            std::span<std::byte>{
-                                mimetype_buffer.data() + total,
-                                mimetype_buffer.size() - total});
-
-                        if (res.status == df0::stream::step_result::progress &&
-                            !res.data.empty())
-                        {
-                            if (res.data.data() != mimetype_buffer.data() + total)
-                                std::memcpy(
-                                    mimetype_buffer.data() + total,
-                                    res.data.data(),
-                                    res.data.size());
-
-                            total += res.data.size();
-                            continue;
-                        }
-
-                        break;
-                    }
-
-                    if (total > 0)
-                        mimetype_size = total;
-
-                    return total > 0;
-                };
-
-            bool read_ok = false;
+                case 0: found_text = true; break;
+                case 1: found_spreadsheet = true; break;
+                case 2: found_presentation = true; break;
+                case 3: found_graphics = true; break;
+                default: break;
+                }
+            };
 
             if (zip::is_stored(mimetype_info))
             {
                 zip::store::entry_reader<zip::span_source> reader{
                     source, mimetype_info};
-                read_ok = read_mimetype_prefix(reader);
+
+                stream::native::inlined::pattern_searcher<
+                    zip::store::entry_reader<zip::span_source>> searcher{
+                        reader, std::span<const std::string_view>{patterns}};
+
+                for (;;)
+                {
+                    auto r = searcher.next(handle_match);
+                    if (r != df0::stream::step_result::progress)
+                        break;
+                }
             }
             else if (zip::is_deflated(mimetype_info))
             {
@@ -189,31 +186,36 @@ void detect(data_source& data)
 
                 zip::deflate::entry_reader<
                     zip::span_source, ::df0::deflate::decoder> reader{
-                    source, mimetype_info, decoder};
+                        source, mimetype_info, decoder};
 
-                read_ok = read_mimetype_prefix(reader);
+                stream::native::inlined::pattern_searcher<
+                    zip::deflate::entry_reader<
+                        zip::span_source, ::df0::deflate::decoder>> searcher{
+                            reader, std::span<const std::string_view>{patterns}};
+
+                for (;;)
+                {
+                    auto r = searcher.next(handle_match);
+                    if (r != df0::stream::step_result::progress)
+                        break;
+                }
             }
 
-            if (read_ok)
-            {
-                const std::string_view mimetype{
-                    reinterpret_cast<const char*>(mimetype_buffer.data()),
-                    mimetype_size};
-
-                if (mimetype.find("application/vnd.oasis.opendocument.text") != std::string_view::npos)
-                    data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.text"}, confidence::highest);
-                else if (mimetype.find("application/vnd.oasis.opendocument.spreadsheet") != std::string_view::npos)
-                    data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.spreadsheet"}, confidence::highest);
-                else if (mimetype.find("application/vnd.oasis.opendocument.presentation") != std::string_view::npos)
-                    data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.presentation"}, confidence::highest);
-                else if (mimetype.find("application/vnd.oasis.opendocument.graphics") != std::string_view::npos)
-                    data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.graphics"}, confidence::highest);
-            }
+            if (found_text)
+                data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.text"}, confidence::highest);
+            else if (found_spreadsheet)
+                data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.spreadsheet"}, confidence::highest);
+            else if (found_presentation)
+                data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.presentation"}, confidence::highest);
+            else if (found_graphics)
+                data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.graphics"}, confidence::highest);
         }
     }
+    // ZIP structure errors are not propagated for content-type
+    // detection. Detection is best-effort and malformed archives
+    // intentionally fall back to existing MIME hints.
     catch (const std::exception&)
     {
-        // Not a valid ZIP or failed to read, leave as is.
     }
 }
 

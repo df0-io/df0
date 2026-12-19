@@ -74,6 +74,12 @@ public:
      *       Callers should always provide a non-empty destination when they
      *       expect data.
      *
+     * @note `need_input` is returned only when the underlying compressed
+     *       source returns `need_input` and no output has been produced yet.
+     *       Terminating a caller loop on `need_input` is correct for
+     *       synchronous sources; asynchronous callers must resume by
+     *       calling `read_some` again after more input is available.
+     *
      * @return A `read_result` carrying status, data, and error category.
      *         `read_result::status` distinguishes progress, EOF,
      *         need_input, and error.
