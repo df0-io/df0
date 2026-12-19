@@ -15,6 +15,7 @@
 #include "zip/deflate/entry_reader.hpp"
 #include "deflate/decoder.hpp"
 #include "stream/step_result.hpp"
+#include "zip/crc32.hpp"
 #include "gtest/gtest.h"
 #include "error.h"
 
@@ -217,7 +218,12 @@ std::vector<std::byte> build_store_only_archive(std::string_view payload)
     append_u16(zip, 0);
     append_u16(zip, 0);
 
-    const std::uint32_t crc = 0; // tests below only check sizes/text
+    std::uint32_t crc = zip::crc32_init;
+    crc = zip::crc32_update(
+        crc,
+        reinterpret_cast<const std::byte*>(payload.data()),
+        payload.size());
+    crc = zip::crc32_final(crc);
     append_u32(zip, crc);
     append_u32(zip, static_cast<std::uint32_t>(payload.size()));
     append_u32(zip, static_cast<std::uint32_t>(payload.size()));
