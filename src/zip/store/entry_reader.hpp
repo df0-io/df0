@@ -53,6 +53,12 @@ public:
      * @param source The underlying ZIP byte source.
      * @param info   Entry metadata obtained from
      *               `df0::zip::directory_cursor::next`.
+     *
+     * @pre @p info.file_name must remain stable for the duration of the
+     *      constructor. The constructor performs local-header reads before
+     *      comparing the local and central-directory file names. If
+     *      @p info came from `directory_cursor::next`, clear or copy
+     *      `info.file_name` before calling this constructor.
      */
     entry_reader(source_type& source, const entry_info& info)
         : m_source{&source}

@@ -164,6 +164,8 @@ void detect(data_source& data)
                 }
             };
 
+            bool search_succeeded = false;
+
             if (zip::is_stored(mimetype_info))
             {
                 zip::store::entry_reader<zip::span_source> reader{
@@ -176,8 +178,14 @@ void detect(data_source& data)
                 for (;;)
                 {
                     auto r = searcher.next(handle_match);
-                    if (r != df0::stream::step_result::progress)
-                        break;
+
+                    if (r == df0::stream::step_result::progress)
+                        continue;
+
+                    if (r == df0::stream::step_result::done)
+                        search_succeeded = true;
+
+                    break;
                 }
             }
             else if (zip::is_deflated(mimetype_info))
@@ -195,12 +203,23 @@ void detect(data_source& data)
                 for (;;)
                 {
                     auto r = searcher.next(handle_match);
-                    if (r != df0::stream::step_result::progress)
-                        break;
+
+                    if (r == df0::stream::step_result::progress)
+                        continue;
+
+                    if (r == df0::stream::step_result::done)
+                        search_succeeded = true;
+
+                    break;
                 }
             }
 
-            if (found_text)
+            if (!search_succeeded)
+            {
+                // Do not publish an ODF mimetype from a failed or truncated
+                // ODF stream.
+            }
+            else if (found_text)
                 data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.text"}, confidence::highest);
             else if (found_spreadsheet)
                 data.add_mime_type(mime_type{"application/vnd.oasis.opendocument.spreadsheet"}, confidence::highest);

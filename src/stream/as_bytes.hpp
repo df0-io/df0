@@ -45,7 +45,7 @@ constexpr std::span<const std::byte> as_bytes(
  * @param text The text pattern.
  * @return A non-owning view over the same bytes.
  */
-constexpr std::span<const std::byte> as_bytes(
+inline std::span<const std::byte> as_bytes(
     std::string_view text) noexcept
 {
     return std::span<const std::byte>{

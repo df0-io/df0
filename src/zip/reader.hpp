@@ -83,6 +83,22 @@ public:
      * @note Opens the entry on the first call for a given @p file_name and
      *       maintains decoder state across successive calls until the entry
      *       is exhausted or @ref close_reading_file is invoked.
+     *
+     * @note CRC validation is guaranteed only when the caller continues
+     *       reading until a zero-byte EOF result, or when the entire entry
+     *       is consumed via @ref read_into. A caller that reads exactly
+     *       `uncompressed_size` bytes and stops will not observe a trailing
+     *       CRC mismatch.
+     *
+     * @note After a zero-byte EOF result is returned for an entry, the
+     *       active reader is closed. A later @ref read_chunk for the same
+     *       @p file_name restarts from byte zero. This restart behavior is
+     *       transitional and may change when callers migrate to
+     *       `df0::zip::archive` and its entry readers.
+     *
+     * @note When the underlying stream source returns a span pointing into
+     *       its own storage rather than into @p dest, this shim copies the
+     *       bytes into the correct offset in @p dest.
      */
     bool read_chunk(
         const std::string& file_name,

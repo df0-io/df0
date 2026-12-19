@@ -46,6 +46,8 @@ enum class stream_error
  *
  * @note The returned `data` span is valid only until the next call
  *       into the same source.
+ * @note For `status == progress`, `data.size()` must be less than or equal
+ *       to the destination span size passed to `read_some`.
  */
 struct read_result
 {

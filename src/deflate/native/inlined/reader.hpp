@@ -98,77 +98,13 @@ public:
             return {.status = df0::stream::step_result::progress};
 
         std::size_t out_pos = 0;
-        bool need_more_input = false;
 
         while (out_pos < dest.size())
         {
-            if (!m_input_finished &&
-                (m_pending_input.empty() || need_more_input))
-            {
-                need_more_input = false;
-
-                const std::size_t pending_len = m_pending_input.size();
-
-                if (pending_len > 0 &&
-                    m_pending_input.data() != m_in_buffer.data())
-                {
-                    std::memmove(
-                        m_in_buffer.data(),
-                        m_pending_input.data(),
-                        pending_len);
-                }
-
-                m_pending_input = std::span<const std::byte>{
-                    m_in_buffer.data(),
-                    pending_len};
-
-                auto src_res = m_source.read_some(
-                    std::span<std::byte>{
-                        m_in_buffer.data() + pending_len,
-                        m_in_buffer.size() - pending_len});
-
-                if (src_res.status == df0::stream::step_result::done)
-                {
-                    m_input_finished = true;
-                }
-                else if (src_res.status == df0::stream::step_result::error)
-                {
-                    m_error = true;
-                    m_error_kind = src_res.error;
-                    break;
-                }
-                else if (src_res.status == df0::stream::step_result::need_input)
-                {
-                    // No output has been produced yet. Let the caller
-                    // resume after more input becomes available.
-                    break;
-                }
-                else if (src_res.status == df0::stream::step_result::progress)
-                {
-                    const std::size_t added = src_res.data.size();
-
-                    if (added == 0 ||
-                        added > m_in_buffer.size() - pending_len)
-                    {
-                        m_error = true;
-                        m_error_kind = df0::stream::stream_error::invalid_data;
-                        break;
-                    }
-
-                    if (src_res.data.data() != m_in_buffer.data() + pending_len)
-                    {
-                        std::memcpy(
-                            m_in_buffer.data() + pending_len,
-                            src_res.data.data(),
-                            added);
-                    }
-
-                    m_pending_input = std::span<const std::byte>{
-                        m_in_buffer.data(),
-                        pending_len + added};
-                }
-            }
-
+            // Drain whatever the decoder can already produce from the
+            // currently pending input before asking the source for more
+            // compressed bytes. This avoids blocking on the source while
+            // the backend still has buffered output to emit.
             const bool finish_now =
                 m_input_finished && m_pending_input.empty();
 
@@ -200,7 +136,10 @@ public:
                     .data = dest.subspan(0, out_pos)};
             }
 
-            if (res.input_consumed == 0 && res.output_produced == 0)
+            const bool no_progress =
+                res.input_consumed == 0 && res.output_produced == 0;
+
+            if (no_progress)
             {
                 if (finish_now ||
                     m_input_finished ||
@@ -210,13 +149,81 @@ public:
                     m_error_kind = df0::stream::stream_error::invalid_data;
                     break;
                 }
+            }
 
-                need_more_input = true;
+            // Refill the compressed-input buffer only after the decoder
+            // has had a chance to drain any buffered output. We avoid
+            // fetching more input while the decoder is still consuming
+            // the pending buffer.
+            const bool need_refill =
+                !m_input_finished &&
+                (m_pending_input.empty() || no_progress);
+
+            if (!need_refill)
+            {
                 continue;
             }
 
-            // More input was consumed, but no output was produced yet.
-            // Continue pumping.
+            const std::size_t pending_len = m_pending_input.size();
+
+            if (pending_len > 0 &&
+                m_pending_input.data() != m_in_buffer.data())
+            {
+                std::memmove(
+                    m_in_buffer.data(),
+                    m_pending_input.data(),
+                    pending_len);
+            }
+
+            m_pending_input = std::span<const std::byte>{
+                m_in_buffer.data(),
+                pending_len};
+
+            auto src_res = m_source.read_some(
+                std::span<std::byte>{
+                    m_in_buffer.data() + pending_len,
+                    m_in_buffer.size() - pending_len});
+
+            if (src_res.status == df0::stream::step_result::done)
+            {
+                m_input_finished = true;
+            }
+            else if (src_res.status == df0::stream::step_result::error)
+            {
+                m_error = true;
+                m_error_kind = src_res.error;
+                break;
+            }
+            else if (src_res.status == df0::stream::step_result::need_input)
+            {
+                // No output has been produced yet. Let the caller
+                // resume after more input becomes available.
+                break;
+            }
+            else if (src_res.status == df0::stream::step_result::progress)
+            {
+                const std::size_t added = src_res.data.size();
+
+                if (added == 0 ||
+                    added > m_in_buffer.size() - pending_len)
+                {
+                    m_error = true;
+                    m_error_kind = df0::stream::stream_error::invalid_data;
+                    break;
+                }
+
+                if (src_res.data.data() != m_in_buffer.data() + pending_len)
+                {
+                    std::memcpy(
+                        m_in_buffer.data() + pending_len,
+                        src_res.data.data(),
+                        added);
+                }
+
+                m_pending_input = std::span<const std::byte>{
+                    m_in_buffer.data(),
+                    pending_len + added};
+            }
         }
 
         if (out_pos > 0)

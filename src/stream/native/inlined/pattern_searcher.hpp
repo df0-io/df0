@@ -159,6 +159,15 @@ public:
             }
 
             const auto chunk_bytes = src_result.data;
+            if (chunk_bytes.size() > chunk_buffer_size)
+            {
+                // A conforming source MUST return a view no larger than
+                // the destination span it was given. A larger view would
+                // overflow the fixed local window buffer.
+                m_has_error = true;
+                return df0::stream::step_result::error;
+            }
+
             if (chunk_bytes.empty())
             {
                 // Source claimed progress without producing bytes.
