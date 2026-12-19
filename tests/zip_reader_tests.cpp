@@ -251,10 +251,12 @@ TEST(ZipArchive, OpensFixtureAndEnumeratesEntries)
     {
         zip::store::entry_reader<zip::span_source> reader{source, store_info};
         std::array<std::byte, 64> buf{};
-        auto out = reader.read_some(std::span<std::byte>{buf});
-        ASSERT_EQ(out.size(), 5u);
+        auto res = reader.read_some(std::span<std::byte>{buf});
+        ASSERT_EQ(res.status, df0::stream::step_result::progress);
+        ASSERT_EQ(res.data.size(), 5u);
         EXPECT_EQ(
-            std::string(reinterpret_cast<const char*>(out.data()), out.size()),
+            std::string(reinterpret_cast<const char*>(res.data.data()),
+                        res.data.size()),
             "hello");
     }
 
@@ -266,10 +268,12 @@ TEST(ZipArchive, OpensFixtureAndEnumeratesEntries)
             zip::span_source, ::df0::deflate::decoder> reader{
             source, deflate_info, decoder};
         std::array<std::byte, 64> dbuf{};
-        auto out = reader.read_some(std::span<std::byte>{dbuf});
-        ASSERT_EQ(out.size(), 5u);
+        auto res = reader.read_some(std::span<std::byte>{dbuf});
+        ASSERT_EQ(res.status, df0::stream::step_result::progress);
+        ASSERT_EQ(res.data.size(), 5u);
         EXPECT_EQ(
-            std::string(reinterpret_cast<const char*>(out.data()), out.size()),
+            std::string(reinterpret_cast<const char*>(res.data.data()),
+                        res.data.size()),
             "hello");
     }
 }

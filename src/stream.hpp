@@ -11,5 +11,6 @@
 #define DF0_STREAM_HPP
 
 #include "stream/step_result.hpp"
+#include "stream/read_result.hpp"
 
 #endif // DF0_STREAM_HPP

@@ -144,7 +144,7 @@ void detect(data_source& data)
                 zip::store::entry_reader<zip::span_source> reader{
                     source, mimetype_info};
                 auto chunk = reader.read_some(
-                    std::span<std::byte>{mimetype_buffer});
+                    std::span<std::byte>{mimetype_buffer}).data;
                 if (!chunk.empty())
                 {
                     if (chunk.data() != mimetype_buffer.data())
@@ -162,7 +162,7 @@ void detect(data_source& data)
                     zip::span_source, ::df0::deflate::decoder> reader{
                     source, mimetype_info, decoder};
                 auto chunk = reader.read_some(
-                    std::span<std::byte>{mimetype_buffer});
+                    std::span<std::byte>{mimetype_buffer}).data;
                 if (!chunk.empty())
                 {
                     if (chunk.data() != mimetype_buffer.data())

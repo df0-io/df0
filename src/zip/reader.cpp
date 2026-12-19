@@ -15,6 +15,7 @@
 #include "store/entry_reader.hpp"
 #include "deflate/entry_reader.hpp"
 #include "../stream/step_result.hpp"
+#include "../stream/read_result.hpp"
 #include "../deflate/decoder.hpp"
 #include "../error_tags.h"
 #include "../throw_if.h"
@@ -279,64 +280,32 @@ bool reader::read_chunk(
             return false;
     }
 
-    auto out = std::visit(
-        [dest](auto& reader_ptr) -> std::span<const std::byte>
+    auto result = std::visit(
+        [dest](auto& reader_ptr) -> df0::stream::read_result
         {
             using reader_ptr_t = std::decay_t<decltype(reader_ptr)>;
 
             if constexpr (std::is_same_v<reader_ptr_t, std::monostate>)
-                return {};
+                return {.status = df0::stream::step_result::done};
             else
                 return reader_ptr->read_some(dest);
         },
         st.active_reader);
 
-    if (out.empty())
+    if (result.status != df0::stream::step_result::progress ||
+        result.data.empty())
     {
-        const bool has_error = std::visit(
-            [](auto& reader_ptr)
-            {
-                using reader_ptr_t = std::decay_t<decltype(reader_ptr)>;
-
-                if constexpr (std::is_same_v<reader_ptr_t, std::monostate>)
-                    return false;
-                else
-                    return reader_ptr->error();
-            },
-            st.active_reader);
-
+        const bool is_error =
+            result.status == df0::stream::step_result::error;
         st.close_current();
-
-        // Empty means EOF only when the underlying byte reader did not
-        // report a terminal backend error.
-        return !has_error;
+        return !is_error;
     }
 
+    const auto out = result.data;
     if (out.data() != dest.data())
         std::memcpy(dest.data(), out.data(), out.size());
 
     bytes_read = out.size();
-
-    // A short non-empty read means we hit the end of this entry. Close
-    // the active reader immediately, otherwise a later read of the same
-    // file would see a stale exhausted cursor.
-    if (bytes_read < dest.size())
-    {
-        const bool has_error = std::visit(
-            [](auto& reader_ptr)
-            {
-                using reader_ptr_t = std::decay_t<decltype(reader_ptr)>;
-
-                if constexpr (std::is_same_v<reader_ptr_t, std::monostate>)
-                    return false;
-                else
-                    return reader_ptr->error();
-            },
-            st.active_reader);
-
-        st.close_current();
-        return !has_error;
-    }
 
     return true;
 }

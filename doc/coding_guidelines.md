@@ -706,19 +706,18 @@ select its algorithm with `if constexpr` based on the source category.
 
    ```cpp
    bool seek(std::uint64_t offset);
-   std::span<const std::byte> read_some(std::span<std::byte> dest);
+   df0::stream::read_result read_some(std::span<std::byte> dest);
    ```
 
 3. **Unseekable stream source**
 
    A sequential source that requires a caller-provided destination buffer.
-   It has no seek and no size query. It may return short reads. An empty
-   returned span means end-of-stream. Temporarily unavailable/non-blocking
-   sources must use a separate status-bearing adapter and must not model
-   this bare span-returning contract.
+   It has no seek and no size query. It may return short reads. End of
+   stream, transient unavailability, and failure are all reported through
+   `read_result` (see the "Stream read result" subsection below).
 
    ```cpp
-   std::span<const std::byte> read_some(std::span<std::byte> dest);
+   df0::stream::read_result read_some(std::span<std::byte> dest);
    ```
 
 For stream sources, `read_some` returns the actual bytes read as a span.
@@ -752,12 +751,12 @@ implement a contract it cannot physically honor.
 Stateful byte cursors, such as ZIP entry readers and DEFLATE readers,
 must model either the seekable-stream or unseekable-stream category
 according to their physical capabilities. They must not introduce a
-separate `read_chunk`/`done()` contract, and they must not represent
-hidden streaming state as a raw starting offset. DEFLATE state includes
-bit position, history, and decoder state, so an offset-based API would
-either be incomplete or force re-decompression from the beginning. A
-stateful cursor keeps ownership explicit and maps naturally to zlib-ng
-or a future native decoder.
+separate `read_chunk` contract or ad hoc `done()`/`error()` accessors, and
+they must not represent hidden streaming state as a raw starting offset.
+DEFLATE state includes bit position, history, and decoder state, so an
+offset-based API would either be incomplete or force re-decompression from
+the beginning. A stateful cursor keeps ownership explicit and maps
+naturally to zlib-ng or a future native decoder.
 
 **The Why:** Collapsing contiguous memory sources, seekable streams, and
 sequential streams into one interface forces every source to emulate

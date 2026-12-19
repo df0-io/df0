@@ -11,6 +11,7 @@
 #define DF0_DEFLATE_NATIVE_INLINED_READER_HPP
 
 #include "../../concepts/decoder.hpp"
+#include "../../../stream/read_result.hpp"
 
 #include <array>
 #include <cstddef>
@@ -67,14 +68,22 @@ public:
     /**
      * @brief Reads up to @p dest.size() decompressed bytes into @p dest.
      *
-     * @return A subspan of @p dest holding the bytes produced this call.
-     *         Empty when the stream is exhausted or a backend error
-     *         occurred. Call @ref error to distinguish failure from EOF.
+     * @return A `read_result` carrying status, data, and error category.
+     *         `read_result::status` distinguishes progress, EOF,
+     *         need_input, and error.
      */
-    std::span<const std::byte> read_some(std::span<std::byte> dest)
+    df0::stream::read_result read_some(std::span<std::byte> dest)
     {
-        if (m_done || m_error || dest.empty())
-            return {};
+        if (m_done)
+            return {.status = df0::stream::step_result::done};
+
+        if (m_error)
+            return {
+                .status = df0::stream::step_result::error,
+                .error = m_error_kind};
+
+        if (dest.empty())
+            return {.status = df0::stream::step_result::progress};
 
         std::size_t out_pos = 0;
 
@@ -82,11 +91,30 @@ public:
         {
             if (m_pending_input.empty() && !m_input_finished)
             {
-                m_pending_input = m_source.read_some(
+                auto src_res = m_source.read_some(
                     std::span<std::byte>{
                         m_in_buffer.data(), m_in_buffer.size()});
-                if (m_pending_input.empty())
+
+                if (src_res.status == df0::stream::step_result::done)
+                {
                     m_input_finished = true;
+                }
+                else if (src_res.status == df0::stream::step_result::error)
+                {
+                    m_error = true;
+                    m_error_kind = src_res.error;
+                    break;
+                }
+                else if (src_res.status == df0::stream::step_result::need_input)
+                {
+                    break;
+                }
+                else // progress
+                {
+                    m_pending_input = src_res.data;
+                    if (m_pending_input.empty())
+                        break;
+                }
             }
 
             const bool finish_now = m_input_finished;
@@ -102,6 +130,7 @@ public:
             if (res.error)
             {
                 m_error = true;
+                m_error_kind = df0::stream::stream_error::invalid_data;
                 break;
             }
 
@@ -111,34 +140,33 @@ public:
                 break;
             }
 
-            if (res.input_consumed == 0 &&
-                res.output_produced == 0 &&
-                finish_now)
+            if (res.input_consumed == 0 && res.output_produced == 0)
             {
-                m_error = true;
-                break;
+                if (finish_now)
+                {
+                    m_error = true;
+                    m_error_kind = df0::stream::stream_error::invalid_data;
+                    break;
+                }
+                if (!m_pending_input.empty())
+                    break;
             }
         }
 
-        return dest.subspan(0, out_pos);
-    }
+        if (out_pos > 0)
+            return {
+                .status = df0::stream::step_result::progress,
+                .data = dest.subspan(0, out_pos)};
 
-    /**
-     * @brief True when the DEFLATE stream ended normally.
-     */
-    bool done() const noexcept
-    {
-        return m_done;
-    }
+        if (m_error)
+            return {
+                .status = df0::stream::step_result::error,
+                .error = m_error_kind};
 
-    /**
-     * @brief True when a backend error terminated the stream.
-     *
-     * An empty read after error means failure, not EOF.
-     */
-    bool error() const noexcept
-    {
-        return m_error;
+        if (m_done)
+            return {.status = df0::stream::step_result::done};
+
+        return {.status = df0::stream::step_result::need_input};
     }
 
 private:
@@ -148,6 +176,7 @@ private:
     std::span<const std::byte> m_pending_input{};
     bool m_done{false};
     bool m_error{false};
+    df0::stream::stream_error m_error_kind{df0::stream::stream_error::none};
     bool m_input_finished{false};
 };
 

@@ -15,6 +15,7 @@
 #include "../native/inlined/archive.hpp"
 #include "../../error_tags.h"
 #include "../../make_error.h"
+#include "../../stream/read_result.hpp"
 #include "../../throw_if.h"
 
 #include <algorithm>
@@ -108,13 +109,16 @@ public:
     /**
      * @brief Reads up to @p dest.size() bytes from the current position.
      *
-     * @return A span of the bytes actually delivered. May be a view into
-     *         the underlying `Source` memory. Empty at end of entry.
+     * @return A `read_result` carrying status and data. The returned
+     *         span may be a view into the underlying `Source` memory.
      */
-    std::span<const std::byte> read_some(std::span<std::byte> dest)
+    df0::stream::read_result read_some(std::span<std::byte> dest)
     {
-        if (m_remaining == 0 || dest.empty())
-            return {};
+        if (m_remaining == 0)
+            return {.status = df0::stream::step_result::done};
+
+        if (dest.empty())
+            return {.status = df0::stream::step_result::progress};
 
         const std::size_t request = std::min<std::size_t>(
             dest.size(),
@@ -123,23 +127,13 @@ public:
         auto chunk = m_source->read(m_payload_offset + m_position, request);
         m_position += chunk.size();
         m_remaining -= chunk.size();
-        return chunk;
-    }
 
-    /**
-     * @brief True when the STORE entry has been fully consumed.
-     */
-    bool done() const noexcept
-    {
-        return m_remaining == 0;
-    }
+        if (chunk.empty())
+            return {.status = df0::stream::step_result::done};
 
-    /**
-     * @brief Always false: STORE entries cannot produce backend errors.
-     */
-    bool error() const noexcept
-    {
-        return false;
+        return {
+            .status = df0::stream::step_result::progress,
+            .data = chunk};
     }
 
 private:

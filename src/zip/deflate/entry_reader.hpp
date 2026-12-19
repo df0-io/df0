@@ -17,6 +17,7 @@
 #include "../../deflate/reader.hpp"
 #include "../../error_tags.h"
 #include "../../make_error.h"
+#include "../../stream/read_result.hpp"
 #include "../../throw_if.h"
 
 #include <algorithm>
@@ -48,10 +49,10 @@ public:
         , m_remaining{size}
     {}
 
-    std::span<const std::byte> read_some(std::span<std::byte> /*dest*/)
+    df0::stream::read_result read_some(std::span<std::byte> /*dest*/)
     {
         if (m_remaining == 0)
-            return {};
+            return {.status = df0::stream::step_result::done};
 
         const std::size_t take = std::min<std::size_t>(
             static_cast<std::size_t>(m_remaining),
@@ -60,7 +61,13 @@ public:
         auto chunk = m_source->read(m_pos, take);
         m_pos += chunk.size();
         m_remaining -= chunk.size();
-        return chunk;
+
+        if (chunk.empty())
+            return {.status = df0::stream::step_result::done};
+
+        return {
+            .status = df0::stream::step_result::progress,
+            .data = chunk};
     }
 
 private:
@@ -105,27 +112,11 @@ public:
     /**
      * @brief Reads up to @p dest.size() decompressed bytes.
      *
-     * @return A subspan of @p dest holding the bytes produced this call.
+     * @return A `read_result` carrying status, data, and error category.
      */
-    std::span<const std::byte> read_some(std::span<std::byte> dest)
+    df0::stream::read_result read_some(std::span<std::byte> dest)
     {
         return m_reader.read_some(dest);
-    }
-
-    /**
-     * @brief True when the DEFLATE stream ended normally.
-     */
-    bool done() const noexcept
-    {
-        return m_reader.done();
-    }
-
-    /**
-     * @brief True when a backend error terminated the stream.
-     */
-    bool error() const noexcept
-    {
-        return m_reader.error();
     }
 
 private:

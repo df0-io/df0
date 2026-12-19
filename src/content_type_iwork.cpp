@@ -64,11 +64,14 @@ void scan_for_markers(Reader& reader, marker_state& state)
 
     while (!state.done())
     {
-        auto chunk_bytes_span = reader.read_some(
+        auto res = reader.read_some(
             std::span<std::byte>{buffer, sizeof(buffer)});
 
-        if (chunk_bytes_span.empty())
+        if (res.status != df0::stream::step_result::progress ||
+            res.data.empty())
             break;
+
+        const auto chunk_bytes_span = res.data;
 
         const std::string_view chunk{
             reinterpret_cast<const char*>(chunk_bytes_span.data()),

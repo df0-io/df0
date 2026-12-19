@@ -119,22 +119,7 @@ public:
 
             total_read += bytes_read;
 
-            if (total_read == total_size)
-            {
-                std::size_t extra_bytes = 0;
-
-                if (!read_chunk(
-                        file_name,
-                        std::span<std::byte>{stack_buffer, sizeof(stack_buffer)},
-                        extra_bytes))
-                {
-                    return false;
-                }
-
-                return extra_bytes == 0;
-            }
-
-            if (bytes_read < sizeof(stack_buffer))
+            if (total_read > total_size)
                 return false;
         }
     }
