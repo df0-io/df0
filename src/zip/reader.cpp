@@ -262,7 +262,7 @@ bool reader::get_file_size(const std::string& file_name, std::size_t& file_size)
     return true;
 }
 
-bool reader::read_chunk(
+bool reader::read_filled(
     const std::string& file_name,
     std::span<std::byte> dest,
     std::size_t& bytes_read)
@@ -335,7 +335,7 @@ bool reader::read_chunk(
     return true;
 }
 
-void reader::close_reading_file()
+void reader::close_entry()
 {
     m_impl->close_current();
 }

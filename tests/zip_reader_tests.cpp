@@ -694,7 +694,7 @@ TEST(ZipReader, ReadIntoStoreLargerThanStackBuffer)
     ASSERT_NO_THROW(reader.open());
 
     std::string result;
-    const bool ok = reader.read_into(
+    const bool ok = reader.read_all(
         "large.bin",
         [&](std::span<const std::byte> chunk)
         {
@@ -719,21 +719,21 @@ TEST(ZipReader, ReadChunkFillOrEof)
     std::size_t n = 0;
 
     // First chunk: should fill all 8 bytes.
-    ASSERT_TRUE(reader.read_chunk("large.bin", buf, n));
+    ASSERT_TRUE(reader.read_filled("large.bin", buf, n));
     ASSERT_EQ(n, 8u);
 
     // Second chunk: remaining 8 bytes are available.
     n = 0;
-    ASSERT_TRUE(reader.read_chunk("large.bin", buf, n));
+    ASSERT_TRUE(reader.read_filled("large.bin", buf, n));
     ASSERT_EQ(n, 8u);
 
     // Third chunk: EOF should return true with 0 bytes.
     n = 0;
-    ASSERT_TRUE(reader.read_chunk("large.bin", buf, n));
+    ASSERT_TRUE(reader.read_filled("large.bin", buf, n));
     ASSERT_EQ(n, 0u);
 
     // A subsequent read of the same entry must restart from byte zero.
     n = 0;
-    ASSERT_TRUE(reader.read_chunk("large.bin", buf, n));
+    ASSERT_TRUE(reader.read_filled("large.bin", buf, n));
     ASSERT_EQ(n, 8u);
 }

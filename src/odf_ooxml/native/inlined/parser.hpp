@@ -465,7 +465,7 @@ void parser<safety_level, auditor_type>::assertODFFileIsNotEncrypted(zip::reader
 	audit::scope audit_scope{auditor(), audit::no_context};
 	std::string content;
 	const bool manifest_read = zipfile.exists("META-INF/manifest.xml")
-		&& zipfile.read_into(
+		&& zipfile.read_all(
 			"META-INF/manifest.xml",
 			[&content](std::span<const std::byte> chunk)
 			{
@@ -483,7 +483,7 @@ void parser<safety_level, auditor_type>::readOOXMLComments(zip::reader& zipfile,
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
-	const bool comments_read = zipfile.read_into(
+	const bool comments_read = zipfile.read_all(
 		"word/comments.xml",
 		[&content](std::span<const std::byte> chunk)
 		{
@@ -531,7 +531,7 @@ void parser<safety_level, auditor_type>::readOOXMLRelationships(zip::reader& zip
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
-	const bool relationships_read = zipfile.read_into(
+	const bool relationships_read = zipfile.read_all(
 		"word/_rels/document.xml.rels",
 		[&content](std::span<const std::byte> chunk)
 		{
@@ -575,7 +575,7 @@ void parser<safety_level, auditor_type>::readStyles(zip::reader& zipfile, xml_pa
 {
 	audit::scope audit_scope{auditor(), [&]{ return "mode"_v = mode; }};
 	std::string content;
-	const bool styles_read = zipfile.read_into(
+	const bool styles_read = zipfile.read_all(
 		"styles.xml",
 		[&content](std::span<const std::byte> chunk)
 		{
@@ -686,7 +686,7 @@ void parser<safety_level, auditor_type>::parse(
 			{
 				const std::string slide_file_name = "ppt/slides/slide" + std::to_string(i) + ".xml";
 				content.clear();
-				if (!zipfile.read_into(
+				if (!zipfile.read_all(
 						slide_file_name,
 						[&content](std::span<const std::byte> chunk)
 						{
@@ -711,7 +711,7 @@ void parser<safety_level, auditor_type>::parse(
 		else if (main_file_name == "xl/workbook.xml")
 		{
 			content.clear();
-			if (!zipfile.read_into(
+			if (!zipfile.read_all(
 					"xl/sharedStrings.xml",
 					[&content](std::span<const std::byte> chunk)
 					{
@@ -758,7 +758,7 @@ void parser<safety_level, auditor_type>::parse(
 			{
 				const std::string sheet_file_name = "xl/worksheets/sheet" + std::to_string(i) + ".xml";
 				content.clear();
-				if (!zipfile.read_into(
+				if (!zipfile.read_all(
 						sheet_file_name,
 						[&content](std::span<const std::byte> chunk)
 						{
@@ -783,7 +783,7 @@ void parser<safety_level, auditor_type>::parse(
 		else
 		{
 			content.clear();
-			const bool main_file_read = zipfile.read_into(
+			const bool main_file_read = zipfile.read_all(
 				main_file_name,
 				[&content](std::span<const std::byte> chunk)
 				{
@@ -823,7 +823,7 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip::reader& z
 	{
 		assertODFFileIsNotEncrypted(zipfile);
 		std::string meta_xml;
-		const bool meta_xml_read = zipfile.read_into(
+		const bool meta_xml_read = zipfile.read_all(
 			"meta.xml",
 			[&meta_xml](std::span<const std::byte> chunk)
 			{
@@ -844,7 +844,7 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip::reader& z
 	else if (zipfile.exists("docProps/core.xml"))
 	{
 		std::string core_xml;
-		const bool core_xml_read = zipfile.read_into(
+		const bool core_xml_read = zipfile.read_all(
 			"docProps/core.xml",
 			[&core_xml](std::span<const std::byte> chunk)
 			{
@@ -874,7 +874,7 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip::reader& z
 		}
 
 		std::string app_xml;
-		const bool app_xml_read = zipfile.read_into(
+		const bool app_xml_read = zipfile.read_all(
 			"docProps/app.xml",
 			[&app_xml](std::span<const std::byte> chunk)
 			{
@@ -911,7 +911,7 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip::reader& z
 		else if (zipfile.exists("content.xml"))
 		{
 			std::string content;
-			const bool content_read_ok = zipfile.read_into(
+			const bool content_read_ok = zipfile.read_all(
 				"content.xml",
 				[&content](std::span<const std::byte> chunk)
 				{

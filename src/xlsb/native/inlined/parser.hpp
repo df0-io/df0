@@ -294,7 +294,7 @@ private:
                   m_stream_reader([this](std::span<std::byte> dest)
                   {
                       std::size_t read_now = 0;
-                      if (!m_zipfile->read_chunk(m_file_name, dest, read_now))
+                      if (!m_zipfile->read_filled(m_file_name, dest, read_now))
                           throw DF0_MAKE_ERROR("Failed to read chunk from zip", m_file_name, errors::uninterpretable_data{});
 
                       DF0_THROW_IF(read_now != dest.size(),
@@ -303,7 +303,7 @@ private:
 
                       m_read_total += read_now;
                       if (m_read_total == m_file_size)
-                          m_zipfile->close_reading_file();
+                          m_zipfile->close_entry();
                   })
             {
                 m_zipfile->get_file_size(file_name, m_file_size);
@@ -597,7 +597,7 @@ private:
                 std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "xl/sharedStrings.bin")));
             }
         }
-        unzip.close_reading_file();
+        unzip.close_entry();
     }
 
     void parseWorksheets(zip::reader& unzip, std::string& text)
@@ -629,7 +629,7 @@ private:
                     std::throw_with_nested(DF0_MAKE_ERROR(sheet_file_name));
                 }
             }
-            unzip.close_reading_file();
+            unzip.close_entry();
             ++sheet_index;
             std::ostringstream os;
             os << sheet_index;
@@ -664,7 +664,7 @@ private:
     {
         audit::scope audit_scope{auditor(), audit::no_context};
         std::string data;
-        const bool app_xml_read = unzip.read_into(
+        const bool app_xml_read = unzip.read_all(
             "docProps/app.xml",
             [&data](std::span<const std::byte> chunk)
             {
@@ -682,7 +682,7 @@ private:
                 metadata.page_count = strtol(data.c_str() + pages_count_start + 17, NULL, 10);
         }
         data.clear();
-        const bool core_xml_read = unzip.read_into(
+        const bool core_xml_read = unzip.read_all(
             "docProps/core.xml",
             [&data](std::span<const std::byte> chunk)
             {

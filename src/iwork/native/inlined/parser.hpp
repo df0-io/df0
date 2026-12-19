@@ -377,11 +377,11 @@ private:
 						errors::uninterpretable_data{});
 					return true;
 				}
-				DF0_THROW_IF (!m_zipfile->read_chunk(m_xml_file, chunk, readed), m_xml_file, chunk.size());
+				DF0_THROW_IF (!m_zipfile->read_filled(m_xml_file, chunk, readed), m_xml_file, chunk.size());
 				if (readed != chunk.size())	//we have reached the end
 				{
 					m_done = true;
-					m_zipfile->close_reading_file();
+					m_zipfile->close_entry();
 				}
 				DF0_THROW_IF (error_if_no_data && readed == 0, "Unexpected end of file", errors::uninterpretable_data{});
 				return true;

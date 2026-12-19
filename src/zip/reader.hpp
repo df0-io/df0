@@ -83,16 +83,16 @@ public:
      *
      * @note Opens the entry on the first call for a given @p file_name and
      *       maintains decoder state across successive calls until the entry
-     *       is exhausted or @ref close_reading_file is invoked.
+     *       is exhausted or @ref close_entry is invoked.
      *
      * @note CRC validation is guaranteed only when the caller continues
      *       reading until a zero-byte EOF result, or when the entire entry
-     *       is consumed via @ref read_into. A caller that reads exactly
+     *       is consumed via @ref read_all. A caller that reads exactly
      *       `uncompressed_size` bytes and stops will not observe a trailing
      *       CRC mismatch.
      *
      * @note After a zero-byte EOF result is returned for an entry, the
-     *       active reader is closed. A later @ref read_chunk for the same
+     *       active reader is closed. A later @ref read_filled for the same
      *       @p file_name restarts from byte zero. This restart behavior is
      *       transitional and may change when callers migrate to
      *       `df0::zip::archive` and its entry readers.
@@ -101,7 +101,7 @@ public:
      *       its own storage rather than into @p dest, this shim copies the
      *       bytes into the correct offset in @p dest.
      */
-    bool read_chunk(
+    bool read_filled(
         const std::string& file_name,
         std::span<std::byte> dest,
         std::size_t& bytes_read);
@@ -112,9 +112,9 @@ public:
      * @note Uses a 1024-byte stack buffer (within [MEM-STACK-LIMITS]).
      */
     template<typename Slot>
-    bool read_into(const std::string& file_name, Slot&& slot)
+    bool read_all(const std::string& file_name, Slot&& slot)
     {
-        close_reading_file();
+        close_entry();
 
         std::size_t total_size = 0;
         if (!get_file_size(file_name, total_size))
@@ -126,7 +126,7 @@ public:
         for (;;)
         {
             std::size_t bytes_read = 0;
-            if (!read_chunk(
+            if (!read_filled(
                     file_name,
                     std::span<std::byte>{stack_buffer, sizeof(stack_buffer)},
                     bytes_read))
@@ -154,9 +154,9 @@ public:
     }
 
     /**
-     * @brief Closes the currently open chunked reading file, if any.
+     * @brief Closes the currently active entry, if any.
      */
-    void close_reading_file();
+    void close_entry();
 
 private:
     struct impl;
