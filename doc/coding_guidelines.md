@@ -884,6 +884,21 @@ component emit different domain events as its parser/cursor progresses.
 It also maps cleanly to coroutine-free state machines required by
 `[MEM-COROUTINE-RESTRICTION]`.
 
+### [API-STREAM-CURSOR_NON_REENTRANT]
+
+**The Rule:** A stateful pull-driven cursor must be non-reentrant by default.
+If a receiver calls `next()` on the same cursor from inside a callback,
+the cursor must either return `step_result::error` or explicitly document
+that reentrant advancement is supported.
+
+Reentrant cursors are not a required DF-0 feature. A receiver needing
+nested traversal must create a separate cursor over its own source state.
+
+**The Why:** Reentrant traversal introduces ambiguous cursor state, hidden
+buffers, and span-lifetime hazards inside `[API-STREAM-MODEL_CONSISTENCY]`.
+A simple non-reentrant guard keeps cursor state mechanical, predictable,
+and reviewable.
+
 ### [API-STREAM-CURSOR_NAMING]
 
 **The Rule:** A stateful pull-driven event emitter must be named and

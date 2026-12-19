@@ -39,6 +39,10 @@ namespace df0::zip::native::inlined
  *       performs record-by-record bounds checks.
  *
  * @note The underlying source must outlive the cursor.
+ *
+ * @note This cursor is not reentrant. The receiver must not call
+ *       `next()` on the same cursor from inside a callback. A reentrant
+ *       call returns `step_result::error`.
  */
 template<concepts::zip_source source_type>
 class directory_cursor
