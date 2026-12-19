@@ -65,12 +65,12 @@ std::uint32_t central_directory_offset(const std::vector<std::byte>& zip)
 {
     // EOCD is the final 22 bytes.
     const std::size_t eocd_pos = zip.size() - 22;
-    std::uint32_t cd_offset = 0;
-    std::memcpy(
-        &cd_offset,
-        zip.data() + eocd_pos + 16,
-        sizeof(cd_offset));
-    return cd_offset;
+    const std::byte* p = zip.data() + eocd_pos + 16;
+
+    return static_cast<std::uint32_t>(p[0]) |
+           (static_cast<std::uint32_t>(p[1]) << 8) |
+           (static_cast<std::uint32_t>(p[2]) << 16) |
+           (static_cast<std::uint32_t>(p[3]) << 24);
 }
 
 void append_string(std::vector<std::byte>& v, std::string_view s)
