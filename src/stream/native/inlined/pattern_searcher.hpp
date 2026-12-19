@@ -226,6 +226,9 @@ public:
 private:
     static constexpr std::size_t chunk_buffer_size = 512;
     static constexpr std::size_t carry_capacity = max_pattern_size - 1;
+    static_assert(
+        chunk_buffer_size + carry_capacity <= 1024,
+        "pattern_searcher: fixed local working buffer exceeds [MEM-STACK-LIMITS]");
     static constexpr std::size_t carry_storage_size =
         carry_capacity > 0 ? carry_capacity : 1;
 

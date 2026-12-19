@@ -758,6 +758,16 @@ struct read_result
 and pull-driven event cursors share the same status vocabulary rather than
 inventing incompatible `done()`/`error()` accessors.
 
+`read_some(dest)` must be called only with a non-empty `dest` when the
+caller expects data. The SDK does not define a universal result for an
+empty destination; each stream-source implementation must document its
+behavior for that case.
+
+Callers must not use an empty destination as a zero-cost "peek" or
+"available?" operation. State is allowed to change even on an empty
+destination; the returned status is not a reliable progress signal unless
+the specific source header declares otherwise.
+
 For stream sources, the returned `data` span may be:
 
 - a subspan of the caller-provided `dest`, if the source copied data into it, or
@@ -935,10 +945,30 @@ Search the combined previous carry + current window, then update the carry
 from the tail of that combined window. Do not allocate a new concatenated
 string for every chunk.
 
+A reusable streaming pattern searcher, when provided, must:
+
+- be templated on the source type and the pattern type,
+- take `max_pattern_size` as a compile-time template parameter with a
+  small default,
+- store only fixed inline carrier/working storage,
+- never perform heap allocation,
+- constrain its fixed inline working buffer so that it complies with
+  `[MEM-STACK-LIMITS]`.
+
+For example, a searcher with a default `max_pattern_size` of 128 and a
+512-byte read chunk must either keep that total local buffer under 1024
+bytes or move the working storage into the object state.
+
+Pattern selection is compile-time policy. Text and binary patterns are
+different pattern types; a reusable searcher must select conversion to
+`std::span<const std::byte>` through overloads/concepts at compile time,
+not through a runtime discriminator.
+
 **The Why:** Small markers split across chunk boundaries are common. A
 fixed carry buffer is allocation-free and deterministic. Accumulating the
 whole stream or reallocating a concatenated string per chunk turns
-detection into an attacker-controlled heap spike.
+detection into an attacker-controlled heap spike. The compile-time pattern
+size and inline buffer make the memory bound explicit and auditable.
 
 
 
