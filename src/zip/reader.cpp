@@ -283,35 +283,44 @@ bool reader::read_chunk(
             return false;
     }
 
-    auto result = std::visit(
-        [dest](auto& reader_ptr) -> df0::stream::read_result
-        {
-            using reader_ptr_t = std::decay_t<decltype(reader_ptr)>;
+    std::size_t total_read = 0;
 
-            if constexpr (std::is_same_v<reader_ptr_t, std::monostate>)
-                return {.status = df0::stream::step_result::done};
-            else
-                return reader_ptr->read_some(dest);
-        },
-        st.active_reader);
-
-    if (result.status == df0::stream::step_result::progress &&
-        !result.data.empty())
+    while (total_read < dest.size())
     {
-        const auto out = result.data;
+        auto result = std::visit(
+            [dest, total_read](auto& reader_ptr) -> df0::stream::read_result
+            {
+                using reader_ptr_t = std::decay_t<decltype(reader_ptr)>;
 
-        if (out.data() != dest.data())
-            std::memcpy(dest.data(), out.data(), out.size());
+                if constexpr (std::is_same_v<reader_ptr_t, std::monostate>)
+                    return {.status = df0::stream::step_result::done};
+                else
+                    return reader_ptr->read_some(dest.subspan(total_read));
+            },
+            st.active_reader);
 
-        bytes_read = out.size();
-        return true;
+        if (result.status == df0::stream::step_result::progress &&
+            !result.data.empty())
+        {
+            const auto out = result.data;
+
+            if (out.data() != dest.data() + total_read)
+                std::memmove(dest.data() + total_read, out.data(), out.size());
+
+            total_read += out.size();
+            continue;
+        }
+
+        const bool success =
+            result.status == df0::stream::step_result::done;
+
+        st.close_current();
+        bytes_read = total_read;
+        return success;
     }
 
-    const bool success =
-        result.status == df0::stream::step_result::done;
-
-    st.close_current();
-    return success;
+    bytes_read = total_read;
+    return true;
 }
 
 void reader::close_reading_file()

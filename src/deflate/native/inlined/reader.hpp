@@ -41,10 +41,10 @@ namespace df0::deflate::native::inlined
  *       internal buffer that retains any unconsumed input between
  *       calls. The buffer is a fixed inline array, so `read_some`
  *       performs no per-call heap allocation.
- * @note The supplied CompressedSource must be synchronous. An empty
- *       result from its `read_some()` means EOF, not temporary
- *       unavailability. Non-blocking sources require a separate
- *       status-bearing adapter.
+ * @note The supplied CompressedSource must return `df0::stream::read_result`.
+ *       `status == done` means EOF; `status == need_input` means the source
+ *       is temporarily unavailable; `status == error` is a terminal source
+ *       failure.
  */
 template<typename compressed_source_type, concepts::decoder decoder_type>
 class reader
