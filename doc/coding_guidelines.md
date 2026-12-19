@@ -1353,6 +1353,17 @@ policy variants are actually produced.
 
 * **Input Payload (Zero-Copy Views):** References to the raw input stream or external assets must exclusively use non-owning view types (e.g., `std::span<const std::byte>`, `std::string_view`, or `std::span<const T>`).
 
+When choosing a non-owning view type:
+
+- Use `std::span<const std::byte>` for binary/byte-oriented payloads and
+  for any data that may contain NUL or non-UTF-8 bytes.
+- Use `std::string_view` only for text whose character semantics matter
+  and which is expected to be valid text (UTF-8/ASCII).
+- Use `std::span<const T>` for typed arrays of objects.
+
+Do not use `std::string_view` for arbitrary binary data merely because
+it is contiguous.
+
 **The Why:** Aligning data composition directly with modern C++ value semantics and allocator-aware standard containers eliminates manual memory leaks. It perfectly satisfies the `[MEM-EXPLICIT-PROPAGATION]` rule while giving developers the freedom to use standard C++ idioms without rigid aliases or overly restrictive type boundaries.
 
 ### [MEM-TEARDOWN-OPTIMIZER_DRIVEN]
