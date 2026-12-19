@@ -187,6 +187,34 @@ public:
             if (src_res.status == df0::stream::step_result::done)
             {
                 m_input_finished = true;
+
+                if (!src_res.data.empty())
+                {
+                    const std::size_t added = src_res.data.size();
+
+                    if (added > m_in_buffer.size() - pending_len)
+                    {
+                        m_error = true;
+                        m_error_kind =
+                            df0::stream::stream_error::invalid_data;
+                        break;
+                    }
+
+                    if (src_res.data.data() != m_in_buffer.data() + pending_len)
+                    {
+                        std::memmove(
+                            m_in_buffer.data() + pending_len,
+                            src_res.data.data(),
+                            added);
+                    }
+
+                    m_pending_input = std::span<const std::byte>{
+                        m_in_buffer.data(),
+                        pending_len + added};
+
+                    // Process the final bytes in the next decoder pump.
+                    continue;
+                }
             }
             else if (src_res.status == df0::stream::step_result::error)
             {
