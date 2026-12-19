@@ -179,11 +179,13 @@ public:
 
             // If the source did not return a span into our destination
             // (e.g. it returned a view into its own storage), copy it in.
+            // The source may also return an interior subspan of the
+            // destination it was given, so the ranges can overlap.
             if (chunk_bytes.data() != window_buf + m_carry_len)
             {
-                std::memcpy(window_buf + m_carry_len,
-                            chunk_bytes.data(),
-                            chunk_len);
+                std::memmove(window_buf + m_carry_len,
+                             chunk_bytes.data(),
+                             chunk_len);
             }
 
             const std::size_t window_len = m_carry_len + chunk_len;

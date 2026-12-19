@@ -24,7 +24,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <string_view>
 
 namespace df0::zip::store
 {
@@ -40,6 +39,9 @@ namespace df0::zip::store
  * @tparam source_type A `df0::zip::concepts::zip_source` implementation.
  *
  * @note The @p source reference must outlive the reader.
+ * @note The underlying source must not be accessed concurrently by
+ *       another cursor or entry reader while this reader is active.
+ *       The archive/cursor and entry reader are separate phases.
  * @note The span returned by `read_some` is valid only until the next
  *       call into the underlying source.
  */
@@ -54,11 +56,9 @@ public:
      * @param info   Entry metadata obtained from
      *               `df0::zip::directory_cursor::next`.
      *
-     * @pre @p info.file_name must remain stable for the duration of the
-     *      constructor. The constructor performs local-header reads before
-     *      comparing the local and central-directory file names. If
-     *      @p info came from `directory_cursor::next`, clear or copy
-     *      `info.file_name` before calling this constructor.
+     * @note The central directory is authoritative for entry identity.
+     *       The local-header file name is neither read nor compared, so
+     *       `info.file_name` is not dereferenced by this constructor.
      */
     entry_reader(source_type& source, const entry_info& info)
         : m_source{&source}
@@ -96,28 +96,6 @@ public:
             read_u16_le(lfh.data() + 26);
         const std::uint16_t extra_len =
             read_u16_le(lfh.data() + 28);
-
-        if (!info.file_name.empty())
-        {
-            auto local_name = m_source->read(
-                info.local_header_offset + 30,
-                fname_len);
-
-            DF0_THROW_IF(
-                local_name.size() < fname_len,
-                "ZIP store entry_reader: truncated local file name",
-                errors::uninterpretable_data{});
-
-            DF0_THROW_IF(
-                (
-                    std::string_view{
-                        reinterpret_cast<const char*>(local_name.data()),
-                        fname_len}
-                    != info.file_name
-                ),
-                "ZIP store entry_reader: local and central directory names differ",
-                errors::uninterpretable_data{});
-        }
 
         m_payload_offset =
             info.local_header_offset + 30 + fname_len + extra_len;

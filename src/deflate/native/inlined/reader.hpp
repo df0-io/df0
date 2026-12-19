@@ -214,7 +214,9 @@ public:
 
                 if (src_res.data.data() != m_in_buffer.data() + pending_len)
                 {
-                    std::memcpy(
+                    // The source may return a subspan of the destination
+                    // it was given, so the two ranges can overlap.
+                    std::memmove(
                         m_in_buffer.data() + pending_len,
                         src_res.data.data(),
                         added);

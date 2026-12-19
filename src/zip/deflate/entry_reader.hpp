@@ -26,7 +26,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <string_view>
 
 namespace df0::zip::deflate
 {
@@ -101,6 +100,9 @@ private:
  * @tparam decoder_type A `df0::deflate::concepts::decoder` backend.
  *
  * @note The @p source and @p decoder references must outlive the reader.
+ * @note The underlying source must not be accessed concurrently by
+ *       another cursor or entry reader while this reader is active.
+ *       The archive/cursor and entry reader are separate phases.
  */
 template<concepts::zip_source source_type,
          ::df0::deflate::concepts::decoder decoder_type>
@@ -219,28 +221,6 @@ private:
             read_u16_le(lfh.data() + 26);
         const std::uint16_t extra_len =
             read_u16_le(lfh.data() + 28);
-
-        if (!info.file_name.empty())
-        {
-            auto local_name = source.read(
-                info.local_header_offset + 30,
-                fname_len);
-
-            DF0_THROW_IF(
-                local_name.size() < fname_len,
-                "ZIP deflate entry_reader: truncated local file name",
-                errors::uninterpretable_data{});
-
-            DF0_THROW_IF(
-                (
-                    std::string_view{
-                        reinterpret_cast<const char*>(local_name.data()),
-                        fname_len}
-                    != info.file_name
-                ),
-                "ZIP deflate entry_reader: local and central directory names differ",
-                errors::uninterpretable_data{});
-        }
 
         return info.local_header_offset + 30 + fname_len + extra_len;
     }

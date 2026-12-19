@@ -72,7 +72,8 @@ public:
     bool get_file_size(const std::string& file_name, std::size_t& file_size);
 
     /**
-     * @brief Reads up to @p dest.size() bytes of an entry into @p dest.
+     * @brief Legacy fill-or-EOF reader: reads up to @p dest.size() bytes
+     *        of an entry into @p dest.
      *
      * @note This legacy shim preserves the old fill-or-EOF contract:
      *       success with fewer bytes than @p dest.size() means EOF, except
@@ -134,7 +135,13 @@ public:
             }
 
             if (bytes_read == 0)
+            {
+                // Only a zero-byte EOF result proves the entry was
+                // consumed to the end, so CRC validation has run.
+                // Never accept the entry merely because `total_read`
+                // reached `total_size`.
                 return total_read == total_size;
+            }
 
             std::forward<Slot>(slot)(
                 std::span<const std::byte>{stack_buffer, bytes_read});
