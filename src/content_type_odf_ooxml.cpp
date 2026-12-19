@@ -169,9 +169,9 @@ void detect(data_source& data)
                 zip::store::entry_reader<zip::span_source> reader{
                     source, mimetype_info};
 
-                stream::native::inlined::pattern_searcher<
-                    zip::store::entry_reader<zip::span_source>> searcher{
-                        reader, std::span<const std::string_view>{patterns}};
+                stream::native::inlined::pattern_searcher searcher{
+                    reader,
+                    stream::pattern_view{std::span<const std::string_view>{patterns}}};
 
                 for (;;)
                 {
@@ -188,10 +188,9 @@ void detect(data_source& data)
                     zip::span_source, ::df0::deflate::decoder> reader{
                         source, mimetype_info, decoder};
 
-                stream::native::inlined::pattern_searcher<
-                    zip::deflate::entry_reader<
-                        zip::span_source, ::df0::deflate::decoder>> searcher{
-                            reader, std::span<const std::string_view>{patterns}};
+                stream::native::inlined::pattern_searcher searcher{
+                    reader,
+                    stream::pattern_view{std::span<const std::string_view>{patterns}}};
 
                 for (;;)
                 {

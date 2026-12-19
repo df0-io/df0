@@ -25,6 +25,15 @@ namespace df0::stream
 using byte_pattern = native::inlined::byte_pattern;
 
 /**
+ * @brief Public alias for the DF-0 compile-time pattern view.
+ *
+ * See `df0::stream::native::inlined::pattern_view` for the full
+ * contract.
+ */
+template<typename pattern_type>
+using pattern_view = native::inlined::pattern_view<pattern_type>;
+
+/**
  * @brief Public alias for the DF-0 streaming multi-pattern searcher.
  *
  * See `df0::stream::native::inlined::pattern_searcher` for the full
@@ -32,9 +41,10 @@ using byte_pattern = native::inlined::byte_pattern;
  */
 template<
     typename source_type,
+    typename pattern_type,
     std::size_t max_pattern_size = 128>
 using pattern_searcher =
-    native::inlined::pattern_searcher<source_type, max_pattern_size>;
+    native::inlined::pattern_searcher<source_type, pattern_type, max_pattern_size>;
 
 } // namespace df0::stream
 

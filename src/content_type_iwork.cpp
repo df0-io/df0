@@ -152,9 +152,9 @@ void detect(data_source& data)
             zip::store::entry_reader<zip::span_source> reader{
                 source, *main_info};
 
-            stream::native::inlined::pattern_searcher<
-                zip::store::entry_reader<zip::span_source>> searcher{
-                    reader, std::span<const std::string_view>{patterns}};
+            stream::native::inlined::pattern_searcher searcher{
+                reader,
+                stream::pattern_view{std::span<const std::string_view>{patterns}}};
 
             while (!state.done())
             {
@@ -170,10 +170,9 @@ void detect(data_source& data)
                 zip::span_source, ::df0::deflate::decoder> reader{
                     source, *main_info, decoder};
 
-            stream::native::inlined::pattern_searcher<
-                zip::deflate::entry_reader<
-                    zip::span_source, ::df0::deflate::decoder>> searcher{
-                        reader, std::span<const std::string_view>{patterns}};
+            stream::native::inlined::pattern_searcher searcher{
+                reader,
+                stream::pattern_view{std::span<const std::string_view>{patterns}}};
 
             while (!state.done())
             {

@@ -34,6 +34,23 @@ struct byte_pattern
 };
 
 /**
+ * @brief Compile-time view over a homogeneous list of search patterns.
+ *
+ * The concrete @p pattern_type statically selects the conversion path
+ * used to obtain byte spans:
+ *
+ *  - `std::string_view` for text literals.
+ *  - `byte_pattern`     for binary patterns.
+ *
+ * @tparam pattern_type Pattern element type.
+ */
+template<typename pattern_type>
+struct pattern_view
+{
+    std::span<const pattern_type> values;
+};
+
+/**
  * @brief Streaming multi-pattern searcher over a byte source.
  *
  * Concrete implementation of `[API-STREAM-SEARCH_CARRY]`: a bounded
@@ -58,13 +75,18 @@ struct byte_pattern
  *       Overlapping occurrences of the same pattern are reported
  *       independently.
  */
-template<typename source_type, std::size_t max_pattern_size = 128>
+template<
+    typename source_type,
+    typename pattern_type,
+    std::size_t max_pattern_size = 128>
 class pattern_searcher
 {
     static_assert(max_pattern_size > 0,
                   "pattern_searcher: max_pattern_size must be positive");
 
 public:
+    using patterns_t = pattern_view<pattern_type>;
+
     struct match
     {
         std::size_t pattern_index;
@@ -77,41 +99,20 @@ public:
      * @param source   The byte source to scan. Must outlive this object.
      * @param patterns Caller-owned list of patterns to search for.
      *
+     * @note The concrete @p pattern_type is part of the type, so
+     *       selecting between text (`std::string_view`) and binary
+     *       (`byte_pattern`) patterns is a compile-time decision, not a
+     *       runtime discriminator.
+     *
      * @throws df0 error via DF0_THROW_IF if any pattern is empty or
      *         longer than @p max_pattern_size.
      */
-    /**
-     * @brief Constructs the searcher over binary patterns.
-     *
-     * @param source   The byte source to scan.
-     * @param patterns Caller-owned binary patterns.
-     */
-    pattern_searcher(
-        source_type& source,
-        std::span<const byte_pattern> patterns)
+    pattern_searcher(source_type& source, patterns_t patterns)
         : m_source{&source}
-        , m_byte_patterns{patterns}
-        , m_binary_patterns{true}
+        , m_patterns{patterns}
     {
-        for (const auto& pat : m_byte_patterns)
-            validate_pattern(pat.bytes);
-    }
-
-    /**
-     * @brief Convenience constructor for ASCII/UTF-8 literal patterns.
-     *
-     * The strings are treated as byte sequences; NUL bytes are allowed
-     * and no NUL-termination semantics are assumed.
-     */
-    pattern_searcher(
-        source_type& source,
-        std::span<const std::string_view> patterns)
-        : m_source{&source}
-        , m_string_patterns{patterns}
-        , m_binary_patterns{false}
-    {
-        for (const auto& pat : m_string_patterns)
-            validate_pattern(as_bytes(pat));
+        for (const auto& pat : m_patterns.values)
+            validate_pattern(to_bytes(pat));
     }
 
     /**
@@ -233,12 +234,18 @@ private:
     static constexpr std::size_t carry_storage_size =
         carry_capacity > 0 ? carry_capacity : 1;
 
-    static constexpr std::span<const std::byte> as_bytes(
+    static constexpr std::span<const std::byte> to_bytes(
         std::string_view sv) noexcept
     {
         return std::span<const std::byte>{
             reinterpret_cast<const std::byte*>(sv.data()),
             sv.size()};
+    }
+
+    static constexpr std::span<const std::byte> to_bytes(
+        const byte_pattern& bp) noexcept
+    {
+        return bp.bytes;
     }
 
     void validate_pattern(std::span<const std::byte> pat) const
@@ -256,28 +263,35 @@ private:
 
     std::size_t pattern_count() const noexcept
     {
-        return m_binary_patterns
-            ? m_byte_patterns.size()
-            : m_string_patterns.size();
+        return m_patterns.values.size();
     }
 
     std::span<const std::byte> pattern_at(std::size_t index) const noexcept
     {
-        return m_binary_patterns
-            ? m_byte_patterns[index].bytes
-            : as_bytes(m_string_patterns[index]);
+        return to_bytes(m_patterns.values[index]);
     }
 
     source_type* m_source;
-    std::span<const byte_pattern> m_byte_patterns{};
-    std::span<const std::string_view> m_string_patterns{};
-    bool m_binary_patterns{false};
+    patterns_t m_patterns;
     std::array<std::byte, carry_storage_size> m_carry{};
     std::size_t m_carry_len{0};
     std::uint64_t m_stream_pos{0};
     bool m_done{false};
     bool m_has_error{false};
 };
+
+/**
+ * @brief CTAD deduction guide.
+ *
+ * Deduces @p source_type and @p pattern_type from the constructor
+ * arguments; @p max_pattern_size uses its default.
+ */
+template<
+    typename source_type,
+    typename pattern_type,
+    std::size_t max_pattern_size = 128>
+pattern_searcher(source_type&, pattern_view<pattern_type>)
+    -> pattern_searcher<source_type, pattern_type, max_pattern_size>;
 
 } // namespace df0::stream::native::inlined
 
