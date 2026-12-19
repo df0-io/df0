@@ -103,9 +103,12 @@ public:
                 errors::uninterpretable_data{});
 
             DF0_THROW_IF(
-                std::string_view{
-                    reinterpret_cast<const char*>(local_name.data()),
-                    fname_len} != info.file_name,
+                (
+                    std::string_view{
+                        reinterpret_cast<const char*>(local_name.data()),
+                        fname_len}
+                    != info.file_name
+                ),
                 "ZIP store entry_reader: local and central directory names differ",
                 errors::uninterpretable_data{});
         }
