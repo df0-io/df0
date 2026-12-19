@@ -720,9 +720,45 @@ select its algorithm with `if constexpr` based on the source category.
    df0::stream::read_result read_some(std::span<std::byte> dest);
    ```
 
-For stream sources, `read_some` returns the actual bytes read as a span.
+### Stream read result
 
-The returned span may be:
+Seekable and unseekable stream sources return a single small value
+carrying both status and data:
+
+```cpp
+namespace df0::stream
+{
+
+enum class stream_error
+{
+    none,
+    io_failure,
+    invalid_data,
+    unsupported
+};
+
+struct read_result
+{
+    step_result status;
+    std::span<const std::byte> data;
+    stream_error error;
+};
+
+}
+```
+
+- `status == progress`   → `data` contains bytes.
+- `status == done`       → EOF, `data` is empty.
+- `status == need_input` → no data now; the caller may call again after
+  more input becomes available.
+- `status == error`      → `data` is empty, `error` carries a coarse
+  category.
+
+`read_result` lives in `df0::stream` next to `step_result` so byte sources
+and pull-driven event cursors share the same status vocabulary rather than
+inventing incompatible `done()`/`error()` accessors.
+
+For stream sources, the returned `data` span may be:
 
 - a subspan of the caller-provided `dest`, if the source copied data into it, or
 - a span into source-owned contiguous memory (e.g., an internal cache or a
