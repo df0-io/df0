@@ -579,6 +579,65 @@ TEST(ZipArchive, DeflateEntryReaderRejectsCrcMismatch)
     EXPECT_EQ(res.error, df0::stream::stream_error::invalid_data);
 }
 
+TEST(ZipArchive, DeflateEntryReaderRespectsSmallDestination)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+    arch.open();
+
+    zip::entry_info deflate_info{};
+    bool found = false;
+
+    auto entries = arch.entries();
+    for (;;)
+    {
+        auto r = entries.next([&](const zip::entry_info& info)
+        {
+            if (info.file_name == "deflate.txt")
+            {
+                deflate_info = info;
+                found = true;
+            }
+        });
+
+        if (r == df0::stream::step_result::done)
+            break;
+        if (r == df0::stream::step_result::error)
+            FAIL() << "ZIP directory cursor reported an error";
+    }
+
+    ASSERT_TRUE(found);
+
+    ::df0::deflate::decoder decoder;
+    zip::deflate::entry_reader<
+        zip::span_source,
+        ::df0::deflate::decoder> reader{source, deflate_info, decoder};
+
+    std::array<std::byte, 2> small_buf{};
+    std::string output;
+
+    for (;;)
+    {
+        auto res = reader.read_some(std::span<std::byte>{small_buf});
+
+        if (res.status == df0::stream::step_result::progress)
+        {
+            output.append(
+                reinterpret_cast<const char*>(res.data.data()),
+                res.data.size());
+            continue;
+        }
+
+        if (res.status == df0::stream::step_result::done)
+            break;
+
+        FAIL() << "Deflate entry reader returned an unexpected status";
+    }
+
+    EXPECT_EQ(output, "hello");
+}
+
 TEST(ZipArchive, ArchiveRejectsSplitMultiDisk)
 {
     auto zip = build_test_archive();

@@ -50,14 +50,17 @@ public:
         , m_remaining{size}
     {}
 
-    df0::stream::read_result read_some(std::span<std::byte> /*dest*/)
+    df0::stream::read_result read_some(std::span<std::byte> dest)
     {
         if (m_remaining == 0)
             return {.status = df0::stream::step_result::done};
 
+        if (dest.empty())
+            return {.status = df0::stream::step_result::need_input};
+
         const std::size_t take = std::min<std::size_t>(
             static_cast<std::size_t>(m_remaining),
-            4096);
+            dest.size());
 
         auto chunk = m_source->read(m_pos, take);
         m_pos += chunk.size();
