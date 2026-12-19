@@ -955,9 +955,10 @@ A reusable streaming pattern searcher, when provided, must:
 - constrain its fixed inline working buffer so that it complies with
   `[MEM-STACK-LIMITS]`.
 
-For example, a searcher with a default `max_pattern_size` of 128 and a
-512-byte read chunk must either keep that total local buffer under 1024
-bytes or move the working storage into the object state.
+For example, a reusable streaming pattern searcher with a compile-time
+`max_pattern_size` and a small internal read-chunk buffer must keep the
+sum of those fixed buffers within the limit mandated by
+`[MEM-STACK-LIMITS]`, or move the working storage into object state.
 
 Pattern selection is compile-time policy. Text and binary patterns are
 different pattern types; a reusable searcher must select conversion to
