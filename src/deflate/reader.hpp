@@ -26,8 +26,8 @@ namespace df0::deflate
  * @tparam CompressedSource Stream source over the compressed bytes.
  * @tparam Decoder          A `deflate::concepts::decoder` backend.
  */
-template<typename CompressedSource, concepts::decoder Decoder>
-using reader = native::inlined::reader<CompressedSource, Decoder>;
+template<typename compressed_source_type, concepts::decoder decoder_type>
+using reader = native::inlined::reader<compressed_source_type, decoder_type>;
 
 } // namespace df0::deflate
 

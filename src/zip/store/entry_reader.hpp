@@ -11,6 +11,7 @@
 #define DF0_ZIP_STORE_ENTRY_READER_HPP
 
 #include "../concepts/zip_source.hpp"
+#include "../crc32.hpp"
 #include "../entry_info.hpp"
 #include "../native/inlined/archive.hpp"
 #include "../../error_tags.h"
@@ -55,6 +56,7 @@ public:
         : m_source{&source}
         , m_total{info.uncompressed_size}
         , m_remaining{info.uncompressed_size}
+        , m_expected_crc{info.crc32}
     {
         DF0_THROW_IF(
             info.is_encrypted,
@@ -96,6 +98,10 @@ public:
      *
      * @return True if @p offset is within `[0, uncompressed_size]`;
      *         false otherwise.
+     *
+     * @note Random-access positioning invalidates the running CRC, so
+     *       CRC validation is disabled until the reader is rewound to
+     *       offset 0. Sequential reads from offset 0 retain validation.
      */
     bool seek(std::uint64_t offset)
     {
@@ -103,19 +109,51 @@ public:
             return false;
         m_position = offset;
         m_remaining = m_total - offset;
+        m_completed = false;
+        m_completed_result = {};
+        if (offset == 0)
+        {
+            m_crc = crc32_init;
+            m_crc_disabled = false;
+        }
+        else
+        {
+            m_crc_disabled = true;
+        }
         return true;
     }
 
     /**
      * @brief Reads up to @p dest.size() bytes from the current position.
      *
+     * The compressed stream is verified against `entry_info::crc32`
+     * before the reader reports `step_result::done`. A CRC mismatch is
+     * surfaced as `step_result::error` with
+     * `stream_error::invalid_data`.
+     *
      * @return A `read_result` carrying status and data. The returned
      *         span may be a view into the underlying `Source` memory.
      */
     df0::stream::read_result read_some(std::span<std::byte> dest)
     {
+        if (m_completed)
+            return m_completed_result;
+
         if (m_remaining == 0)
-            return {.status = df0::stream::step_result::done};
+        {
+            m_completed = true;
+            if (!m_crc_disabled && crc32_final(m_crc) != m_expected_crc)
+            {
+                m_completed_result = {
+                    .status = df0::stream::step_result::error,
+                    .error = df0::stream::stream_error::invalid_data};
+            }
+            else
+            {
+                m_completed_result = {.status = df0::stream::step_result::done};
+            }
+            return m_completed_result;
+        }
 
         if (dest.empty())
             return {.status = df0::stream::step_result::progress};
@@ -129,7 +167,14 @@ public:
         m_remaining -= chunk.size();
 
         if (chunk.empty())
-            return {.status = df0::stream::step_result::done};
+        {
+            m_completed = true;
+            m_completed_result = {.status = df0::stream::step_result::done};
+            return m_completed_result;
+        }
+
+        if (!m_crc_disabled)
+            m_crc = crc32_update(m_crc, chunk.data(), chunk.size());
 
         return {
             .status = df0::stream::step_result::progress,
@@ -142,6 +187,11 @@ private:
     std::uint64_t m_total{0};
     std::uint64_t m_remaining{0};
     std::uint64_t m_position{0};
+    std::uint32_t m_expected_crc{0};
+    std::uint32_t m_crc{crc32_init};
+    bool m_crc_disabled{false};
+    bool m_completed{false};
+    df0::stream::read_result m_completed_result{};
 };
 
 } // namespace df0::zip::store

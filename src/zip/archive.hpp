@@ -22,8 +22,8 @@ namespace df0::zip
  * `entries()` to obtain a `directory_cursor` for pull-driven entry
  * enumeration.
  */
-template<concepts::zip_source Source>
-using archive = native::inlined::archive<Source>;
+template<concepts::zip_source source_type>
+using archive = native::inlined::archive<source_type>;
 
 } // namespace df0::zip
 

@@ -11,6 +11,7 @@
 #define DF0_ZIP_DEFLATE_ENTRY_READER_HPP
 
 #include "../concepts/zip_source.hpp"
+#include "../crc32.hpp"
 #include "../entry_info.hpp"
 #include "../native/inlined/archive.hpp"
 #include "../../deflate/concepts/decoder.hpp"
@@ -107,16 +108,49 @@ public:
      */
     entry_reader(source_type& source, const entry_info& info, decoder_type& decoder)
         : m_reader{make_reader(source, info, decoder)}
+        , m_expected_crc{info.crc32}
     {}
 
     /**
      * @brief Reads up to @p dest.size() decompressed bytes.
      *
+     * The decompressed stream is verified against `entry_info::crc32`
+     * before the reader reports `step_result::done`. A CRC mismatch is
+     * surfaced as `step_result::error` with
+     * `stream_error::invalid_data`.
+     *
      * @return A `read_result` carrying status, data, and error category.
      */
     df0::stream::read_result read_some(std::span<std::byte> dest)
     {
-        return m_reader.read_some(dest);
+        if (m_completed)
+            return m_completed_result;
+
+        auto res = m_reader.read_some(dest);
+
+        if (res.status == df0::stream::step_result::progress &&
+            !res.data.empty())
+        {
+            m_crc = crc32_update(m_crc, res.data.data(), res.data.size());
+        }
+
+        if (res.status == df0::stream::step_result::done)
+        {
+            m_completed = true;
+            if (crc32_final(m_crc) != m_expected_crc)
+            {
+                m_completed_result = {
+                    .status = df0::stream::step_result::error,
+                    .error = df0::stream::stream_error::invalid_data};
+            }
+            else
+            {
+                m_completed_result = res;
+            }
+            return m_completed_result;
+        }
+
+        return res;
     }
 
 private:
@@ -164,6 +198,10 @@ private:
     }
 
     inner_reader_t m_reader;
+    std::uint32_t m_expected_crc{0};
+    std::uint32_t m_crc{crc32_init};
+    bool m_completed{false};
+    df0::stream::read_result m_completed_result{};
 };
 
 } // namespace df0::zip::deflate
