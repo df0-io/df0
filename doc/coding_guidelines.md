@@ -764,11 +764,14 @@ For stream sources, the returned `data` span may be:
 - a span into source-owned contiguous memory (e.g., an internal cache or a
   memory-mapped region) if the source can satisfy the read without copying.
 
-Callers must always use the returned span and must not assume `dest` was
+Callers must always use the returned `data` and must not assume `dest` was
 written. `dest` is an optional scratch area that the source may use when it
 does not already have the requested data in contiguous memory.
 
-The returned span is valid only until the next call into the same source.
+The returned `data` span is valid only until the next call into the same source.
+
+Stream sources must not expose ad hoc `done()` or `error()` accessors.
+Terminal state and transient unavailability are carried by `read_result`.
 
 A source must not combine span-returning `read(offset, byte_count)` with
 stream-style `read_some(dest)` in the same primary interface. If an
