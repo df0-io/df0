@@ -945,31 +945,30 @@ Search the combined previous carry + current window, then update the carry
 from the tail of that combined window. Do not allocate a new concatenated
 string for every chunk.
 
-A reusable streaming pattern searcher, when provided, must:
+A reusable streaming search component must:
 
-- be templated on the source type and the pattern type,
-- take `max_pattern_size` as a compile-time template parameter with a
-  small default,
-- store only fixed inline carrier/working storage,
-- never perform heap allocation,
-- constrain its fixed inline working buffer so that it complies with
-  `[MEM-STACK-LIMITS]`.
+- be templated on the source and pattern types,
+- perform no heap allocation,
+- keep all scratch/carry storage within the limit mandated by
+  `[MEM-STACK-LIMITS]`,
+- select text vs binary pattern conversion at compile time, not through
+  a runtime discriminator.
 
-For example, a reusable streaming pattern searcher with a compile-time
-`max_pattern_size` and a small internal read-chunk buffer must keep the
-sum of those fixed buffers within the limit mandated by
-`[MEM-STACK-LIMITS]`, or move the working storage into object state.
-
-Pattern selection is compile-time policy. Text and binary patterns are
-different pattern types; a reusable searcher must select conversion to
-`std::span<const std::byte>` through overloads/concepts at compile time,
-not through a runtime discriminator.
+The concrete buffer sizes, default maximum pattern length, template
+parameter names, and exact working-buffer layout are implementation
+details. They must be documented in the component Doxygen, not in these
+guidelines.
 
 **The Why:** Small markers split across chunk boundaries are common. A
 fixed carry buffer is allocation-free and deterministic. Accumulating the
 whole stream or reallocating a concatenated string per chunk turns
 detection into an attacker-controlled heap spike. The compile-time pattern
 size and inline buffer make the memory bound explicit and auditable.
+
+Where a concrete component chooses a specific default maximum pattern size
+or internal chunk size, that number is a class contract and belongs in the
+class-level Doxygen comment plus any relevant `static_assert`s. Do not
+elevate individual class defaults to global architectural law.
 
 
 
