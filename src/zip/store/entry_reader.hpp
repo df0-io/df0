@@ -163,15 +163,18 @@ public:
             static_cast<std::size_t>(m_remaining));
 
         auto chunk = m_source->read(m_payload_offset + m_position, request);
-        m_position += chunk.size();
-        m_remaining -= chunk.size();
 
-        if (chunk.empty())
+        if (chunk.size() != request)
         {
             m_completed = true;
-            m_completed_result = {.status = df0::stream::step_result::done};
+            m_completed_result = {
+                .status = df0::stream::step_result::error,
+                .error = df0::stream::stream_error::invalid_data};
             return m_completed_result;
         }
+
+        m_position += chunk.size();
+        m_remaining -= chunk.size();
 
         if (!m_crc_disabled)
             m_crc = crc32_update(m_crc, chunk.data(), chunk.size());

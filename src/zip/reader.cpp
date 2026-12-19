@@ -294,22 +294,23 @@ bool reader::read_chunk(
         },
         st.active_reader);
 
-    if (result.status != df0::stream::step_result::progress ||
-        result.data.empty())
+    if (result.status == df0::stream::step_result::progress &&
+        !result.data.empty())
     {
-        const bool is_error =
-            result.status == df0::stream::step_result::error;
-        st.close_current();
-        return !is_error;
+        const auto out = result.data;
+
+        if (out.data() != dest.data())
+            std::memcpy(dest.data(), out.data(), out.size());
+
+        bytes_read = out.size();
+        return true;
     }
 
-    const auto out = result.data;
-    if (out.data() != dest.data())
-        std::memcpy(dest.data(), out.data(), out.size());
+    const bool success =
+        result.status == df0::stream::step_result::done;
 
-    bytes_read = out.size();
-
-    return true;
+    st.close_current();
+    return success;
 }
 
 void reader::close_reading_file()

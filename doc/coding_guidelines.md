@@ -1615,7 +1615,7 @@ The component must choose one of the following models:
    `[API-STREAM-SOURCE-TAXONOMY]`. The required operation is:
 
    ```cpp
-   std::span<const std::byte> read_some(std::span<std::byte> dest);
+   df0::stream::read_result read_some(std::span<std::byte> dest);
    ```
 
    Seekable transforms additionally expose `seek()`.

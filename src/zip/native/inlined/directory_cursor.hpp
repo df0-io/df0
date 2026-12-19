@@ -55,7 +55,7 @@ public:
         if (m_index >= m_entry_count)
             return df0::stream::step_result::done;
 
-        if (m_position >= m_central_dir_size)
+        if (m_position + 46 > m_central_dir_size)
             return df0::stream::step_result::error;
 
         const std::uint64_t record_offset =
@@ -78,6 +78,9 @@ public:
             static_cast<std::uint64_t>(fname_len) +
             static_cast<std::uint64_t>(extra_len) +
             static_cast<std::uint64_t>(comment_len);
+
+        if (record_len > m_central_dir_size - m_position)
+            return df0::stream::step_result::error;
 
         auto record = m_source->read(
             record_offset,

@@ -108,6 +108,7 @@ public:
      */
     entry_reader(source_type& source, const entry_info& info, decoder_type& decoder)
         : m_reader{make_reader(source, info, decoder)}
+        , m_expected_size{info.uncompressed_size}
         , m_expected_crc{info.crc32}
     {}
 
@@ -131,13 +132,31 @@ public:
         if (res.status == df0::stream::step_result::progress &&
             !res.data.empty())
         {
+            m_output_size += res.data.size();
+
+            if (m_output_size > m_expected_size)
+            {
+                m_completed = true;
+                m_completed_result = {
+                    .status = df0::stream::step_result::error,
+                    .error = df0::stream::stream_error::invalid_data};
+                return m_completed_result;
+            }
+
             m_crc = crc32_update(m_crc, res.data.data(), res.data.size());
         }
 
         if (res.status == df0::stream::step_result::done)
         {
             m_completed = true;
-            if (crc32_final(m_crc) != m_expected_crc)
+
+            if (m_output_size != m_expected_size)
+            {
+                m_completed_result = {
+                    .status = df0::stream::step_result::error,
+                    .error = df0::stream::stream_error::invalid_data};
+            }
+            else if (crc32_final(m_crc) != m_expected_crc)
             {
                 m_completed_result = {
                     .status = df0::stream::step_result::error,
@@ -198,6 +217,8 @@ private:
     }
 
     inner_reader_t m_reader;
+    std::uint64_t m_expected_size{0};
+    std::uint64_t m_output_size{0};
     std::uint32_t m_expected_crc{0};
     std::uint32_t m_crc{crc32_init};
     bool m_completed{false};

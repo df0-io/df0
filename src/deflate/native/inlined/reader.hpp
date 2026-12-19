@@ -16,6 +16,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <span>
 #include <utility>
 
@@ -89,11 +90,29 @@ public:
 
         while (out_pos < dest.size())
         {
-            if (m_pending_input.empty() && !m_input_finished)
+            if (!m_input_finished && m_pending_input.size() < m_in_buffer.size())
             {
+                const std::size_t pending_len = m_pending_input.size();
+
+                if (pending_len > 0 &&
+                    m_pending_input.data() != m_in_buffer.data())
+                {
+                    std::memmove(
+                        m_in_buffer.data(),
+                        m_pending_input.data(),
+                        pending_len);
+                }
+
+                m_pending_input = std::span<const std::byte>{
+                    m_in_buffer.data(),
+                    pending_len
+                };
+
                 auto src_res = m_source.read_some(
                     std::span<std::byte>{
-                        m_in_buffer.data(), m_in_buffer.size()});
+                        m_in_buffer.data() + pending_len,
+                        m_in_buffer.size() - pending_len
+                    });
 
                 if (src_res.status == df0::stream::step_result::done)
                 {
@@ -109,11 +128,30 @@ public:
                 {
                     break;
                 }
-                else // progress
+                else if (src_res.status == df0::stream::step_result::progress)
                 {
-                    m_pending_input = src_res.data;
-                    if (m_pending_input.empty())
+                    const std::size_t added = src_res.data.size();
+
+                    if (added > m_in_buffer.size() - pending_len)
+                    {
+                        m_error = true;
+                        m_error_kind = df0::stream::stream_error::invalid_data;
                         break;
+                    }
+
+                    if (added > 0 &&
+                        src_res.data.data() != m_in_buffer.data() + pending_len)
+                    {
+                        std::memcpy(
+                            m_in_buffer.data() + pending_len,
+                            src_res.data.data(),
+                            added);
+                    }
+
+                    m_pending_input = std::span<const std::byte>{
+                        m_in_buffer.data(),
+                        pending_len + added
+                    };
                 }
             }
 
@@ -148,8 +186,22 @@ public:
                     m_error_kind = df0::stream::stream_error::invalid_data;
                     break;
                 }
+
                 if (!m_pending_input.empty())
+                {
+                    // If pending input completely fills the internal buffer and
+                    // the backend cannot make progress, this is malformed
+                    // DEFLATE.
+                    if (m_pending_input.size() == m_in_buffer.size())
+                    {
+                        m_error = true;
+                        m_error_kind = df0::stream::stream_error::invalid_data;
+                        break;
+                    }
+
+                    // Otherwise the top of the loop will compact and refill.
                     break;
+                }
             }
         }
 

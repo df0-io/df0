@@ -371,6 +371,10 @@ private:
 				if (m_done)
 				{
 					readed = 0;
+					DF0_THROW_IF(
+						error_if_no_data,
+						"Unexpected end of file",
+						errors::uninterpretable_data{});
 					return true;
 				}
 				DF0_THROW_IF (!m_zipfile->read_chunk(m_xml_file, chunk, readed), m_xml_file, chunk.size());
