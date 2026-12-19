@@ -183,10 +183,14 @@ void detect(data_source& data)
             if (result == df0::stream::step_result::progress)
                 continue;
 
-            if (result == df0::stream::step_result::done ||
-                result == df0::stream::step_result::error)
-            {
+            if (result == df0::stream::step_result::done)
                 break;
+
+            if (result == df0::stream::step_result::error)
+            {
+                throw DF0_MAKE_ERROR(
+                    "ZIP directory cursor reported an error",
+                    errors::uninterpretable_data{});
             }
 
             DF0_THROW_IF(

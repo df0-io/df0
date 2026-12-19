@@ -106,6 +106,7 @@ struct reader::impl
 
     void open()
     {
+        opened = false;
         entries.clear();
         streaming = false;
         streaming_file_name.clear();

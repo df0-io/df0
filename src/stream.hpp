@@ -12,5 +12,8 @@
 
 #include "stream/step_result.hpp"
 #include "stream/read_result.hpp"
+#include "stream/concepts/contiguous_source.hpp"
+#include "stream/concepts/seekable_stream_source.hpp"
+#include "stream/concepts/unseekable_stream_source.hpp"
 
 #endif // DF0_STREAM_HPP

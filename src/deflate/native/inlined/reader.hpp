@@ -32,10 +32,10 @@ namespace df0::deflate::native::inlined
  *
  *     std::span<const std::byte> read_some(std::span<std::byte> dest);
  *
- * @tparam CompressedSource A stream source exposing `read_some()` over
+ * @tparam compressed_source_type A stream source exposing `read_some()` over
  *         the compressed bytes. May return either a view into its own
  *         storage or a view into @p dest.
- * @tparam Decoder          A `deflate::concepts::decoder` backend.
+ * @tparam decoder_type           A `deflate::concepts::decoder` backend.
  *
  * @note Compressed bytes are fed into the backend through a small
  *       internal buffer that retains any unconsumed input between
@@ -46,7 +46,7 @@ namespace df0::deflate::native::inlined
  *       unavailability. Non-blocking sources require a separate
  *       status-bearing adapter.
  */
-template<typename CompressedSource, concepts::decoder Decoder>
+template<typename compressed_source_type, concepts::decoder decoder_type>
 class reader
 {
 public:
@@ -56,7 +56,7 @@ public:
      * @param source  The compressed-byte stream source.
      * @param backend The DEFLATE backend. Must outlive this reader.
      */
-    reader(CompressedSource source, Decoder& backend)
+    reader(compressed_source_type source, decoder_type& backend)
         : m_source{std::move(source)}
         , m_backend{&backend}
     {}
@@ -222,8 +222,8 @@ public:
     }
 
 private:
-    CompressedSource m_source;
-    Decoder* m_backend;
+    compressed_source_type m_source;
+    decoder_type* m_backend;
     std::array<std::byte, 512> m_in_buffer{};
     std::span<const std::byte> m_pending_input{};
     bool m_done{false};
