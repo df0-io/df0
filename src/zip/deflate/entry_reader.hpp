@@ -10,6 +10,7 @@
 #ifndef DF0_ZIP_DEFLATE_ENTRY_READER_HPP
 #define DF0_ZIP_DEFLATE_ENTRY_READER_HPP
 
+#include "../byte_order.hpp"
 #include "../concepts/zip_source.hpp"
 #include "../crc32.hpp"
 #include "../entry_info.hpp"
@@ -123,6 +124,11 @@ public:
      * surfaced as `step_result::error` with
      * `stream_error::invalid_data`.
      *
+     * @note @p dest must not be empty. If @p dest is empty, the call is a
+     *       contract violation and the returned status is unspecified.
+     *       Callers should always provide a non-empty destination when they
+     *       expect data.
+     *
      * @return A `read_result` carrying status, data, and error category.
      */
     df0::stream::read_result read_some(std::span<std::byte> dest)
@@ -199,14 +205,14 @@ private:
             errors::uninterpretable_data{});
 
         DF0_THROW_IF(
-            native::inlined::detail::read_u32_le(lfh.data()) != native::inlined::detail::lfh_signature,
+            read_u32_le(lfh.data()) != native::inlined::detail::lfh_signature,
             "ZIP deflate entry_reader: bad local file header signature",
             errors::uninterpretable_data{});
 
         const std::uint16_t fname_len =
-            native::inlined::detail::read_u16_le(lfh.data() + 26);
+            read_u16_le(lfh.data() + 26);
         const std::uint16_t extra_len =
-            native::inlined::detail::read_u16_le(lfh.data() + 28);
+            read_u16_le(lfh.data() + 28);
 
         return info.local_header_offset + 30 + fname_len + extra_len;
     }

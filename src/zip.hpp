@@ -11,6 +11,7 @@
 #define DF0_ZIP_HPP
 
 // IWYU pragma: begin_exports
+#include "zip/byte_order.hpp"
 #include "zip/concepts/zip_source.hpp"
 #include "zip/span_source.hpp"
 #include "zip/entry_info.hpp"

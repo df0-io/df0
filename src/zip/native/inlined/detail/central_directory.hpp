@@ -10,54 +10,23 @@
 #ifndef DF0_ZIP_NATIVE_INLINED_DETAIL_CENTRAL_DIRECTORY_HPP
 #define DF0_ZIP_NATIVE_INLINED_DETAIL_CENTRAL_DIRECTORY_HPP
 
+#include "../../../byte_order.hpp"
 #include "../../../entry_info.hpp"
 #include "../../../../error_tags.h"
 #include "../../../../throw_if.h"
 
-#include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <span>
 #include <string_view>
 
 namespace df0::zip::native::inlined::detail
 {
 
-inline std::uint16_t byteswap_u16(std::uint16_t v) noexcept
-{
-    return static_cast<std::uint16_t>((v << 8) | (v >> 8));
-}
-
-inline std::uint32_t byteswap_u32(std::uint32_t v) noexcept
-{
-    return ((v & 0x000000FFu) << 24) |
-           ((v & 0x0000FF00u) << 8)  |
-           ((v & 0x00FF0000u) >> 8)  |
-           ((v & 0xFF000000u) >> 24);
-}
-
-inline std::uint16_t read_u16_le(const std::byte* p) noexcept
-{
-    std::uint16_t v = 0;
-    std::memcpy(&v, p, sizeof(v));
-
-    if constexpr (std::endian::native == std::endian::big)
-        v = byteswap_u16(v);
-
-    return v;
-}
-
-inline std::uint32_t read_u32_le(const std::byte* p) noexcept
-{
-    std::uint32_t v = 0;
-    std::memcpy(&v, p, sizeof(v));
-
-    if constexpr (std::endian::native == std::endian::big)
-        v = byteswap_u32(v);
-
-    return v;
-}
+using ::df0::zip::byteswap_u16;
+using ::df0::zip::byteswap_u32;
+using ::df0::zip::read_u16_le;
+using ::df0::zip::read_u32_le;
 
 inline constexpr std::uint32_t eocd_signature = 0x06054b50u;
 inline constexpr std::uint32_t cdd_signature  = 0x02014b50u;

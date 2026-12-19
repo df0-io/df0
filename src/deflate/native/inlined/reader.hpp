@@ -69,6 +69,11 @@ public:
     /**
      * @brief Reads up to @p dest.size() decompressed bytes into @p dest.
      *
+     * @note @p dest must not be empty. If @p dest is empty, the call is a
+     *       contract violation and the returned status is unspecified.
+     *       Callers should always provide a non-empty destination when they
+     *       expect data.
+     *
      * @return A `read_result` carrying status, data, and error category.
      *         `read_result::status` distinguishes progress, EOF,
      *         need_input, and error.

@@ -8,6 +8,7 @@
 /**************************************************************************/
 
 #include "zip/archive.hpp"
+#include "zip/byte_order.hpp"
 #include "zip/entry_info.hpp"
 #include "zip/reader.hpp"
 #include "zip/span_source.hpp"
@@ -65,12 +66,7 @@ std::uint32_t central_directory_offset(const std::vector<std::byte>& zip)
 {
     // EOCD is the final 22 bytes.
     const std::size_t eocd_pos = zip.size() - 22;
-    const std::byte* p = zip.data() + eocd_pos + 16;
-
-    return static_cast<std::uint32_t>(p[0]) |
-           (static_cast<std::uint32_t>(p[1]) << 8) |
-           (static_cast<std::uint32_t>(p[2]) << 16) |
-           (static_cast<std::uint32_t>(p[3]) << 24);
+    return zip::read_u32_le(zip.data() + eocd_pos + 16);
 }
 
 void append_string(std::vector<std::byte>& v, std::string_view s)
