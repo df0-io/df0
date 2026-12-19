@@ -21,6 +21,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <span>
 #include <string>
 #include <string_view>
@@ -43,6 +44,32 @@ void append_u32(std::vector<std::byte>& v, std::uint32_t val)
     v.push_back(std::byte{static_cast<std::uint8_t>((val >> 8) & 0xFFu)});
     v.push_back(std::byte{static_cast<std::uint8_t>((val >> 16) & 0xFFu)});
     v.push_back(std::byte{static_cast<std::uint8_t>((val >> 24) & 0xFFu)});
+}
+
+void set_u16(std::vector<std::byte>& v, std::size_t pos, std::uint16_t val)
+{
+    v[pos] = std::byte{static_cast<std::uint8_t>(val & 0xFFu)};
+    v[pos + 1] = std::byte{static_cast<std::uint8_t>((val >> 8) & 0xFFu)};
+}
+
+void set_u32(std::vector<std::byte>& v, std::size_t pos, std::uint32_t val)
+{
+    v[pos] = std::byte{static_cast<std::uint8_t>(val & 0xFFu)};
+    v[pos + 1] = std::byte{static_cast<std::uint8_t>((val >> 8) & 0xFFu)};
+    v[pos + 2] = std::byte{static_cast<std::uint8_t>((val >> 16) & 0xFFu)};
+    v[pos + 3] = std::byte{static_cast<std::uint8_t>((val >> 24) & 0xFFu)};
+}
+
+std::uint32_t central_directory_offset(const std::vector<std::byte>& zip)
+{
+    // EOCD is the final 22 bytes.
+    const std::size_t eocd_pos = zip.size() - 22;
+    std::uint32_t cd_offset = 0;
+    std::memcpy(
+        &cd_offset,
+        zip.data() + eocd_pos + 16,
+        sizeof(cd_offset));
+    return cd_offset;
 }
 
 void append_string(std::vector<std::byte>& v, std::string_view s)
@@ -276,6 +303,246 @@ TEST(ZipArchive, OpensFixtureAndEnumeratesEntries)
                         res.data.size()),
             "hello");
     }
+}
+
+TEST(ZipArchive, StoreEntryReaderRejectsSizeMismatch)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+    arch.open();
+
+    zip::entry_info store_info{};
+    bool found = false;
+
+    auto entries = arch.entries();
+    for (;;)
+    {
+        auto r = entries.next([&](const zip::entry_info& info)
+        {
+            if (info.file_name == "store.txt")
+            {
+                store_info = info;
+                found = true;
+            }
+        });
+
+        if (r == df0::stream::step_result::done)
+            break;
+        if (r == df0::stream::step_result::error)
+            FAIL() << "ZIP directory cursor reported an error";
+    }
+
+    ASSERT_TRUE(found);
+
+    store_info.compressed_size = 1;
+    store_info.uncompressed_size = 2;
+
+    EXPECT_THROW(
+        zip::store::entry_reader<zip::span_source>{source, store_info},
+        df0::errors::base);
+}
+
+TEST(ZipArchive, StoreEntryReaderRejectsEncryptedEntry)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+    arch.open();
+
+    zip::entry_info store_info{};
+    bool found = false;
+
+    auto entries = arch.entries();
+    for (;;)
+    {
+        auto r = entries.next([&](const zip::entry_info& info)
+        {
+            if (info.file_name == "store.txt")
+            {
+                store_info = info;
+                found = true;
+            }
+        });
+
+        if (r == df0::stream::step_result::done)
+            break;
+        if (r == df0::stream::step_result::error)
+            FAIL() << "ZIP directory cursor reported an error";
+    }
+
+    ASSERT_TRUE(found);
+    store_info.is_encrypted = true;
+
+    EXPECT_THROW(
+        zip::store::entry_reader<zip::span_source>{source, store_info},
+        df0::errors::base);
+}
+
+TEST(ZipArchive, DeflateEntryReaderRejectsEncryptedEntry)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+    arch.open();
+
+    zip::entry_info deflate_info{};
+    bool found = false;
+
+    auto entries = arch.entries();
+    for (;;)
+    {
+        auto r = entries.next([&](const zip::entry_info& info)
+        {
+            if (info.file_name == "deflate.txt")
+            {
+                deflate_info = info;
+                found = true;
+            }
+        });
+
+        if (r == df0::stream::step_result::done)
+            break;
+        if (r == df0::stream::step_result::error)
+            FAIL() << "ZIP directory cursor reported an error";
+    }
+
+    ASSERT_TRUE(found);
+    deflate_info.is_encrypted = true;
+
+    ::df0::deflate::decoder decoder;
+
+    EXPECT_THROW(
+        (zip::deflate::entry_reader<
+            zip::span_source,
+            ::df0::deflate::decoder>{source, deflate_info, decoder}),
+        df0::errors::base);
+}
+
+TEST(ZipArchive, StoreEntryReaderRejectsCrcMismatch)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+    arch.open();
+
+    zip::entry_info store_info{};
+    bool found = false;
+
+    auto entries = arch.entries();
+    for (;;)
+    {
+        auto r = entries.next([&](const zip::entry_info& info)
+        {
+            if (info.file_name == "store.txt")
+            {
+                store_info = info;
+                found = true;
+            }
+        });
+
+        if (r == df0::stream::step_result::done)
+            break;
+        if (r == df0::stream::step_result::error)
+            FAIL() << "ZIP directory cursor reported an error";
+    }
+
+    ASSERT_TRUE(found);
+
+    // Store entry payload starts after local header 30 bytes + name length 9 bytes.
+    zip[39] = std::byte{'X'};
+
+    zip::store::entry_reader<zip::span_source> reader{source, store_info};
+    std::array<std::byte, 64> buf{};
+
+    auto first = reader.read_some(std::span<std::byte>{buf});
+    ASSERT_EQ(first.status, df0::stream::step_result::progress);
+    ASSERT_EQ(first.data.size(), 5u);
+
+    auto final = reader.read_some(std::span<std::byte>{buf});
+    ASSERT_EQ(final.status, df0::stream::step_result::error);
+    EXPECT_EQ(final.error, df0::stream::stream_error::invalid_data);
+}
+
+TEST(ZipArchive, DeflateEntryReaderRejectsCrcMismatch)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+    arch.open();
+
+    zip::entry_info deflate_info{};
+    bool found = false;
+
+    auto entries = arch.entries();
+    for (;;)
+    {
+        auto r = entries.next([&](const zip::entry_info& info)
+        {
+            if (info.file_name == "deflate.txt")
+            {
+                deflate_info = info;
+                found = true;
+            }
+        });
+
+        if (r == df0::stream::step_result::done)
+            break;
+        if (r == df0::stream::step_result::error)
+            FAIL() << "ZIP directory cursor reported an error";
+    }
+
+    ASSERT_TRUE(found);
+
+    deflate_info.crc32 = 0xDEADBEEFu;
+
+    ::df0::deflate::decoder decoder;
+    zip::deflate::entry_reader<
+        zip::span_source,
+        ::df0::deflate::decoder> reader{source, deflate_info, decoder};
+
+    std::array<std::byte, 64> buf{};
+    df0::stream::read_result res;
+
+    for (;;)
+    {
+        res = reader.read_some(std::span<std::byte>{buf});
+        if (res.status != df0::stream::step_result::progress)
+            break;
+    }
+
+    ASSERT_EQ(res.status, df0::stream::step_result::error);
+    EXPECT_EQ(res.error, df0::stream::stream_error::invalid_data);
+}
+
+TEST(ZipArchive, ArchiveRejectsSplitMultiDisk)
+{
+    auto zip = build_test_archive();
+
+    // EOCD offset is zip.size() - 22.
+    const std::size_t eocd_pos = zip.size() - 22;
+    set_u16(zip, eocd_pos + 4, 1); // disk number
+    set_u16(zip, eocd_pos + 6, 1); // CD disk number
+
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+
+    EXPECT_THROW(arch.open(), df0::errors::base);
+}
+
+TEST(ZipArchive, ArchiveRejectsZip64EntrySentinel)
+{
+    auto zip = build_test_archive();
+
+    const std::uint32_t cd_offset = central_directory_offset(zip);
+
+    // Patch first central-directory entry's compressed size to ZIP64 sentinel.
+    set_u32(zip, cd_offset + 20, 0xFFFFFFFFu);
+
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+
+    EXPECT_THROW(arch.open(), df0::errors::base);
 }
 
 TEST(ZipArchive, EmptyInputThrowsDf0Error)
