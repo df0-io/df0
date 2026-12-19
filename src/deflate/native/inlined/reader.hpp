@@ -87,11 +87,15 @@ public:
             return {.status = df0::stream::step_result::progress};
 
         std::size_t out_pos = 0;
+        bool need_more_input = false;
 
         while (out_pos < dest.size())
         {
-            if (!m_input_finished && m_pending_input.size() < m_in_buffer.size())
+            if (!m_input_finished &&
+                (m_pending_input.empty() || need_more_input))
             {
+                need_more_input = false;
+
                 const std::size_t pending_len = m_pending_input.size();
 
                 if (pending_len > 0 &&
@@ -105,14 +109,12 @@ public:
 
                 m_pending_input = std::span<const std::byte>{
                     m_in_buffer.data(),
-                    pending_len
-                };
+                    pending_len};
 
                 auto src_res = m_source.read_some(
                     std::span<std::byte>{
                         m_in_buffer.data() + pending_len,
-                        m_in_buffer.size() - pending_len
-                    });
+                        m_in_buffer.size() - pending_len});
 
                 if (src_res.status == df0::stream::step_result::done)
                 {
@@ -126,21 +128,23 @@ public:
                 }
                 else if (src_res.status == df0::stream::step_result::need_input)
                 {
+                    // No output has been produced yet. Let the caller
+                    // resume after more input becomes available.
                     break;
                 }
                 else if (src_res.status == df0::stream::step_result::progress)
                 {
                     const std::size_t added = src_res.data.size();
 
-                    if (added > m_in_buffer.size() - pending_len)
+                    if (added == 0 ||
+                        added > m_in_buffer.size() - pending_len)
                     {
                         m_error = true;
                         m_error_kind = df0::stream::stream_error::invalid_data;
                         break;
                     }
 
-                    if (added > 0 &&
-                        src_res.data.data() != m_in_buffer.data() + pending_len)
+                    if (src_res.data.data() != m_in_buffer.data() + pending_len)
                     {
                         std::memcpy(
                             m_in_buffer.data() + pending_len,
@@ -150,12 +154,12 @@ public:
 
                     m_pending_input = std::span<const std::byte>{
                         m_in_buffer.data(),
-                        pending_len + added
-                    };
+                        pending_len + added};
                 }
             }
 
-            const bool finish_now = m_input_finished;
+            const bool finish_now =
+                m_input_finished && m_pending_input.empty();
 
             auto res = m_backend->pump(
                 m_pending_input,
@@ -178,6 +182,13 @@ public:
                 break;
             }
 
+            if (out_pos > 0)
+            {
+                return {
+                    .status = df0::stream::step_result::progress,
+                    .data = dest.subspan(0, out_pos)};
+            }
+
             if (res.input_consumed == 0 && res.output_produced == 0)
             {
                 if (finish_now)
@@ -187,22 +198,19 @@ public:
                     break;
                 }
 
-                if (!m_pending_input.empty())
+                if (m_pending_input.size() == m_in_buffer.size())
                 {
-                    // If pending input completely fills the internal buffer and
-                    // the backend cannot make progress, this is malformed
-                    // DEFLATE.
-                    if (m_pending_input.size() == m_in_buffer.size())
-                    {
-                        m_error = true;
-                        m_error_kind = df0::stream::stream_error::invalid_data;
-                        break;
-                    }
-
-                    // Otherwise the top of the loop will compact and refill.
+                    m_error = true;
+                    m_error_kind = df0::stream::stream_error::invalid_data;
                     break;
                 }
+
+                need_more_input = true;
+                continue;
             }
+
+            // More input was consumed, but no output was produced yet.
+            // Continue pumping.
         }
 
         if (out_pos > 0)
