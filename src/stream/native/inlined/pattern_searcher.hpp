@@ -12,6 +12,8 @@
 
 #include "../../step_result.hpp"
 #include "../../read_result.hpp"
+#include "../../as_bytes.hpp"
+#include "../../concepts/byte_pattern.hpp"
 #include "../../../error_tags.h"
 #include "../../../throw_if.h"
 
@@ -26,23 +28,16 @@ namespace df0::stream::native::inlined
 {
 
 /**
- * @brief A single binary search pattern.
- */
-struct byte_pattern
-{
-    std::span<const std::byte> bytes;
-};
-
-/**
  * @brief Compile-time view over a homogeneous list of search patterns.
  *
  * The concrete @p pattern_type statically selects the conversion path
  * used to obtain byte spans:
  *
  *  - `std::string_view` for text literals.
- *  - `byte_pattern`     for binary patterns.
+ *  - `std::span<const std::byte>` for binary patterns.
  *
- * @tparam pattern_type Pattern element type.
+ * @tparam pattern_type Pattern element type, satisfying
+ *         `df0::stream::concepts::byte_pattern`.
  */
 template<typename pattern_type>
 struct pattern_view
@@ -77,7 +72,7 @@ struct pattern_view
  */
 template<
     typename source_type,
-    typename pattern_type,
+    concepts::byte_pattern pattern_type,
     std::size_t max_pattern_size = 128>
 class pattern_searcher
 {
@@ -237,15 +232,13 @@ private:
     static constexpr std::span<const std::byte> to_bytes(
         std::string_view sv) noexcept
     {
-        return std::span<const std::byte>{
-            reinterpret_cast<const std::byte*>(sv.data()),
-            sv.size()};
+        return ::df0::stream::as_bytes(sv);
     }
 
     static constexpr std::span<const std::byte> to_bytes(
-        const byte_pattern& bp) noexcept
+        std::span<const std::byte> bytes) noexcept
     {
-        return bp.bytes;
+        return bytes;
     }
 
     void validate_pattern(std::span<const std::byte> pat) const
@@ -288,7 +281,7 @@ private:
  */
 template<
     typename source_type,
-    typename pattern_type,
+    concepts::byte_pattern pattern_type,
     std::size_t max_pattern_size = 128>
 pattern_searcher(source_type&, pattern_view<pattern_type>)
     -> pattern_searcher<source_type, pattern_type, max_pattern_size>;

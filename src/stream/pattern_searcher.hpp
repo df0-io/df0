@@ -10,19 +10,14 @@
 #ifndef DF0_STREAM_PATTERN_SEARCHER_HPP
 #define DF0_STREAM_PATTERN_SEARCHER_HPP
 
+#include "as_bytes.hpp"
+#include "concepts/byte_pattern.hpp"
 #include "native/inlined/pattern_searcher.hpp"
 
 #include <cstddef>
 
 namespace df0::stream
 {
-
-/**
- * @brief A single binary search pattern.
- *
- * Alias of `df0::stream::native::inlined::byte_pattern`.
- */
-using byte_pattern = native::inlined::byte_pattern;
 
 /**
  * @brief Public alias for the DF-0 compile-time pattern view.
