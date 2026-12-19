@@ -22,6 +22,7 @@ add_executable(df0_tests
 	iconv_wrapper_tests.cpp
 	charset_converter_tests.cpp
 	zip_reader_tests.cpp
+	stream_tests.cpp
 	odr_smoke_test.cpp
 	odr_smoke_test_b.cpp
 	type_id_tests.cpp
