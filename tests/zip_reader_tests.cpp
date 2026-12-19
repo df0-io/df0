@@ -397,7 +397,7 @@ TEST(ZipArchive, StoreEntryReaderRejectsSizeMismatch)
     store_info.uncompressed_size = 2;
 
     EXPECT_THROW(
-        zip::store::entry_reader<zip::span_source>{source, store_info},
+        (zip::store::entry_reader<zip::span_source>{source, store_info}),
         df0::errors::base);
 }
 
@@ -433,7 +433,7 @@ TEST(ZipArchive, StoreEntryReaderRejectsEncryptedEntry)
     store_info.is_encrypted = true;
 
     EXPECT_THROW(
-        zip::store::entry_reader<zip::span_source>{source, store_info},
+        (zip::store::entry_reader<zip::span_source>{source, store_info}),
         df0::errors::base);
 }
 
