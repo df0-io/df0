@@ -26,6 +26,14 @@
 
 **The Why:** Architecture guidelines are the stable, long-lived contract. Bug lists and portability notes become stale, duplicate ordinary coding standards, and obscure the physical and structural policies the document exists to define.
 
+### [RULES-SCOPE-DOCUMENTATION]
+
+**The Rule:** Architectural guidelines must not publish concrete implementation defaults such as buffer sizes, maximum pattern lengths, default capacities, template-argument default values, or specific numerical thresholds unless those numbers are mandated physical limits or global invariants.
+
+A component's concrete defaults are part of that component's public API contract. They must be documented inline in the component header with Doxygen and, where relevant, enforced with `static_assert`, a typed error, or both.
+
+**The Why:** Concrete values change as profiling data improves and as a component's contract is refined. If they live in the architectural document, the document becomes stale and forces cross-cutting edits for a local optimization. Keeping them in Doxygen preserves the stability of the architectural rules while keeping the exact behavior of each component discoverable at the point of use.
+
 ### [RULES-SNIPPETS-DISTINCTION]
 
 **The Rule:** Code snippets within these guidelines contain two distinct categories of code: **Core Infrastructure** and **Domain Examples**.
