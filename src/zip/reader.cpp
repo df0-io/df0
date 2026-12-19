@@ -171,6 +171,7 @@ struct reader::impl
     static entry_info to_entry_info(const cached_entry& e)
     {
         entry_info info{};
+        info.file_name = std::string_view{e.file_name};
         info.compression_method = e.compression_method;
         info.crc32 = e.crc32;
         info.compressed_size = e.compressed_size;

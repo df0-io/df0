@@ -141,41 +141,57 @@ void detect(data_source& data)
         }
         else if (has_mimetype)
         {
+            auto read_mimetype_prefix =
+                [&](auto& reader)
+                {
+                    std::size_t total = 0;
+
+                    while (total < mimetype_buffer.size())
+                    {
+                        auto res = reader.read_some(
+                            std::span<std::byte>{
+                                mimetype_buffer.data() + total,
+                                mimetype_buffer.size() - total});
+
+                        if (res.status == df0::stream::step_result::progress &&
+                            !res.data.empty())
+                        {
+                            if (res.data.data() != mimetype_buffer.data() + total)
+                                std::memcpy(
+                                    mimetype_buffer.data() + total,
+                                    res.data.data(),
+                                    res.data.size());
+
+                            total += res.data.size();
+                            continue;
+                        }
+
+                        break;
+                    }
+
+                    if (total > 0)
+                        mimetype_size = total;
+
+                    return total > 0;
+                };
+
             bool read_ok = false;
 
             if (zip::is_stored(mimetype_info))
             {
                 zip::store::entry_reader<zip::span_source> reader{
                     source, mimetype_info};
-                auto chunk = reader.read_some(
-                    std::span<std::byte>{mimetype_buffer}).data;
-                if (!chunk.empty())
-                {
-                    if (chunk.data() != mimetype_buffer.data())
-                        std::memcpy(mimetype_buffer.data(),
-                                    chunk.data(),
-                                    chunk.size());
-                    mimetype_size = chunk.size();
-                    read_ok = true;
-                }
+                read_ok = read_mimetype_prefix(reader);
             }
             else if (zip::is_deflated(mimetype_info))
             {
                 ::df0::deflate::decoder decoder;
+
                 zip::deflate::entry_reader<
                     zip::span_source, ::df0::deflate::decoder> reader{
                     source, mimetype_info, decoder};
-                auto chunk = reader.read_some(
-                    std::span<std::byte>{mimetype_buffer}).data;
-                if (!chunk.empty())
-                {
-                    if (chunk.data() != mimetype_buffer.data())
-                        std::memcpy(mimetype_buffer.data(),
-                                    chunk.data(),
-                                    chunk.size());
-                    mimetype_size = chunk.size();
-                    read_ok = true;
-                }
+
+                read_ok = read_mimetype_prefix(reader);
             }
 
             if (read_ok)

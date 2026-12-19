@@ -82,61 +82,77 @@ public:
             if (tail_start + (i - 22) + 22 + comment_len != total)
                 continue;
 
-            // Reject split/multi-disk archives; DF-0 ZIP primitive supports only
-            // single-disk archives for now.
+            const std::uint16_t entries_this_disk = detail::read_u16_le(eocd + 8);
+            const std::uint16_t total_entries      = detail::read_u16_le(eocd + 10);
+            const std::uint32_t cd_size            = detail::read_u32_le(eocd + 12);
+            const std::uint32_t cd_offset          = detail::read_u32_le(eocd + 16);
+
+            const std::uint64_t eocd_offset =
+                tail_start + static_cast<std::uint64_t>(i - 22);
+
+            // Structural directory bounds first.
+            if (cd_offset + static_cast<std::uint64_t>(cd_size) != eocd_offset)
+                continue;
+
+            // ZIP64 is not yet supported.
+            DF0_THROW_IF(
+                cd_size == 0xFFFFFFFFu ||
+                cd_offset == 0xFFFFFFFFu,
+                "ZIP archive: ZIP64 is not supported",
+                errors::uninterpretable_data{});
+
+            // Single-disk archive consistency.
             DF0_THROW_IF(
                 detail::read_u16_le(eocd + 4) != 0 ||
                 detail::read_u16_le(eocd + 6) != 0,
                 "ZIP archive: split/multi-disk archives are not supported",
                 errors::uninterpretable_data{});
 
-            m_entry_count = detail::read_u16_le(eocd + 10);
-            m_central_dir_size = detail::read_u32_le(eocd + 12);
-            m_central_dir_offset = detail::read_u32_le(eocd + 16);
-
-            const std::uint64_t eocd_offset =
-                tail_start + static_cast<std::uint64_t>(i - 22);
-
-            if (m_central_dir_offset + m_central_dir_size != eocd_offset)
-                continue;
-
-            // ZIP64 is not yet supported in this primitive.
-            DF0_THROW_IF (m_entry_count == 0xFFFF ||
-                m_central_dir_size == 0xFFFFFFFFu ||
-                m_central_dir_offset == 0xFFFFFFFFu,
-                "ZIP archive: ZIP64 is not supported",
+            DF0_THROW_IF(
+                entries_this_disk != total_entries,
+                "ZIP archive: entries-on-this-disk and total entries differ",
                 errors::uninterpretable_data{});
 
-            // Validate that the central directory is fully present and
-            // contains the declared number of complete records before
-            // accepting the archive.
-            const std::uint64_t cd_end = m_central_dir_offset + m_central_dir_size;
+            const std::uint64_t cd_end =
+                static_cast<std::uint64_t>(cd_offset) + cd_size;
+
             DF0_THROW_IF(
                 cd_end > total,
                 "ZIP archive: central directory extends past end of source",
                 errors::uninterpretable_data{});
 
             auto cd = m_source.read(
-                m_central_dir_offset,
-                static_cast<std::size_t>(m_central_dir_size));
+                cd_offset,
+                static_cast<std::size_t>(cd_size));
 
             DF0_THROW_IF(
-                cd.size() != static_cast<std::size_t>(m_central_dir_size),
+                cd.size() != static_cast<std::size_t>(cd_size),
                 "ZIP archive: source returned short central directory",
                 errors::uninterpretable_data{});
 
+            std::size_t check_pos = 0;
+
+            for (std::uint32_t idx = 0; idx < total_entries; ++idx)
             {
-                std::size_t check_pos = 0;
                 entry_info tmp{};
-                for (std::uint32_t idx = 0; idx < m_entry_count; ++idx)
-                {
-                    if (!detail::parse_entry_record(cd, check_pos, tmp))
-                        throw DF0_MAKE_ERROR(
-                            "ZIP archive: truncated or malformed central directory",
-                            errors::uninterpretable_data{});
-                }
+
+                if (!detail::parse_entry_record(cd, check_pos, tmp))
+                    throw DF0_MAKE_ERROR(
+                        "ZIP archive: truncated or malformed central directory",
+                        errors::uninterpretable_data{});
             }
 
+            // Reject unsupported trailing records, including digital-signature
+            // records, until explicitly supported.
+            DF0_THROW_IF(
+                check_pos != cd.size(),
+                "ZIP archive: unsupported central-directory trailing data",
+                errors::uninterpretable_data{});
+
+            // Commit only after full validation succeeds.
+            m_entry_count = total_entries;
+            m_central_dir_size = cd_size;
+            m_central_dir_offset = cd_offset;
             m_opened = true;
             return;
         }

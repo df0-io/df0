@@ -26,6 +26,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace df0::zip::deflate
 {
@@ -214,6 +215,25 @@ private:
         const std::uint16_t extra_len =
             read_u16_le(lfh.data() + 28);
 
+        if (!info.file_name.empty())
+        {
+            auto local_name = source.read(
+                info.local_header_offset + 30,
+                fname_len);
+
+            DF0_THROW_IF(
+                local_name.size() < fname_len,
+                "ZIP deflate entry_reader: truncated local file name",
+                errors::uninterpretable_data{});
+
+            DF0_THROW_IF(
+                std::string_view{
+                    reinterpret_cast<const char*>(local_name.data()),
+                    fname_len} != info.file_name,
+                "ZIP deflate entry_reader: local and central directory names differ",
+                errors::uninterpretable_data{});
+        }
+
         return info.local_header_offset + 30 + fname_len + extra_len;
     }
 
@@ -221,6 +241,17 @@ private:
         source_type& source, const entry_info& info, decoder_type& decoder)
     {
         const std::uint64_t offset = compute_payload_offset(source, info);
+
+        DF0_THROW_IF(
+            offset > source.size(),
+            "ZIP deflate entry_reader: local header extends past end of source",
+            errors::uninterpretable_data{});
+
+        DF0_THROW_IF(
+            offset + info.compressed_size > source.size(),
+            "ZIP deflate entry_reader: payload extends past end of source",
+            errors::uninterpretable_data{});
+
         detail::range_source<source_type> cs{source, offset, info.compressed_size};
         return inner_reader_t{std::move(cs), decoder};
     }
