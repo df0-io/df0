@@ -36,6 +36,18 @@ namespace df0::zip::native::inlined
  * @note The archive itself performs no heap allocation and holds no
  *       internal read buffers. All byte movement is delegated to the
  *       caller-owned @p source and to `df0::deflate::decoder`.
+ *
+ * @note The current native ZIP archive deliberately rejects:
+ *       - ZIP64 archives,
+ *       - split/multi-disk archives,
+ *       - central-directory digital-signature records,
+ *       - archives whose trailing comment contains a self-consistent
+ *         EOCD-like record that would otherwise hide the real central
+ *         directory.
+ *
+ *       These are unsupported until the corresponding APPNOTE structures
+ *       are explicitly parsed; they fail with a typed DF-0 error rather
+ *       than being partially accepted.
  */
 template<concepts::zip_source source_type>
 class archive

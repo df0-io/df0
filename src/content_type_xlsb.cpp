@@ -42,11 +42,11 @@ void detect(data_source& data)
 
     // STEP 2: Deep Inspection Fallback
     // Parse the ZIP Central Directory at the end of the file if the heuristic failed.
-    zip::span_source source{data.span()};
-    zip::archive<zip::span_source> zip_archive{source};
-
     try
     {
+        zip::span_source source{data.span()};
+        zip::archive<zip::span_source> zip_archive{source};
+
         zip_archive.open();
 
         bool found = false;

@@ -58,6 +58,17 @@ public:
     template<typename receiver_type>
     df0::stream::step_result next(receiver_type&& receiver)
     {
+        if (m_in_next)
+            return df0::stream::step_result::error;
+
+        m_in_next = true;
+
+        struct reset_flag
+        {
+            bool& flag;
+            ~reset_flag() { flag = false; }
+        } reset{m_in_next};
+
         if (m_index >= m_entry_count)
             return df0::stream::step_result::done;
 
@@ -120,6 +131,7 @@ private:
     std::uint64_t m_position{0};
     std::uint32_t m_index{0};
     std::uint32_t m_entry_count{0};
+    bool m_in_next{false};
 };
 
 } // namespace df0::zip::native::inlined

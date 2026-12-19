@@ -58,11 +58,11 @@ void detect(data_source& data)
             return;
     }
 
-    zip::span_source source{data.span()};
-    zip::archive<zip::span_source> archive{source};
-
     try
     {
+        zip::span_source source{data.span()};
+        zip::archive<zip::span_source> archive{source};
+
         archive.open();
 
         bool has_presentation_apxl = false;
@@ -149,6 +149,8 @@ void detect(data_source& data)
             }
         };
 
+        bool search_succeeded = false;
+
         if (zip::is_stored(*main_info))
         {
             zip::store::entry_reader<zip::span_source> reader{
@@ -158,11 +160,17 @@ void detect(data_source& data)
                 reader,
                 stream::pattern_view{std::span<const std::string_view>{patterns}}};
 
-            while (!state.done())
+            for (;;)
             {
                 auto r = searcher.next(handle_match);
-                if (r != df0::stream::step_result::progress)
-                    break;
+
+                if (r == df0::stream::step_result::progress)
+                    continue;
+
+                if (r == df0::stream::step_result::done)
+                    search_succeeded = true;
+
+                break;
             }
         }
         else if (zip::is_deflated(*main_info))
@@ -176,17 +184,26 @@ void detect(data_source& data)
                 reader,
                 stream::pattern_view{std::span<const std::string_view>{patterns}}};
 
-            while (!state.done())
+            for (;;)
             {
                 auto r = searcher.next(handle_match);
-                if (r != df0::stream::step_result::progress)
-                    break;
+
+                if (r == df0::stream::step_result::progress)
+                    continue;
+
+                if (r == df0::stream::step_result::done)
+                    search_succeeded = true;
+
+                break;
             }
         }
         else
         {
             return;
         }
+
+        if (!search_succeeded)
+            return;
 
         if (state.pages)
         {

@@ -59,11 +59,11 @@ void detect(data_source& data)
     // STEP 2: Deep Inspection Fallback
     // If the identifying files were not in the first 4KB (e.g., the ZIP was packed in a non-standard order),
     // we prioritize quality over speed and parse the actual ZIP Central Directory.
-    zip::span_source source{data.span()};
-    zip::archive<zip::span_source> zip_archive{source};
-
     try
     {
+        zip::span_source source{data.span()};
+        zip::archive<zip::span_source> zip_archive{source};
+
         zip_archive.open();
 
         bool is_docx = false;
