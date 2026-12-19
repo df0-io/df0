@@ -30,7 +30,7 @@ namespace df0::deflate::native::inlined
  * raw `pump` contract) behind the standard unseekable-stream-source
  * interface from `[API-STREAM-SOURCE-TAXONOMY]`:
  *
- *     std::span<const std::byte> read_some(std::span<std::byte> dest);
+ *     df0::stream::read_result read_some(std::span<std::byte> dest);
  *
  * @tparam compressed_source_type A stream source exposing `read_some()` over
  *         the compressed bytes. May return either a view into its own

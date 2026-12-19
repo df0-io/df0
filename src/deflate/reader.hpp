@@ -21,7 +21,7 @@ namespace df0::deflate
  * Wraps a `deflate::concepts::decoder` backend behind the standard
  * unseekable-stream-source interface from `[API-STREAM-SOURCE-TAXONOMY]`:
  *
- *     std::span<const std::byte> read_some(std::span<std::byte> dest);
+ *     df0::stream::read_result read_some(std::span<std::byte> dest);
  *
  * @tparam CompressedSource Stream source over the compressed bytes.
  * @tparam Decoder          A `deflate::concepts::decoder` backend.
