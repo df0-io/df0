@@ -327,6 +327,8 @@ TEST(ZipArchive, OpensFixtureAndEnumeratesEntries)
 
     ASSERT_TRUE(have_store);
     ASSERT_TRUE(have_deflate);
+    store_info.file_name = {};
+    deflate_info.file_name = {};
     EXPECT_EQ(store_info.compression_method, 0);
     EXPECT_EQ(deflate_info.compression_method, 8);
     EXPECT_EQ(store_info.uncompressed_size, 5u);
@@ -395,6 +397,7 @@ TEST(ZipArchive, StoreEntryReaderRejectsSizeMismatch)
 
     ASSERT_TRUE(found);
 
+    store_info.file_name = {};
     store_info.compressed_size = 1;
     store_info.uncompressed_size = 2;
 
@@ -432,6 +435,7 @@ TEST(ZipArchive, StoreEntryReaderRejectsEncryptedEntry)
     }
 
     ASSERT_TRUE(found);
+    store_info.file_name = {};
     store_info.is_encrypted = true;
 
     EXPECT_THROW(
@@ -468,6 +472,7 @@ TEST(ZipArchive, DeflateEntryReaderRejectsEncryptedEntry)
     }
 
     ASSERT_TRUE(found);
+    deflate_info.file_name = {};
     deflate_info.is_encrypted = true;
 
     ::df0::deflate::decoder decoder;
@@ -508,6 +513,8 @@ TEST(ZipArchive, StoreEntryReaderRejectsCrcMismatch)
     }
 
     ASSERT_TRUE(found);
+
+    store_info.file_name = {};
 
     // Store entry payload starts after local header 30 bytes + name length 9 bytes.
     zip[39] = std::byte{'X'};
@@ -554,6 +561,7 @@ TEST(ZipArchive, DeflateEntryReaderRejectsCrcMismatch)
 
     ASSERT_TRUE(found);
 
+    deflate_info.file_name = {};
     deflate_info.crc32 = 0xDEADBEEFu;
 
     ::df0::deflate::decoder decoder;
@@ -604,6 +612,8 @@ TEST(ZipArchive, DeflateEntryReaderRespectsSmallDestination)
     }
 
     ASSERT_TRUE(found);
+
+    deflate_info.file_name = {};
 
     ::df0::deflate::decoder decoder;
     zip::deflate::entry_reader<

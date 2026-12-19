@@ -85,11 +85,13 @@ void detect(data_source& data)
                 {
                     has_index_xml = true;
                     index_xml_info = info;
+                    index_xml_info.file_name = {};
                 }
                 else if (info.file_name == "index.apxl")
                 {
                     has_index_apxl = true;
                     index_apxl_info = info;
+                    index_apxl_info.file_name = {};
                 }
             });
 
