@@ -204,6 +204,64 @@ std::vector<std::byte> build_test_archive()
     return zip;
 }
 
+std::vector<std::byte> build_store_only_archive(std::string_view payload)
+{
+    const std::string name = "large.bin";
+    std::vector<std::byte> zip;
+
+    const std::uint32_t lfh = static_cast<std::uint32_t>(zip.size());
+    append_u32(zip, 0x04034b50u);
+    append_u16(zip, 20);
+    append_u16(zip, 0);
+    append_u16(zip, 0);   // STORE
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+
+    const std::uint32_t crc = 0; // tests below only check sizes/text
+    append_u32(zip, crc);
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+    append_u16(zip, static_cast<std::uint16_t>(name.size()));
+    append_u16(zip, 0);
+    append_string(zip, name);
+    append_string(zip, payload);
+
+    const std::uint32_t cd_offset = static_cast<std::uint32_t>(zip.size());
+
+    append_u32(zip, 0x02014b50u);
+    append_u16(zip, 20);
+    append_u16(zip, 20);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, crc);
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+    append_u16(zip, static_cast<std::uint16_t>(name.size()));
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, 0);
+    append_u32(zip, lfh);
+    append_string(zip, name);
+
+    const std::uint32_t cd_size =
+        static_cast<std::uint32_t>(zip.size()) - cd_offset;
+
+    append_u32(zip, 0x06054b50u);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 1);
+    append_u16(zip, 1);
+    append_u32(zip, cd_size);
+    append_u32(zip, cd_offset);
+    append_u16(zip, 0);
+
+    return zip;
+}
+
 } // namespace
 
 TEST(ZipReader, OpenInvalidArchiveThrowsDf0Error)
@@ -552,4 +610,59 @@ TEST(ZipArchive, EmptyInputThrowsDf0Error)
     zip::archive<zip::span_source> arch{source};
 
     EXPECT_THROW(arch.open(), df0::errors::base);
+}
+
+TEST(ZipReader, ReadIntoStoreLargerThanStackBuffer)
+{
+    std::string payload;
+    for (int i = 0; i < 2048; ++i)
+        payload.push_back(static_cast<char>('A' + (i % 26)));
+
+    auto bytes = build_store_only_archive(payload);
+    zip::reader reader{std::span<const std::byte>{bytes}};
+    ASSERT_NO_THROW(reader.open());
+
+    std::string result;
+    const bool ok = reader.read_into(
+        "large.bin",
+        [&](std::span<const std::byte> chunk)
+        {
+            result.append(
+                reinterpret_cast<const char*>(chunk.data()),
+                chunk.size());
+        });
+
+    ASSERT_TRUE(ok);
+    ASSERT_EQ(result.size(), payload.size());
+    EXPECT_EQ(result, payload);
+}
+
+TEST(ZipReader, ReadChunkFillOrEof)
+{
+    std::string payload = "0123456789ABCDEF"; // 16 bytes
+    auto bytes = build_store_only_archive(payload);
+    zip::reader reader{std::span<const std::byte>{bytes}};
+    ASSERT_NO_THROW(reader.open());
+
+    std::array<std::byte, 8> buf{};
+    std::size_t n = 0;
+
+    // First chunk: should fill all 8 bytes.
+    ASSERT_TRUE(reader.read_chunk("large.bin", buf, n));
+    ASSERT_EQ(n, 8u);
+
+    // Second chunk: remaining 8 bytes are available.
+    n = 0;
+    ASSERT_TRUE(reader.read_chunk("large.bin", buf, n));
+    ASSERT_EQ(n, 8u);
+
+    // Third chunk: EOF should return true with 0 bytes.
+    n = 0;
+    ASSERT_TRUE(reader.read_chunk("large.bin", buf, n));
+    ASSERT_EQ(n, 0u);
+
+    // A subsequent read of the same entry must restart from byte zero.
+    n = 0;
+    ASSERT_TRUE(reader.read_chunk("large.bin", buf, n));
+    ASSERT_EQ(n, 8u);
 }
