@@ -18,6 +18,13 @@ namespace df0::stream
 {
 
 /**
+ * @brief A single binary search pattern.
+ *
+ * Alias of `df0::stream::native::inlined::byte_pattern`.
+ */
+using byte_pattern = native::inlined::byte_pattern;
+
+/**
  * @brief Public alias for the DF-0 streaming multi-pattern searcher.
  *
  * See `df0::stream::native::inlined::pattern_searcher` for the full

@@ -26,6 +26,14 @@ namespace df0::stream::native::inlined
 {
 
 /**
+ * @brief A single binary search pattern.
+ */
+struct byte_pattern
+{
+    std::span<const std::byte> bytes;
+};
+
+/**
  * @brief Streaming multi-pattern searcher over a byte source.
  *
  * Concrete implementation of `[API-STREAM-SEARCH_CARRY]`: a bounded
@@ -72,23 +80,38 @@ public:
      * @throws df0 error via DF0_THROW_IF if any pattern is empty or
      *         longer than @p max_pattern_size.
      */
+    /**
+     * @brief Constructs the searcher over binary patterns.
+     *
+     * @param source   The byte source to scan.
+     * @param patterns Caller-owned binary patterns.
+     */
+    pattern_searcher(
+        source_type& source,
+        std::span<const byte_pattern> patterns)
+        : m_source{&source}
+        , m_byte_patterns{patterns}
+        , m_binary_patterns{true}
+    {
+        for (const auto& pat : m_byte_patterns)
+            validate_pattern(pat.bytes);
+    }
+
+    /**
+     * @brief Convenience constructor for ASCII/UTF-8 literal patterns.
+     *
+     * The strings are treated as byte sequences; NUL bytes are allowed
+     * and no NUL-termination semantics are assumed.
+     */
     pattern_searcher(
         source_type& source,
         std::span<const std::string_view> patterns)
         : m_source{&source}
-        , m_patterns{patterns}
+        , m_string_patterns{patterns}
+        , m_binary_patterns{false}
     {
-        for (const auto& pat : m_patterns)
-        {
-            DF0_THROW_IF(
-                pat.empty(),
-                "pattern_searcher: pattern must be non-empty",
-                errors::program_logic{});
-            DF0_THROW_IF(
-                pat.size() > max_pattern_size,
-                "pattern_searcher: pattern larger than max_pattern_size",
-                errors::program_logic{});
-        }
+        for (const auto& pat : m_string_patterns)
+            validate_pattern(as_bytes(pat));
     }
 
     /**
@@ -163,9 +186,12 @@ public:
 
             for (std::size_t pos = 0; pos < window_len; ++pos)
             {
-                for (std::size_t p = 0; p < m_patterns.size(); ++p)
+                const std::size_t count = pattern_count();
+
+                for (std::size_t p = 0; p < count; ++p)
                 {
-                    const auto pat = m_patterns[p];
+                    const auto pat = pattern_at(p);
+
                     if (pat.size() > window_len - pos)
                         continue;
 
@@ -207,8 +233,45 @@ private:
     static constexpr std::size_t carry_storage_size =
         carry_capacity > 0 ? carry_capacity : 1;
 
+    static constexpr std::span<const std::byte> as_bytes(
+        std::string_view sv) noexcept
+    {
+        return std::span<const std::byte>{
+            reinterpret_cast<const std::byte*>(sv.data()),
+            sv.size()};
+    }
+
+    void validate_pattern(std::span<const std::byte> pat) const
+    {
+        DF0_THROW_IF(
+            pat.empty(),
+            "pattern_searcher: pattern must be non-empty",
+            errors::program_logic{});
+
+        DF0_THROW_IF(
+            pat.size() > max_pattern_size,
+            "pattern_searcher: pattern larger than max_pattern_size",
+            errors::program_logic{});
+    }
+
+    std::size_t pattern_count() const noexcept
+    {
+        return m_binary_patterns
+            ? m_byte_patterns.size()
+            : m_string_patterns.size();
+    }
+
+    std::span<const std::byte> pattern_at(std::size_t index) const noexcept
+    {
+        return m_binary_patterns
+            ? m_byte_patterns[index].bytes
+            : as_bytes(m_string_patterns[index]);
+    }
+
     source_type* m_source;
-    std::span<const std::string_view> m_patterns;
+    std::span<const byte_pattern> m_byte_patterns{};
+    std::span<const std::string_view> m_string_patterns{};
+    bool m_binary_patterns{false};
     std::array<std::byte, carry_storage_size> m_carry{};
     std::size_t m_carry_len{0};
     std::uint64_t m_stream_pos{0};
