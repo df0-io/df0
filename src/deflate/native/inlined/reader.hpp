@@ -191,14 +191,9 @@ public:
 
             if (res.input_consumed == 0 && res.output_produced == 0)
             {
-                if (finish_now)
-                {
-                    m_error = true;
-                    m_error_kind = df0::stream::stream_error::invalid_data;
-                    break;
-                }
-
-                if (m_pending_input.size() == m_in_buffer.size())
+                if (finish_now ||
+                    m_input_finished ||
+                    m_pending_input.size() == m_in_buffer.size())
                 {
                     m_error = true;
                     m_error_kind = df0::stream::stream_error::invalid_data;

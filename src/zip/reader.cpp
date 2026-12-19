@@ -311,12 +311,23 @@ bool reader::read_chunk(
             continue;
         }
 
-        const bool success =
-            result.status == df0::stream::step_result::done;
-
-        st.close_current();
         bytes_read = total_read;
-        return success;
+
+        if (result.status == df0::stream::step_result::done)
+        {
+            // If we already delivered bytes before reaching EOF, leave the
+            // active reader in its completed state. The next call must
+            // observe zero bytes for EOF rather than restarting the entry.
+            if (total_read == 0)
+                st.close_current();
+
+            return true;
+        }
+
+        // need_input or error. Never leave a partially advanced reader
+        // active after a terminal failure.
+        st.close_current();
+        return false;
     }
 
     bytes_read = total_read;
