@@ -25,6 +25,7 @@
 #include <cstring>
 #include <ios>
 #include <istream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <variant>
@@ -86,6 +87,13 @@ struct reader::impl
 
         DF0_THROW_IF(size < 0, "Could not determine input stream size",
                      errors::uninterpretable_data{});
+
+        DF0_THROW_IF(
+            static_cast<std::uintmax_t>(size) >
+                static_cast<std::uintmax_t>(
+                    (std::numeric_limits<std::size_t>::max)()),
+            "Input file is too large for this platform",
+            errors::uninterpretable_data{});
 
         owned_data.resize(static_cast<std::size_t>(size));
 
