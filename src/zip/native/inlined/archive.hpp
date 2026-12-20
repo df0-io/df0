@@ -83,19 +83,19 @@ public:
             errors::uninterpretable_data{});
 
         std::size_t candidate = tail.size() - 22;
-        bool saw_zip64_candidate = false;
-        bool saw_unsupported_layout = false;
 
         for (;;)
         {
             if (detail::read_u32_le(tail.data() + candidate) == detail::eocd_signature)
             {
                 const std::byte* eocd = tail.data() + candidate;
-
-                // Reject candidates that are not actually at the end of
-                // the archive.
                 const std::uint16_t comment_len = detail::read_u16_le(eocd + 20);
 
+                // Standard PKWARE EOCD signal: the comment field must
+                // account exactly for the rest of the file. Coincidental
+                // signature bytes inside a comment almost never satisfy
+                // this relationship, so the first candidate that does is
+                // committed to.
                 if (tail_start + candidate + 22 + comment_len == total)
                 {
                     const std::uint16_t this_disk         = detail::read_u16_le(eocd + 4);
@@ -108,111 +108,55 @@ public:
                     const std::uint64_t eocd_offset =
                         tail_start + static_cast<std::uint64_t>(candidate);
 
-                    // Structural directory bounds must match this candidate.
-                    if (cd_offset + static_cast<std::uint64_t>(cd_size) == eocd_offset)
+                    DF0_THROW_IF (
+                        cd_size == 0xFFFFFFFFu || cd_offset == 0xFFFFFFFFu,
+                        "ZIP archive: ZIP64 is not supported",
+                        errors::uninterpretable_data{});
+
+                    DF0_THROW_IF (
+                        this_disk != 0 || disk_with_cd != 0 ||
+                        entries_this_disk != total_entries,
+                        "ZIP archive: split/multi-disk archives are not supported",
+                        errors::uninterpretable_data{});
+
+                    const std::uint64_t cd_end =
+                        static_cast<std::uint64_t>(cd_offset) + cd_size;
+
+                    DF0_THROW_IF (cd_end > eocd_offset,
+                        "ZIP archive: central directory overlaps EOCD",
+                        errors::uninterpretable_data{});
+
+                    auto cd = m_source.read(
+                        cd_offset,
+                        static_cast<std::size_t>(cd_size));
+
+                    DF0_THROW_IF (cd.size() != static_cast<std::size_t>(cd_size),
+                        "ZIP archive: could not read central directory",
+                        errors::uninterpretable_data{});
+
+                    std::size_t check_pos = 0;
+
+                    for (std::uint32_t idx = 0; idx < total_entries; ++idx)
                     {
-                        // A classic (non-ZIP64) archive may legitimately
-                        // carry 65,535 entries, so entry-count sentinels
-                        // alone do not imply ZIP64. Only the 32-bit
-                        // offset/size sentinels do.
-                        const bool is_zip64_candidate =
-                            cd_size == 0xFFFFFFFFu ||
-                            cd_offset == 0xFFFFFFFFu;
+                        entry_info tmp{};
 
-                        if (is_zip64_candidate)
-                        {
-                            // Cannot validate ZIP64 with only 32-bit
-                            // fields. Skip this candidate and keep
-                            // searching in case a real EOCD exists lower
-                            // in the tail.
-                            saw_zip64_candidate = true;
-                        }
-                        else
-                        {
-                            const std::uint64_t cd_end =
-                                static_cast<std::uint64_t>(cd_offset) + cd_size;
-
-                            if (cd_end <= total)
-                            {
-                                const bool unsupported_layout =
-                                    this_disk != 0 ||
-                                    disk_with_cd != 0 ||
-                                    entries_this_disk != total_entries;
-
-                                if (unsupported_layout)
-                                {
-                                    // Do not throw here: this candidate may
-                                    // be comment bytes that merely resemble
-                                    // an EOCD. Remember the layout problem
-                                    // and keep scanning for a real EOCD.
-                                    saw_unsupported_layout = true;
-                                }
-                                else
-                                {
-                                    // Confirm the central directory is
-                                    // well-formed before committing to this
-                                    // candidate. Reading the CD invalidates
-                                    // `tail`; on validation failure we
-                                    // refresh `tail` before continuing.
-                                    auto cd = m_source.read(
-                                        cd_offset,
-                                        static_cast<std::size_t>(cd_size));
-
-                                    bool cd_ok =
-                                        cd.size() == static_cast<std::size_t>(cd_size);
-
-                                    if (cd_ok)
-                                    {
-                                        std::size_t check_pos = 0;
-
-                                        for (std::uint32_t idx = 0; idx < total_entries; ++idx)
-                                        {
-                                            entry_info tmp{};
-
-                                            if (!detail::parse_entry_record(cd, check_pos, tmp))
-                                            {
-                                                cd_ok = false;
-                                                break;
-                                            }
-                                        }
-
-                                        // Reject unsupported trailing records,
-                                        // including digital-signature records,
-                                        // until explicitly supported.
-                                        if (cd_ok && check_pos != cd.size())
-                                            cd_ok = false;
-                                    }
-
-                                    if (cd_ok)
-                                    {
-                                        // Commit only after full validation
-                                        // succeeds.
-                                        m_entry_count = total_entries;
-                                        m_central_dir_size = cd_size;
-                                        m_central_dir_offset = cd_offset;
-                                        m_opened = true;
-                                        return;
-                                    }
-                                }
-
-                                // Refresh `tail` after the CD read; the
-                                // previous read invalidated the span.
-                                tail = m_source.read(
-                                    tail_start,
-                                    static_cast<std::size_t>(tail_len));
-
-                                DF0_THROW_IF (tail.size() < 22,
-                                    "ZIP archive: could not read tail",
-                                    errors::uninterpretable_data{});
-
-                                // Resume from below the rejected candidate.
-                                // If the refreshed tail is shorter, clamp.
-                                candidate = std::min<std::size_t>(
-                                    candidate,
-                                    tail.size() - 22);
-                            }
-                        }
+                        DF0_THROW_IF (!detail::parse_entry_record(cd, check_pos, tmp),
+                            "ZIP archive: malformed central directory entry",
+                            errors::uninterpretable_data{});
                     }
+
+                    // Reject unsupported trailing records, including
+                    // digital-signature records, until explicitly
+                    // supported.
+                    DF0_THROW_IF (check_pos != cd.size(),
+                        "ZIP archive: unsupported trailing records in central directory",
+                        errors::uninterpretable_data{});
+
+                    m_entry_count = total_entries;
+                    m_central_dir_size = cd_size;
+                    m_central_dir_offset = cd_offset;
+                    m_opened = true;
+                    return;
                 }
             }
 
@@ -221,16 +165,6 @@ public:
 
             --candidate;
         }
-
-        if (saw_zip64_candidate)
-            throw DF0_MAKE_ERROR(
-                "ZIP archive: ZIP64 is not supported",
-                errors::uninterpretable_data{});
-
-        if (saw_unsupported_layout)
-            throw DF0_MAKE_ERROR(
-                "ZIP archive: split/multi-disk archives are not supported",
-                errors::uninterpretable_data{});
 
         throw DF0_MAKE_ERROR(
             "ZIP archive: EOCD not found",

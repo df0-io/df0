@@ -264,6 +264,29 @@ std::vector<std::byte> build_store_only_archive(std::string_view payload)
     return zip;
 }
 
+std::vector<std::byte> build_empty_archive()
+{
+    std::vector<std::byte> zip;
+    append_u32(zip, 0x06054b50u);
+    append_u16(zip, 0); // disk number
+    append_u16(zip, 0); // disk with CD
+    append_u16(zip, 0); // entries on this disk
+    append_u16(zip, 0); // total entries
+    append_u32(zip, 0); // CD size
+    append_u32(zip, 0); // CD offset
+    append_u16(zip, 0); // comment len
+    return zip;
+}
+
+std::vector<std::byte> with_comment(std::vector<std::byte> zip, std::string_view comment)
+{
+    const std::size_t eocd_pos = zip.size() - 22;
+    set_u16(zip, eocd_pos + 20, static_cast<std::uint16_t>(comment.size()));
+    for (char c : comment)
+        zip.push_back(std::byte{static_cast<std::uint8_t>(c)});
+    return zip;
+}
+
 } // namespace
 
 TEST(ZipReader, OpenInvalidArchiveThrowsDf0Error)
@@ -736,4 +759,210 @@ TEST(ZipReader, ReadChunkFillOrEof)
     n = 0;
     ASSERT_TRUE(reader.read_filled("large.bin", buf, n));
     ASSERT_EQ(n, 8u);
+}
+
+TEST(ZipArchive, EmptyArchiveOpensCorrectly)
+{
+    auto zip = build_empty_archive();
+
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+    ASSERT_NO_THROW(arch.open());
+    EXPECT_EQ(arch.entry_count(), 0u);
+
+    // Reading a 0-byte central directory must not throw or misbehave.
+    zip::reader reader{std::span<const std::byte>{zip}};
+    ASSERT_NO_THROW(reader.open());
+    EXPECT_FALSE(reader.exists("anything.txt"));
+}
+
+TEST(ZipReader, MissingMemberReturnsFalse)
+{
+    auto bytes = build_test_archive();
+    zip::reader reader{std::span<const std::byte>{bytes}};
+    ASSERT_NO_THROW(reader.open());
+
+    EXPECT_FALSE(reader.exists("does_not_exist.txt"));
+
+    std::size_t size = 0;
+    EXPECT_FALSE(reader.get_file_size("does_not_exist.txt", size));
+
+    std::array<std::byte, 64> buf{};
+    std::size_t bytes_read = 0;
+    EXPECT_FALSE(reader.read_filled(
+        "does_not_exist.txt",
+        std::span<std::byte>{buf},
+        bytes_read));
+
+    EXPECT_FALSE(reader.read_all(
+        "does_not_exist.txt",
+        [](std::span<const std::byte>) {}));
+}
+
+TEST(ZipReader, ReadAllWithBadCrcFails)
+{
+    auto zip = build_test_archive();
+
+    // Corrupt the store entry payload ("hello"). LFH is 30 bytes, name
+    // "store.txt" is 9 bytes, so the payload starts at offset 39.
+    zip[39] = std::byte{'X'};
+
+    zip::reader reader{std::span<const std::byte>{zip}};
+    ASSERT_NO_THROW(reader.open());
+
+    std::string result;
+    const bool ok = reader.read_all(
+        "store.txt",
+        [&result](std::span<const std::byte> chunk)
+        {
+            result.append(
+                reinterpret_cast<const char*>(chunk.data()),
+                chunk.size());
+        });
+
+    EXPECT_FALSE(ok);
+}
+
+TEST(ZipReader, StoreEntryWithDataDescriptorReadsCorrectly)
+{
+    const std::string name = "data.bin";
+    const std::string payload = "hello data descriptor";
+
+    std::uint32_t crc = zip::crc32_init;
+    crc = zip::crc32_update(
+        crc,
+        reinterpret_cast<const std::byte*>(payload.data()),
+        payload.size());
+    crc = zip::crc32_final(crc);
+
+    std::vector<std::byte> zip;
+
+    // Local file header: data-descriptor flag (bit 3) set, sizes/crc = 0.
+    const std::uint32_t lfh = static_cast<std::uint32_t>(zip.size());
+    append_u32(zip, 0x04034b50u);
+    append_u16(zip, 20);
+    append_u16(zip, 0x0008);
+    append_u16(zip, 0); // STORE
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, 0);
+    append_u32(zip, 0);
+    append_u32(zip, 0);
+    append_u16(zip, static_cast<std::uint16_t>(name.size()));
+    append_u16(zip, 0);
+    append_string(zip, name);
+    append_string(zip, payload);
+
+    // Data descriptor
+    append_u32(zip, 0x08074b50u);
+    append_u32(zip, crc);
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+
+    // Central directory: authoritative values
+    const std::uint32_t cd_offset = static_cast<std::uint32_t>(zip.size());
+    append_u32(zip, 0x02014b50u);
+    append_u16(zip, 20);
+    append_u16(zip, 20);
+    append_u16(zip, 0x0008);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, crc);
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+    append_u16(zip, static_cast<std::uint16_t>(name.size()));
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, 0);
+    append_u32(zip, lfh);
+    append_string(zip, name);
+
+    const std::uint32_t cd_size =
+        static_cast<std::uint32_t>(zip.size()) - cd_offset;
+
+    // EOCD
+    append_u32(zip, 0x06054b50u);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 1);
+    append_u16(zip, 1);
+    append_u32(zip, cd_size);
+    append_u32(zip, cd_offset);
+    append_u16(zip, 0);
+
+    zip::reader reader{std::span<const std::byte>{zip}};
+    ASSERT_NO_THROW(reader.open());
+
+    std::string out;
+    const bool ok = reader.read_all(
+        name,
+        [&out](std::span<const std::byte> chunk)
+        {
+            out.append(
+                reinterpret_cast<const char*>(chunk.data()),
+                chunk.size());
+        });
+
+    ASSERT_TRUE(ok);
+    EXPECT_EQ(out, payload);
+}
+
+TEST(ZipArchive, EocdLikeRecordInCommentDoesNotHideRealDirectory)
+{
+    auto zip = build_test_archive();
+
+    // Fake EOCD inside the comment: signature is present, but its
+    // comment_len field does not account for the rest of the file, so it
+    // is skipped during the EOCD search.
+    std::vector<std::byte> fake_eocd;
+    append_u32(fake_eocd, 0x06054b50u);
+    for (int i = 0; i < 16; ++i)
+        fake_eocd.push_back(std::byte{0});
+    append_u16(fake_eocd, 0);
+
+    std::string comment = "XX";
+    for (auto b : fake_eocd)
+        comment.push_back(static_cast<char>(b));
+    comment += "YY";
+
+    zip = with_comment(zip, comment);
+
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+    ASSERT_NO_THROW(arch.open());
+    EXPECT_EQ(arch.entry_count(), 2u);
+}
+
+TEST(ZipArchive, SpeculativeDirectoryInCommentDoesNotHideRealEocd)
+{
+    auto zip = build_test_archive();
+
+    // Fake EOCD with a valid signature but an unsupported split/multi-disk
+    // field. Its comment_len does not account for the rest of the file,
+    // so it is skipped before any disk-field validation; the real EOCD is
+    // then found and accepted.
+    std::vector<std::byte> fake_eocd;
+    append_u32(fake_eocd, 0x06054b50u);
+    append_u16(fake_eocd, 1); // this disk (unsupported)
+    append_u16(fake_eocd, 1); // disk with CD (unsupported)
+    append_u16(fake_eocd, 0);
+    append_u16(fake_eocd, 0);
+    append_u32(fake_eocd, 0);
+    append_u32(fake_eocd, 0);
+    append_u16(fake_eocd, 0);
+
+    std::string comment = "AA";
+    for (auto b : fake_eocd)
+        comment.push_back(static_cast<char>(b));
+    comment += "BB";
+
+    zip = with_comment(zip, comment);
+
+    zip::span_source source{std::span<const std::byte>{zip}};
+    zip::archive<zip::span_source> arch{source};
+    ASSERT_NO_THROW(arch.open());
+    EXPECT_EQ(arch.entry_count(), 2u);
 }

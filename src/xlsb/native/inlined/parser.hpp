@@ -306,7 +306,11 @@ private:
                           m_zipfile->close_entry();
                   })
             {
-                m_zipfile->get_file_size(file_name, m_file_size);
+                if (!m_zipfile->get_file_size(file_name, m_file_size))
+                    throw DF0_MAKE_ERROR(
+                        "Failed to get ZIP entry size",
+                        file_name,
+                        errors::uninterpretable_data{});
             }
 
             bool done()
