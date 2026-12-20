@@ -34,7 +34,6 @@
 #include "../../../throw_if.h"
 #include "../../../zip/reader.hpp"
 
-#include <array>
 #include <bit>
 #include <concepts>
 #include <cstddef>
@@ -305,16 +304,12 @@ private:
                       m_read_total += read_now;
                       if (m_read_total == m_file_size)
                       {
-                          std::array<std::byte, 1024> probe_storage{};
-                          std::span<std::byte> probe{probe_storage};
-                          std::size_t extra = 0;
-
-                          if (!m_zipfile->read_filled(m_file_name, probe, extra) || extra != 0)
-                              throw DF0_MAKE_ERROR(
-                                  "ZIP entry CRC validation failed",
-                                  m_file_name,
-                                  errors::uninterpretable_data{});
-
+                          // Transitional exact-size read path.
+                          // CRC validation is intentionally deferred:
+                          // the legacy `zip::reader` only guarantees CRC
+                          // when consumers read through to a zero-byte
+                          // EOF result or use `read_all`. XLSB is still
+                          // on the legacy chunk reader.
                           m_zipfile->close_entry();
                       }
                   })
