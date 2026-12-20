@@ -303,7 +303,19 @@ private:
 
                       m_read_total += read_now;
                       if (m_read_total == m_file_size)
+                      {
+                          std::byte probe_storage{};
+                          std::span<std::byte> probe{&probe_storage, 1};
+                          std::size_t extra = 0;
+
+                          if (!m_zipfile->read_filled(m_file_name, probe, extra) || extra != 0)
+                              throw DF0_MAKE_ERROR(
+                                  "ZIP entry CRC validation failed",
+                                  m_file_name,
+                                  errors::uninterpretable_data{});
+
                           m_zipfile->close_entry();
+                      }
                   })
             {
                 if (!m_zipfile->get_file_size(file_name, m_file_size))
@@ -694,7 +706,10 @@ private:
                     reinterpret_cast<const char*>(chunk.data()),
                     chunk.size());
             });
-        DF0_THROW_IF (!core_xml_read, "Error reading docProps/core.xml");
+        DF0_THROW_IF(
+            !core_xml_read,
+            "Error reading docProps/core.xml",
+            errors::uninterpretable_data{});
         bool author_exist = data.find("<dc:creator/>") == std::string::npos && data.find("<dc:creator") != std::string::npos;
         if (author_exist)
         {

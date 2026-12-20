@@ -219,8 +219,8 @@ struct reader::impl
             return false;
         }
 
-        streaming = true;
         streaming_file_name = e.file_name;
+        streaming = true;
         return true;
     }
 };

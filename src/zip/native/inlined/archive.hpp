@@ -40,14 +40,17 @@ namespace df0::zip::native::inlined
  * @note The current native ZIP archive deliberately rejects:
  *       - ZIP64 archives,
  *       - split/multi-disk archives,
- *       - central-directory digital-signature records,
- *       - archives whose trailing comment contains a self-consistent
- *         EOCD-like record that would otherwise hide the real central
- *         directory.
+ *       - central-directory digital-signature records.
  *
  *       These are unsupported until the corresponding APPNOTE structures
  *       are explicitly parsed; they fail with a typed DF-0 error rather
  *       than being partially accepted.
+ *
+ * @note EOCD detection commits to the first candidate from the end of the
+ *       file whose `comment_len` field accounts exactly for the remaining
+ *       bytes. This is the standard first-candidate semantic; rejecting
+ *       archives whose comment contains a self-consistent EOCD-like record
+ *       is not implemented.
  */
 template<concepts::zip_source source_type>
 class archive
