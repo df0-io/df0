@@ -463,18 +463,27 @@ template <safety_policy safety_level, typename auditor_type>
 void parser<safety_level, auditor_type>::assertODFFileIsNotEncrypted(zip::reader& zipfile) const
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
+
+	if (!zipfile.exists("META-INF/manifest.xml"))
+		return;
+
 	std::string content;
-	const bool manifest_read = zipfile.exists("META-INF/manifest.xml")
-		&& zipfile.read_all(
-			"META-INF/manifest.xml",
-			[&content](std::span<const std::byte> chunk)
-			{
-				content.append(
-					reinterpret_cast<const char*>(chunk.data()),
-					chunk.size());
-			});
-	DF0_THROW_IF (manifest_read
-		&& content.find("manifest:encryption-data") != std::string::npos,
+	const bool manifest_read = zipfile.read_all(
+		"META-INF/manifest.xml",
+		[&content](std::span<const std::byte> chunk)
+		{
+			content.append(
+				reinterpret_cast<const char*>(chunk.data()),
+				chunk.size());
+		});
+
+	DF0_THROW_IF(
+		!manifest_read,
+		"Error reading META-INF/manifest.xml",
+		errors::uninterpretable_data{});
+
+	DF0_THROW_IF(
+		content.find("manifest:encryption-data") != std::string::npos,
 		errors::file_encrypted{});
 }
 
