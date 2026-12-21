@@ -69,6 +69,9 @@ struct pattern_view
  *       when multiple matches are found within the newly read data.
  *       Overlapping occurrences of the same pattern are reported
  *       independently.
+ * @note This searcher is not reentrant. The receiver must not call
+ *       `next()` on the same searcher from inside a callback. A
+ *       reentrant call returns `step_result::error`.
  */
 template<
     typename source_type,
@@ -123,6 +126,17 @@ public:
     template<typename receiver_type>
     df0::stream::step_result next(receiver_type&& receiver)
     {
+        if (m_in_next)
+            return df0::stream::step_result::error;
+
+        m_in_next = true;
+
+        struct reset_flag
+        {
+            bool& flag;
+            ~reset_flag() { flag = false; }
+        } reset{m_in_next};
+
         if (m_done)
             return df0::stream::step_result::done;
 
@@ -285,6 +299,7 @@ private:
     std::uint64_t m_stream_pos{0};
     bool m_done{false};
     bool m_has_error{false};
+    bool m_in_next{false};
 };
 
 /**
