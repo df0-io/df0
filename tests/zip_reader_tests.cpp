@@ -264,6 +264,118 @@ std::vector<std::byte> build_store_only_archive(std::string_view payload)
     return zip;
 }
 
+/**
+ * @brief Builds a single-entry ZIP whose payload is DEFLATE-compressed as
+ * one or more raw `BFINAL`/`BTYPE=00` stored blocks.
+ *
+ * Stored blocks make arbitrary payload sizes possible without bundling a
+ * compressor, so this fixture can drive the legacy `zip::reader` DEFLATE
+ * path through many chunk boundaries.
+ *
+ * Entry name is `"large_deflate.bin"`; callers must use that name with
+ * `zip::reader::read_all` / `read_filled`.
+ */
+std::vector<std::byte> build_deflate_only_archive(std::string_view payload)
+{
+    const std::string name = "large_deflate.bin";
+
+    std::uint32_t crc = zip::crc32_init;
+    crc = zip::crc32_update(
+        crc,
+        reinterpret_cast<const std::byte*>(payload.data()),
+        payload.size());
+    crc = zip::crc32_final(crc);
+
+    // Raw DEFLATE stored blocks: max block payload for a stored block is
+    // 65535 bytes (16-bit LEN field). The BFINAL bit is carried in the
+    // first byte's low bit only, with the remaining 5 bits zero-padded.
+    std::vector<std::uint8_t> deflate_payload;
+    deflate_payload.reserve(5 + payload.size());
+
+    std::size_t offset = 0;
+    while (offset < payload.size())
+    {
+        const std::size_t remaining = payload.size() - offset;
+        const std::size_t block_size =
+            std::min<std::size_t>(remaining, 65535);
+        const bool last = (offset + block_size >= payload.size());
+
+        deflate_payload.push_back(last ? 0x01u : 0x00u);
+        deflate_payload.push_back(
+            static_cast<std::uint8_t>(block_size & 0xFFu));
+        deflate_payload.push_back(
+            static_cast<std::uint8_t>((block_size >> 8) & 0xFFu));
+
+        const std::uint16_t block_size_u16 =
+            static_cast<std::uint16_t>(block_size);
+        const std::uint16_t nlen =
+            static_cast<std::uint16_t>(~block_size_u16);
+
+        deflate_payload.push_back(
+            static_cast<std::uint8_t>(nlen & 0xFFu));
+        deflate_payload.push_back(
+            static_cast<std::uint8_t>((nlen >> 8) & 0xFFu));
+
+        for (std::size_t i = 0; i < block_size; ++i)
+            deflate_payload.push_back(
+                static_cast<std::uint8_t>(payload[offset + i]));
+
+        offset += block_size;
+    }
+
+    std::vector<std::byte> zip;
+
+    const std::uint32_t lfh = static_cast<std::uint32_t>(zip.size());
+    append_u32(zip, 0x04034b50u);
+    append_u16(zip, 20);
+    append_u16(zip, 0);
+    append_u16(zip, 8);   // DEFLATE
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, crc);
+    append_u32(zip, static_cast<std::uint32_t>(deflate_payload.size()));
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+    append_u16(zip, static_cast<std::uint16_t>(name.size()));
+    append_u16(zip, 0);
+    append_string(zip, name);
+    append_bytes(zip, deflate_payload);
+
+    const std::uint32_t cd_offset = static_cast<std::uint32_t>(zip.size());
+
+    append_u32(zip, 0x02014b50u);
+    append_u16(zip, 20);
+    append_u16(zip, 20);
+    append_u16(zip, 0);
+    append_u16(zip, 8);   // DEFLATE
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, crc);
+    append_u32(zip, static_cast<std::uint32_t>(deflate_payload.size()));
+    append_u32(zip, static_cast<std::uint32_t>(payload.size()));
+    append_u16(zip, static_cast<std::uint16_t>(name.size()));
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u32(zip, 0);
+    append_u32(zip, lfh);
+    append_string(zip, name);
+
+    const std::uint32_t cd_size =
+        static_cast<std::uint32_t>(zip.size()) - cd_offset;
+
+    append_u32(zip, 0x06054b50u);
+    append_u16(zip, 0);
+    append_u16(zip, 0);
+    append_u16(zip, 1);
+    append_u16(zip, 1);
+    append_u32(zip, cd_size);
+    append_u32(zip, cd_offset);
+    append_u16(zip, 0);
+
+    return zip;
+}
+
 std::vector<std::byte> build_empty_archive()
 {
     std::vector<std::byte> zip;
@@ -934,6 +1046,359 @@ TEST(ZipArchive, EocdLikeRecordInCommentDoesNotHideRealDirectory)
     zip::archive<zip::span_source> arch{source};
     ASSERT_NO_THROW(arch.open());
     EXPECT_EQ(arch.entry_count(), 2u);
+}
+
+// ---------------------------------------------------------------------------
+// directory_cursor: reentrancy and direct-construction bounds
+// ---------------------------------------------------------------------------
+
+TEST(ZipDirectoryCursor, RejectsReentrantNext)
+{
+    auto bytes = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{bytes}};
+    zip::archive<zip::span_source> arch{source};
+    arch.open();
+
+    auto cursor = arch.entries();
+
+    df0::stream::step_result nested_result =
+        df0::stream::step_result::progress;
+    bool nested_checked = false;
+    int receiver_calls = 0;
+
+    for (;;)
+    {
+        auto result = cursor.next([&](const zip::entry_info&)
+        {
+            ++receiver_calls;
+            if (!nested_checked)
+            {
+                nested_checked = true;
+                // Calling cursor.next() from inside the receiver must be
+                // rejected without mutating the outer cursor's state.
+                nested_result = cursor.next(
+                    [](const zip::entry_info&) {});
+            }
+        });
+
+        if (result == df0::stream::step_result::progress)
+            continue;
+
+        if (result == df0::stream::step_result::done)
+            break;
+
+        FAIL() << "Outer cursor failed after nested call";
+    }
+
+    EXPECT_TRUE(nested_checked);
+    EXPECT_EQ(nested_result, df0::stream::step_result::error);
+    // Outer traversal still advanced through both entries normally.
+    EXPECT_EQ(receiver_calls, 2);
+}
+
+TEST(ZipDirectoryCursor, RejectsInvalidDirectConstructionBounds)
+{
+    auto bytes = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{bytes}};
+
+    // central_dir_size = 1 is far too small for any CD record, but
+    // entry_count = 1 promises one entry. next() must reject this with a
+    // typed step_result::error instead of reading out of bounds.
+    df0::zip::native::inlined::directory_cursor<zip::span_source> cursor{
+        source, 0, 1, 1};
+
+    auto result = cursor.next([](const zip::entry_info&) {});
+    EXPECT_EQ(result, df0::stream::step_result::error);
+}
+
+// ---------------------------------------------------------------------------
+// Legacy zip::reader: DEFLATE entries through read_filled / read_all
+// ---------------------------------------------------------------------------
+
+TEST(ZipReader, ReadFilledDeflateChunks)
+{
+    std::string payload;
+    for (int i = 0; i < 2048; ++i)
+        payload.push_back(static_cast<char>('A' + (i % 26)));
+
+    auto bytes = build_deflate_only_archive(payload);
+    zip::reader reader{std::span<const std::byte>{bytes}};
+    ASSERT_NO_THROW(reader.open());
+
+    std::array<std::byte, 512> buf{};
+    std::string collected;
+
+    for (;;)
+    {
+        std::size_t n = 0;
+        ASSERT_TRUE(reader.read_filled("large_deflate.bin", buf, n));
+        if (n == 0)
+            break;
+        EXPECT_LE(n, buf.size());
+        collected.append(
+            reinterpret_cast<const char*>(buf.data()),
+            n);
+    }
+
+    ASSERT_EQ(collected.size(), payload.size());
+    EXPECT_EQ(collected, payload);
+}
+
+TEST(ZipReader, ReadAllDeflateLargerThanStackBuffer)
+{
+    std::string payload;
+    for (int i = 0; i < 2048; ++i)
+        payload.push_back(static_cast<char>('A' + (i % 26)));
+
+    auto bytes = build_deflate_only_archive(payload);
+    zip::reader reader{std::span<const std::byte>{bytes}};
+    ASSERT_NO_THROW(reader.open());
+
+    std::string result;
+    const bool ok = reader.read_all(
+        "large_deflate.bin",
+        [&result](std::span<const std::byte> chunk)
+        {
+            result.append(
+                reinterpret_cast<const char*>(chunk.data()),
+                chunk.size());
+        });
+
+    ASSERT_TRUE(ok);
+    ASSERT_EQ(result.size(), payload.size());
+    EXPECT_EQ(result, payload);
+}
+
+TEST(ZipReader, ReadAllWithBadDeflateCrcFails)
+{
+    std::string payload = "hello bad deflate crc";
+
+    auto zip = build_deflate_only_archive(payload);
+
+    const std::size_t eocd_pos = zip.size() - 22;
+    const std::uint32_t cd_offset =
+        zip::read_u32_le(zip.data() + eocd_pos + 16);
+
+    // CD entry CRC field is at offset 16 within the central-directory record.
+    set_u32(zip, cd_offset + 16, 0xDEADBEEFu);
+
+    zip::reader reader{std::span<const std::byte>{zip}};
+    ASSERT_NO_THROW(reader.open());
+
+    std::string result;
+    const bool ok = reader.read_all(
+        "large_deflate.bin",
+        [&result](std::span<const std::byte> chunk)
+        {
+            result.append(
+                reinterpret_cast<const char*>(chunk.data()),
+                chunk.size());
+        });
+
+    EXPECT_FALSE(ok);
+}
+
+// ---------------------------------------------------------------------------
+// entry_reader: bounds, method, and offset validation
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+// Helper to locate a specific entry's metadata in a fixture. Used by tests
+// below to avoid repeating the enumeration boilerplate.
+template<typename Predicate>
+zip::entry_info find_entry(zip::span_source& source, Predicate&& pred)
+{
+    zip::archive<zip::span_source> arch{source};
+    arch.open();
+
+    zip::entry_info found{};
+    bool have = false;
+
+    auto entries = arch.entries();
+    for (;;)
+    {
+        auto r = entries.next([&](const zip::entry_info& info)
+        {
+            if (!have && pred(info))
+            {
+                found = info;
+                have = true;
+            }
+        });
+
+        if (r == df0::stream::step_result::done)
+            break;
+        if (r == df0::stream::step_result::error)
+            FAIL() << "ZIP directory cursor reported an error";
+    }
+
+    if (!have)
+        FAIL() << "Fixture entry not found";
+
+    // The file_name view is invalidated by the source's next read.
+    found.file_name = {};
+    return found;
+}
+
+} // namespace
+
+TEST(ZipArchive, StoreEntryReaderRejectsOutOfRangeLocalHeaderOffset)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+
+    auto info = find_entry(source, [](const zip::entry_info& e)
+    {
+        return e.file_name == "store.txt";
+    });
+
+    info.local_header_offset = zip.size() + 1000000;
+
+    EXPECT_THROW(
+        (zip::store::entry_reader<zip::span_source>{source, info}),
+        df0::errors::base);
+}
+
+TEST(ZipArchive, DeflateEntryReaderRejectsOutOfRangeLocalHeaderOffset)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+
+    auto info = find_entry(source, [](const zip::entry_info& e)
+    {
+        return e.file_name == "deflate.txt";
+    });
+
+    info.local_header_offset = zip.size() + 1000000;
+
+    ::df0::deflate::decoder decoder;
+    EXPECT_THROW(
+        (zip::deflate::entry_reader<
+            zip::span_source,
+            ::df0::deflate::decoder>{source, info, decoder}),
+        df0::errors::base);
+}
+
+TEST(ZipArchive, StoreEntryReaderRejectsUnsupportedCompressionMethod)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+
+    auto info = find_entry(source, [](const zip::entry_info& e)
+    {
+        return e.file_name == "store.txt";
+    });
+
+    // 9 is the DEFLATE64-like marker; store::entry_reader only accepts 0.
+    info.compression_method = 9;
+
+    EXPECT_THROW(
+        (zip::store::entry_reader<zip::span_source>{source, info}),
+        df0::errors::base);
+}
+
+TEST(ZipArchive, DeflateEntryReaderRejectsUnsupportedCompressionMethod)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+
+    auto info = find_entry(source, [](const zip::entry_info& e)
+    {
+        return e.file_name == "deflate.txt";
+    });
+
+    // 1 is "shrunk"; deflate::entry_reader only accepts 8.
+    info.compression_method = 1;
+
+    ::df0::deflate::decoder decoder;
+    EXPECT_THROW(
+        (zip::deflate::entry_reader<
+            zip::span_source,
+            ::df0::deflate::decoder>{source, info, decoder}),
+        df0::errors::base);
+}
+
+TEST(ZipArchive, StoreEntryReaderRejectsTruncatedLocalHeader)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+
+    auto info = find_entry(source, [](const zip::entry_info& e)
+    {
+        return e.file_name == "store.txt";
+    });
+
+    // Only 20 bytes remain after this offset, so the 30-byte LFH cannot be
+    // read. Sizes are left intact so the bounds check that fires is the
+    // truncated-local-header one.
+    info.local_header_offset = zip.size() - 20;
+
+    EXPECT_THROW(
+        (zip::store::entry_reader<zip::span_source>{source, info}),
+        df0::errors::base);
+}
+
+TEST(ZipArchive, DeflateEntryReaderRejectsTruncatedLocalHeader)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+
+    auto info = find_entry(source, [](const zip::entry_info& e)
+    {
+        return e.file_name == "deflate.txt";
+    });
+
+    info.local_header_offset = zip.size() - 20;
+
+    ::df0::deflate::decoder decoder;
+    EXPECT_THROW(
+        (zip::deflate::entry_reader<
+            zip::span_source,
+            ::df0::deflate::decoder>{source, info, decoder}),
+        df0::errors::base);
+}
+
+TEST(ZipArchive, StoreEntryReaderRejectsPayloadPastEndOfSource)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+
+    auto info = find_entry(source, [](const zip::entry_info& e)
+    {
+        return e.file_name == "store.txt";
+    });
+
+    // Keep compressed == uncompressed so the size-consistency check passes
+    // and the payload bounds check is what fires.
+    const std::uint64_t too_large = zip.size() + 1000;
+    info.compressed_size = too_large;
+    info.uncompressed_size = too_large;
+
+    EXPECT_THROW(
+        (zip::store::entry_reader<zip::span_source>{source, info}),
+        df0::errors::base);
+}
+
+TEST(ZipArchive, DeflateEntryReaderRejectsPayloadPastEndOfSource)
+{
+    auto zip = build_test_archive();
+    zip::span_source source{std::span<const std::byte>{zip}};
+
+    auto info = find_entry(source, [](const zip::entry_info& e)
+    {
+        return e.file_name == "deflate.txt";
+    });
+
+    info.compressed_size = zip.size() + 1000;
+
+    ::df0::deflate::decoder decoder;
+    EXPECT_THROW(
+        (zip::deflate::entry_reader<
+            zip::span_source,
+            ::df0::deflate::decoder>{source, info, decoder}),
+        df0::errors::base);
 }
 
 TEST(ZipArchive, SpeculativeDirectoryInCommentDoesNotHideRealEocd)
