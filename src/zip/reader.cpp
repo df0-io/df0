@@ -163,9 +163,14 @@ struct reader::impl
 
     const cached_entry* find_entry(const std::string& name) const
     {
-        for (const auto& e : entries)
-            if (e.file_name == name)
-                return &e;
+        // Preserve legacy `loadDirectory()` behavior: when duplicate
+        // names exist, the last central-directory entry wins.
+        for (auto it = entries.rbegin(); it != entries.rend(); ++it)
+        {
+            if (it->file_name == name)
+                return &*it;
+        }
+
         return nullptr;
     }
 
