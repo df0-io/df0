@@ -351,8 +351,7 @@ TEST(StreamPatternSearcher, RejectsOversizedSourceSpan)
     // overflowing its fixed local window buffer.
     struct oversized_source
     {
-        static constexpr std::size_t chunk_size = 513;
-        std::array<std::byte, chunk_size> storage{};
+        std::array<std::byte, 513> storage{};
         std::size_t calls{0};
 
         df0::stream::read_result read_some(std::span<std::byte>)
