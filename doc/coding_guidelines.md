@@ -1004,6 +1004,12 @@ unseekable stream
     -> zip::archive
 ```
 
+Materializing an unseekable stream is input-size-dependent storage, not
+part of the component's `min_workspace_size()`. Supplying only
+`min_workspace_size()` does not guarantee that arbitrary unseekable
+input can be fully materialized. The adapter must still fail
+deterministically when its caller-provided workspace is too small.
+
 **The Why:** Component specialization keeps the zero-copy path inside the
 component and avoids introducing an intermediate object whose only job is
 to hide a source mismatch. Adapters usually add indirection and often add
