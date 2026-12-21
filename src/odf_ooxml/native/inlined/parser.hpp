@@ -685,18 +685,23 @@ void parser<safety_level, auditor_type>::parse(
 			for (int i = 1; i < 2500; i++)
 			{
 				const std::string slide_file_name = "ppt/slides/slide" + std::to_string(i) + ".xml";
-				content.clear();
-				if (!zipfile.read_all(
-						slide_file_name,
-						[&content](std::span<const std::byte> chunk)
-						{
-							content.append(
-								reinterpret_cast<const char*>(chunk.data()),
-								chunk.size());
-						}))
-				{
+				if (!zipfile.exists(slide_file_name))
 					break;
-				}
+
+				content.clear();
+				const bool slide_read = zipfile.read_all(
+					slide_file_name,
+					[&content](std::span<const std::byte> chunk)
+					{
+						content.append(
+							reinterpret_cast<const char*>(chunk.data()),
+							chunk.size());
+					});
+
+				DF0_THROW_IF(
+					!slide_read,
+					"Error reading XML file from ZIP file",
+					std::make_pair("file_name", slide_file_name));
 				try
 				{
 					std::string text;
@@ -710,20 +715,27 @@ void parser<safety_level, auditor_type>::parse(
 		}
 		else if (main_file_name == "xl/workbook.xml")
 		{
-			content.clear();
-			if (!zipfile.read_all(
+			if (!zipfile.exists("xl/sharedStrings.xml"))
+			{
+				audit::entry(auditor(), audit::no_context);
+			}
+			else
+			{
+				content.clear();
+				const bool shared_strings_read = zipfile.read_all(
 					"xl/sharedStrings.xml",
 					[&content](std::span<const std::byte> chunk)
 					{
 						content.append(
 							reinterpret_cast<const char*>(chunk.data()),
 							chunk.size());
-					}))
-			{
-				audit::entry(auditor(), audit::no_context);
-			}
-			else
-			{
+					});
+
+				DF0_THROW_IF(
+					!shared_strings_read,
+					"Error reading XML file from ZIP file",
+					std::make_pair("file_name", "xl/sharedStrings.xml"));
+
 				std::string xml;
 				if (mode == FIX_XML)
 				{
@@ -757,18 +769,23 @@ void parser<safety_level, auditor_type>::parse(
 			for (int i = 1;; i++)
 			{
 				const std::string sheet_file_name = "xl/worksheets/sheet" + std::to_string(i) + ".xml";
-				content.clear();
-				if (!zipfile.read_all(
-						sheet_file_name,
-						[&content](std::span<const std::byte> chunk)
-						{
-							content.append(
-								reinterpret_cast<const char*>(chunk.data()),
-								chunk.size());
-						}))
-				{
+				if (!zipfile.exists(sheet_file_name))
 					break;
-				}
+
+				content.clear();
+				const bool sheet_read = zipfile.read_all(
+					sheet_file_name,
+					[&content](std::span<const std::byte> chunk)
+					{
+						content.append(
+							reinterpret_cast<const char*>(chunk.data()),
+							chunk.size());
+					});
+
+				DF0_THROW_IF(
+					!sheet_read,
+					"Error reading XML file from ZIP file",
+					std::make_pair("file_name", sheet_file_name));
 				try
 				{
 					std::string text;
