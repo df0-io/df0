@@ -282,6 +282,37 @@ of hardware. Requiring a profile turns an ergonomic helper into an
 inversion of the dependency direction that `[API-STATE-INJECTION]` was
 designed to prevent.
 
+### [DESIGN-HARDWARE-ACCELERATION]
+
+**The Rule:** Hardware-accelerated execution — SIMD, AES-NI, specialized
+CPU features, GPU/NPU offload — is a selectable implementation policy,
+not a universal correctness assumption.
+
+When acceleration is beneficial:
+
+- Prefer an established specialized backend, such as zlib-ng for
+  DEFLATE/inflate, over a scalar fallback.
+- Keep that backend behind an `outlined` quarantine and select it
+  through `[DESIGN-HARDWARE-PROFILE-OPTIONAL]`, a nested namespace
+  variant, or another `[DESIGN-SELECTION-POLICY]` mechanism.
+- Prefer compiler/libc primitives with known optimized paths:
+  `std::memcpy`, `std::memmove`, `std::bit_cast`, and `<bit>` helpers.
+- Do not hand-write inline SIMD or architecture-specific intrinsics in
+  public portable code. Custom acceleration is permitted only when
+  profiling demonstrates a real bottleneck and the code is isolated
+  behind a microarchitecture boundary with a portable fallback.
+
+The SDK must provide a portable fallback or a safe default that works on
+all supported targets. Acceleration is an optimization, never a
+correctness requirement.
+
+**The Why:** DF-0 targets both constrained edge devices and
+high-throughput servers. Hardcoded SIMD or architecture-specific code
+can underperform or miscompile on another target. Delegating
+acceleration to proven backends and standard primitives preserves
+predictability and portability while still giving profiles a path to
+select the best backend when profiling justifies it.
+
 ### [DESIGN-CONTEXT-TIERED]
 
 **The Rule:** Contextual dependencies (allocators, auditors, error handlers,
@@ -963,6 +994,15 @@ buffering, the adapter must either be given a finite workspace and fail
 deterministically when the workspace is exhausted, or refuse the
 conversion with a typed DF-0 error. An adapter must never fall back to an
 unbounded heap allocation to complete a model conversion.
+
+Example:
+
+```text
+unseekable stream
+    -> bounded materializing adapter
+    -> contiguous in-memory source
+    -> zip::archive
+```
 
 **The Why:** Component specialization keeps the zero-copy path inside the
 component and avoids introducing an intermediate object whose only job is
@@ -1817,7 +1857,7 @@ SDK business logic must not directly use `throw`, `try`, or `catch`. It must pus
 
 **The Rule:** When evaluating 3rd-party libraries, preference is strictly given to components that natively align with our architecture (allocator-aware, C-style interfaces, no exceptions). Header-only libraries are preferred only if they meet this criteria.
 
-**The Why:** A highly compliant, allocator-aware C library (like zlib) is infinitely more valuable to a zero-heap pipeline than a modern, header-only C++ library that throws exceptions and calls `new` under the hood.
+**The Why:** A highly compliant, allocator-aware, hardware-accelerated C library (such as zlib-ng) is infinitely more valuable to a zero-heap pipeline than a modern, header-only C++ library that throws exceptions and calls `new` under the hood.
 
 ### [DEPENDENCY-CONTAINMENT-REALITY]
 
