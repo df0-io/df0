@@ -1435,9 +1435,15 @@ it is contiguous.
 
 ### [MEM-ARENA-LARGE_BYPASS]
 
-**The Rule:** The `arena::allocator` class acts as the universal memory provider, abstracting all size-based routing from the developer. It must implement a Large Object Bypass: requests smaller than a defined threshold (e.g., 512KB) use the $O(1)$ bump-pointer. Requests exceeding this threshold must dynamically allocate a dedicated OS Heap block, tracked internally by the Arena for bulk deallocation upon teardown.
+**The Rule:** A workspace-backed arena allocator must treat the workspace as a hard memory budget. If a request exceeds the remaining workspace capacity, it must return a typed insufficient-workspace error.
 
-**The Why:** Developers using allocator-aware containers (like `std::vector<T, Allocator>`) are freed from guessing if an array will grow "too big" for the arena. The arena automatically protects its contiguous internal chunks from fragmentation by routing massive allocations directly to the OS, while still maintaining a single, safe memory lifecycle.
+The allocator may provide a separate, explicitly selected large-object policy that allocates dedicated OS-backed blocks. That policy is not the default workspace allocator and must be chosen by the host through an explicit allocator type or constructor option.
+
+When the large-object policy is active, all large blocks must remain tracked for bulk teardown by the owning allocator.
+
+Default workspace-backed allocation must never silently fall back to the OS heap.
+
+**The Why:** Workspace injection exists to make memory consumption auditable and bounded. A default arena that silently bypasses the workspace for large allocations would turn a deterministic exhaustion failure into an unbounded heap allocation hidden behind an allocator. An explicit large-object policy preserves the optimization for hosts that intentionally accept OS-backed allocations without compromising the deterministic default.
 
 ### [MEM-ALLOCATOR-FLEXIBILITY]
 
