@@ -1651,11 +1651,19 @@ exhaustion.
 
 If the component can operate correctly with no workspace, it must return `0`.
 
-Use **neither workspace nor allocator** when:
+Use **neither workspace nor allocator** only when **both** of the
+following are true:
 
-- the component performs no input-size-dependent allocation.
+- the component performs no input-size-dependent allocation, and
+- the component needs no fixed working storage that must live outside
+  the stack under `[MEM-STACK-LIMITS]`.
 
 Such a component must not expose `min_workspace_size()`.
+
+A component that has only fixed scratch storage (for example, a bounded
+local buffer larger than 1024 bytes) still accepts a workspace and
+exposes `min_workspace_size()`, even though that storage size does not
+depend on the input.
 
 If the component’s dynamic memory needs are input-size-dependent, it must
 validate the required dynamic size from untrusted metadata and either
