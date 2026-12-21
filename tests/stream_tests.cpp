@@ -281,6 +281,106 @@ TEST(StreamPatternSearcher, RejectsPatternLargerThanMaxSize)
         df0::errors::base);
 }
 
+TEST(StreamPatternSearcher, RejectsEmptyPattern)
+{
+    const std::string_view text = "hello";
+    chunked_source source{bytes_of(text)};
+
+    std::array<std::string_view, 1> patterns = {std::string_view{}};
+
+    EXPECT_THROW(
+        (stream::native::inlined::pattern_searcher<
+            chunked_source,
+            std::string_view>{
+                source,
+                stream::pattern_view<std::string_view>{
+                    std::span<const std::string_view>{patterns}
+                }
+            }),
+        df0::errors::base);
+}
+
+TEST(StreamPatternSearcher, RejectsReentrantNext)
+{
+    const std::string_view text = "hello world";
+    chunked_source source{bytes_of(text), 16};
+
+    std::array<std::string_view, 1> patterns = {"world"};
+
+    stream::native::inlined::pattern_searcher searcher{
+        source,
+        stream::pattern_view{std::span<const std::string_view>{patterns}}
+    };
+
+    stream::step_result nested_result = stream::step_result::progress;
+    bool nested_checked = false;
+    std::size_t outer_matches = 0;
+
+    for (;;)
+    {
+        auto result = searcher.next([&](const auto&)
+        {
+            ++outer_matches;
+            if (!nested_checked)
+            {
+                nested_checked = true;
+                // Calling next() from inside a receiver must be rejected
+                // without mutating the outer searcher's state.
+                nested_result = searcher.next([](const auto&) {});
+            }
+        });
+
+        if (result == stream::step_result::progress)
+            continue;
+
+        ASSERT_EQ(result, stream::step_result::done);
+        break;
+    }
+
+    EXPECT_TRUE(nested_checked);
+    EXPECT_EQ(nested_result, stream::step_result::error);
+    // Outer traversal still completed normally.
+    EXPECT_EQ(outer_matches, 1u);
+}
+
+TEST(StreamPatternSearcher, RejectsOversizedSourceSpan)
+{
+    // A hostile source that ignores the destination size it was given
+    // and returns a span larger than the pattern_searcher's chunk buffer.
+    // The searcher must reject this as step_result::error instead of
+    // overflowing its fixed local window buffer.
+    struct oversized_source
+    {
+        static constexpr std::size_t chunk_size = 513;
+        std::array<std::byte, chunk_size> storage{};
+        std::size_t calls{0};
+
+        df0::stream::read_result read_some(std::span<std::byte>)
+        {
+            ++calls;
+            if (calls > 1)
+                return {.status = stream::step_result::done};
+
+            return {
+                .status = stream::step_result::progress,
+                .data = std::span<const std::byte>{
+                    storage.data(), storage.size()}
+            };
+        }
+    };
+
+    oversized_source source;
+    std::array<std::string_view, 1> patterns = {"needle"};
+
+    stream::native::inlined::pattern_searcher searcher{
+        source,
+        stream::pattern_view{std::span<const std::string_view>{patterns}}
+    };
+
+    auto result = searcher.next([](const auto&) { FAIL(); });
+    EXPECT_EQ(result, stream::step_result::error);
+}
+
 TEST(StreamConcepts, ZipSpanSourceSatisfiesContiguousSource)
 {
     static_assert(
