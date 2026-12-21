@@ -1410,7 +1410,7 @@ policy variants are actually produced.
 
 * **Fixed Data (Value Semantics):** Types with a known, compile-time size (e.g., `int`, enums, fixed structs) must be composed by value.
 
-* **Variable Data (Allocator-Aware Containers):** Dynamically sized internal data (e.g., child arrays built during execution) must use standard C++ containers parameterized with the explicitly injected allocator (e.g., `std::vector<T, Allocator>`). Default-allocated containers that fall back to the OS heap are strictly banned.
+* **Variable Data (Bounded / Workspace-Backed Storage):** Dynamically sized internal data (e.g., child arrays built during execution) must use compile-time bounded storage, caller-provided workspace spans, or DF-0 containers that report allocation failure as a typed error. Standard allocator-aware containers (e.g., `std::vector<T, Allocator>`) are not the default deterministic-core storage model: their `allocate()` contract is exception-based and cannot propagate allocation failure through the default `expected` policy. They are acceptable only in the isolated host-opt-in or transitional layers described in `[MEM-ALLOCATOR-FLEXIBILITY]`. Default-allocated containers that fall back to the OS heap are strictly banned.
 
 * **Input Payload (Zero-Copy Views):** References to the raw input stream or external assets must exclusively use non-owning view types (e.g., `std::span<const std::byte>`, `std::string_view`, or `std::span<const T>`).
 
@@ -1425,7 +1425,7 @@ When choosing a non-owning view type:
 Do not use `std::string_view` for arbitrary binary data merely because
 it is contiguous.
 
-**The Why:** Aligning data composition directly with modern C++ value semantics and allocator-aware standard containers eliminates manual memory leaks. It perfectly satisfies the `[MEM-EXPLICIT-PROPAGATION]` rule while giving developers the freedom to use standard C++ idioms without rigid aliases or overly restrictive type boundaries.
+**The Why:** Composing data from fixed values, bounded or workspace-backed storage, and non-owning views eliminates manual memory management while keeping allocation failure on the same typed-error path as the rest of the SDK. Standard allocator-aware containers remain available for host-opt-in and transitional layers, but they cannot be the default deterministic-core storage model because a standard-conforming `allocate()` cannot return `expected` and must throw on exhaustion. Routing core data through workspace-bounded storage keeps determinism and typed error propagation intact.
 
 ### [MEM-TEARDOWN-OPTIMIZER_DRIVEN]
 
@@ -1483,6 +1483,19 @@ workspace (e.g., `df0::arena::allocator`). Tuning parameters for this
 default allocator (chunk size, bypass limits) must be configured via
 runtime constructor arguments, never template arguments.
 
+**Standard allocator exceptions:** Standard container allocators must
+keep the standard pointer-returning `allocate()` signature and therefore
+cannot propagate allocation failure through the default exception-free
+`expected` policy. Standard allocator-aware containers
+(e.g., `std::vector<T, Allocator>`, `std::string`) are not the default
+deterministic-core storage model. They are acceptable only as
+transitional or host-opt-in mechanisms, where allocation failure is
+either impossible by design (pre-reserved from validated input metadata)
+or fatal to the host. Any allocator-exhaustion exception must be
+isolated at a single boundary as described in "Standard containers and
+allocator exhaustion" and must not appear in the default no-exception
+core path.
+
 **The Why:** A workspace gives the host a single, controllable memory
 boundary. The allocator is only a carving strategy on top of that boundary.
 Requiring every component to expose allocator template parameters for all
@@ -1492,6 +1505,13 @@ injection point and allocator the optional derived mechanism, we preserve
 both host sovereignty and implementation simplicity.
 
 ### Standard containers and allocator exhaustion
+
+**Scope:** This subsection applies only to host-opt-in and transitional
+layers. Standard allocator-aware containers are not the default
+deterministic-core storage model: their `allocate()` contract is
+exception-based and cannot propagate allocation failure through the
+default `expected` policy. See `[MEM-DATA-COMPOSITION]` and
+`[MEM-ALLOCATOR-FLEXIBILITY]`.
 
 A C++ allocator used by standard containers must keep the standard
 pointer-returning `allocate()` signature. It cannot return an exhausted
@@ -1823,20 +1843,28 @@ The component must choose one of the following models:
 
    Seekable transforms additionally expose `seek()`.
 
-2. **Allocator-aware complete result**
+2. **Allocator-aware complete result (host-opt-in / non-core only)**
 
    For a whole transformed value, accept an injected workspace or
    allocator and return an idiomatic C++ container by value, such as
    `std::vector<T, Allocator>`.
+
+   This model is a host-facing convenience only. It must not appear in
+   the default no-exception deterministic-core path, because standard
+   allocator-aware containers signal allocation failure by exception
+   rather than through the default `expected` policy. See
+   `[MEM-ALLOCATOR-FLEXIBILITY]`.
 
 Hidden scratch buffers must not be introduced by the component. The
 caller owns the output memory in all cases.
 
 **The Why:** C-style output buffers force the caller to guess sizes or make
 two passes. A stateful stream-source transform matches
-`[API-STREAM-SOURCE-TAXONOMY]` and avoids hidden scratch buffers, while an
+`[API-STREAM-SOURCE-TAXONOMY]` and avoids hidden scratch buffers. An
 allocator-aware complete result is memory-safe and idiomatic when the
-whole value is requested.
+whole value is requested, so it is permitted for host-opt-in and
+transitional layers, but it cannot replace the workspace-bounded
+deterministic-core storage model.
 
 ### [MEM-COROUTINE-RESTRICTION]
 
@@ -1858,6 +1886,15 @@ The ErrorPolicy controls propagation:
 Because `ErrorPolicy` is a template parameter on the fallible algorithm, the exception path is generated inline at the deep failure site. On the happy path, an exception-based `ErrorPolicy` compiles to zero extra error-check branches. On failure, it performs stack unwinding from that exact point. This is what gives exception mode its happy-path speed, while the default `expected` policy gives explicit branch handling.
 
 SDK business logic must not directly use `throw`, `try`, or `catch`. It must push rich context to `Audit` and then delegate error propagation to the injected ErrorPolicy. Direct `throw`, `try`, and `catch` syntax is allowed only inside ErrorPolicy implementations. Core SDK algorithms must never throw directly; they delegate failure propagation to the injected ErrorPolicy.
+
+**Narrow allocator exception:** The only local `try`/`catch` permitted
+outside an ErrorPolicy implementation is the allocator-exhaustion
+boundary described in `[MEM-ALLOCATOR-FLEXIBILITY]`. It translates a
+standard-container allocator exception into a DF-0 error at a
+host-opt-in or transitional component boundary. It is not applicable to
+the default no-exception core algorithms: those must not depend on
+standard allocator-aware containers and must not rely on catching
+allocator exceptions for control flow.
 
 **The Why:** Coarse-grained error categories remain register-friendly control-flow markers whether propagated as `expected` or exceptions. Templating on ErrorPolicy preserves deterministic, branch-explicit error handling by default while allowing host applications to opt into zero-cost happy-path exceptions. The default SDK policy remains exception-free, so deterministic execution is not compromised.
 
