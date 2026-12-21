@@ -1561,26 +1561,41 @@ A component that accepts a workspace must expose:
 static constexpr std::size_t min_workspace_size() noexcept;
 ```
 
-The function returns the **minimum number of bytes required for the
-component to operate correctly on any valid input without failing due
-to workspace exhaustion**.
+The function returns the **minimum workspace size required for the
+component's fixed non-negotiable working storage**.
 
-- If the component can operate correctly with no workspace (i.e., it
-  performs no input-size-dependent allocation and requires no scratch
-  buffer), it must return `0`.
-- If the component requires some fixed or variable-size workspace to
-  process input, that size must be represented by `min_workspace_size()`.
-- A caller may always allocate `min_workspace_size()` bytes and be
-  guaranteed that the component will not fail because of insufficient
-  workspace. If the component chooses to use additional workspace beyond
-  the minimum for optional optimizations, it must still function correctly
-  with only the minimum size.
+This includes:
+
+- stack-alternative scratch buffers,
+- fixed-size tables,
+- decoder/parser state that is independent of the untrusted input size,
+- any other storage required before input-size-dependent allocation is
+  attempted.
+
+It does **not** include input-size-dependent caches, indexes, or other
+metadata-derived storage whose size can grow with the input. Those are
+governed by `[MEM-CACHE-METADATA_BOUNDED]`.
+
+For input-size-dependent storage, the component must validate the
+required size from untrusted metadata before allocating. If the injected
+workspace cannot satisfy that size, the component must return a typed
+insufficient-workspace error.
+
+Therefore:
+
+- A caller that supplies exactly `min_workspace_size()` bytes is
+  guaranteed that the component can initialize and process basic logic.
+- A caller that supplies only `min_workspace_size()` bytes is **not**
+  guaranteed that every possible valid input can build its full cache
+  without exhaustion.
+- A component may use additional workspace beyond the minimum for
+  optional optimizations, but must remain functionally correct with only
+  `min_workspace_size()` bytes, except for documented, metadata-derived
+  cache/index build failures.
 
 If the caller supplies less than `min_workspace_size()` bytes, the
-component may return a typed error indicating insufficient workspace, but
-that is a caller precondition violation, not an ordinary runtime failure.
-The component must never spontaneously request more workspace than
-`min_workspace_size()` when given exactly that amount.
+component may return a typed error indicating insufficient workspace.
+That is a caller precondition violation, not an ordinary runtime failure.
 
 A component that does not accept a workspace and performs no
 input-size-dependent allocation must not expose this function at all.
@@ -1618,8 +1633,12 @@ Such a component:
 - exposes `static constexpr std::size_t min_workspace_size() noexcept`.
 
 In both cases, `min_workspace_size()` must be the minimum size required
-for correct operation on any valid input. If the component can operate
-correctly with no workspace, it must return `0`.
+for the component's fixed non-negotiable working storage. Input-size-dependent
+cache/index storage may fail deterministically with a typed exhaustion error
+when the caller's workspace is too small; that failure does not violate the
+`min_workspace_size()` contract.
+
+If the component can operate correctly with no workspace, it must return `0`.
 
 Use **neither workspace nor allocator** when:
 
@@ -1629,11 +1648,11 @@ Such a component must not expose `min_workspace_size()`.
 
 If the component’s dynamic memory needs are input-size-dependent, it must
 validate the required dynamic size from untrusted metadata and either
-reserve enough within the minimum workspace or return a typed error when
-the workspace is exhausted. It must not require more than
-`min_workspace_size()` bytes for valid inputs when the caller provides
-exactly that amount. Optional optimizations may use additional workspace,
-but the component must still function correctly with the minimum size.
+reserve enough within the injected workspace or return a typed
+insufficient-workspace error when the workspace cannot satisfy that size.
+Optional optimizations may use additional workspace, but the component
+must still function correctly with only `min_workspace_size()` bytes,
+except for those documented, metadata-derived cache/index build failures.
 
 This rule does **not** require a component to support all three usage
 models. It requires the component to use the workspace abstraction
