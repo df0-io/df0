@@ -1491,6 +1491,37 @@ heap allocation would violate determinism. By making workspace the primary
 injection point and allocator the optional derived mechanism, we preserve
 both host sovereignty and implementation simplicity.
 
+### Standard containers and allocator exhaustion
+
+A C++ allocator used by standard containers must keep the standard
+pointer-returning `allocate()` signature. It cannot return an exhausted
+status from `allocate()`.
+
+When a workspace-backed allocator cannot satisfy a request, it must
+translate exhaustion into a dedicated DF-0 allocator-exhaustion
+exception type, such as `df0::errors::insufficient_workspace{}` or an
+equivalent low-level memory exception. This exception is an allocator
+implementation detail, not a component business-error path.
+
+Components using allocator-aware standard containers must not rely on
+`push_back()` / `emplace_back()` to perform first-chance exhaustion
+detection. They must:
+
+1. Calculate the worst-case byte requirement from validated input
+   metadata and fail with `errors::uninterpretable_data{}` before
+   releasing those bytes to a standard container.
+
+2. Whenever practical, call `reserve()` once at a public/component
+   boundary while the target size is still trusted and known. This
+   turns unlimited incremental allocation into one explicit allocation.
+
+3. Catch the allocator-exhaustion exception only at the boundary that
+   owns control flow and translate it according to
+   `[ERR-ROUTING-VALUE_BASED]`.
+
+Default heap allocator exhaustion remains fatal unless the host supplies
+a custom allocator with an explicit recovery contract.
+
 ### [MEM-EXPLICIT-PROPAGATION]
 
 **The Rule:** Every function, method, or constructor that triggers dynamic
