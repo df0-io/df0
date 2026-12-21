@@ -1601,7 +1601,7 @@ component's type and its relevant traits are compile-time.
 A component may optionally expose a saturation/cache limit:
 
 ```cpp
-static constexpr std::size_t max_optional_workspace_size() noexcept;
+static constexpr std::size_t max_beneficial_workspace_size() noexcept;
 ```
 
 returning the point beyond which additional workspace provides no
