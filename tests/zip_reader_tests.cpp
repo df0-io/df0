@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1231,11 +1232,11 @@ zip::entry_info find_entry(zip::span_source& source, Predicate&& pred)
         if (r == df0::stream::step_result::done)
             break;
         if (r == df0::stream::step_result::error)
-            FAIL() << "ZIP directory cursor reported an error";
+            throw std::runtime_error("ZIP directory cursor reported an error");
     }
 
     if (!have)
-        FAIL() << "Fixture entry not found";
+        throw std::runtime_error("Fixture entry not found");
 
     // The file_name view is invalidated by the source's next read.
     found.file_name = {};
