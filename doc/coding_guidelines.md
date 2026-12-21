@@ -1567,41 +1567,46 @@ A component that accepts a workspace must expose:
 static constexpr std::size_t min_workspace_size() noexcept;
 ```
 
-The function returns the **minimum workspace size required for the
-component's fixed non-negotiable working storage**.
+The function returns the **minimum contiguous workspace that is
+sufficient to process every input accepted by this component
+configuration**.
 
-This includes:
+The component's input constraints are part of its type/configuration,
+typically exposed as compile-time template parameters or as constexpr
+fields in a configuration type. Examples include maximum entry count,
+maximum filename length, maximum nesting depth, or maximum compressed
+size. These are domain/format limits, not hardware policy.
 
-- stack-alternative scratch buffers,
-- fixed-size tables,
-- decoder/parser state that is independent of the untrusted input size,
-- any other storage required before input-size-dependent allocation is
-  attempted.
+The component must reject input that exceeds those documented limits
+with `errors::uninterpretable_data{}` before allocating dynamic
+input-size-dependent storage. It must not accept valid bounded input and
+then later fail with a workspace-exhaustion error.
 
-It does **not** include input-size-dependent caches, indexes, or other
-metadata-derived storage whose size can grow with the input. Those are
-governed by `[MEM-CACHE-METADATA_BOUNDED]`.
+Consequences:
 
-For input-size-dependent storage, the component must validate the
-required size from untrusted metadata before allocating. If the injected
-workspace cannot satisfy that size, the component must return a typed
-insufficient-workspace error.
+- A caller that supplies `min_workspace_size()` bytes can allocate a
+  `std::array<std::byte, Component::min_workspace_size()>` and is
+  guaranteed that valid bounded inputs will not fail because the
+  workspace is too small.
+- Supplying less than `min_workspace_size()` is a caller precondition
+  violation and may produce a typed workspace-precondition error.
+- Additional workspace above `min_workspace_size()` may be used for
+  optional performance caches, but the component must still operate
+  correctly with exactly the minimum.
 
-Therefore:
+If source type affects the required workspace, the function may use
+`if constexpr` on the source type, because the source type is part of the
+component's type and its relevant traits are compile-time.
 
-- A caller that supplies exactly `min_workspace_size()` bytes is
-  guaranteed that the component can initialize and process basic logic.
-- A caller that supplies only `min_workspace_size()` bytes is **not**
-  guaranteed that every possible valid input can build its full cache
-  without exhaustion.
-- A component may use additional workspace beyond the minimum for
-  optional optimizations, but must remain functionally correct with only
-  `min_workspace_size()` bytes, except for documented, metadata-derived
-  cache/index build failures.
+A component may optionally expose a saturation/cache limit:
 
-If the caller supplies less than `min_workspace_size()` bytes, the
-component may return a typed error indicating insufficient workspace.
-That is a caller precondition violation, not an ordinary runtime failure.
+```cpp
+static constexpr std::size_t max_optional_workspace_size() noexcept;
+```
+
+returning the point beyond which additional workspace provides no
+benefit. This function is optional and is not required by the core
+workspace contract.
 
 A component that does not accept a workspace and performs no
 input-size-dependent allocation must not expose this function at all.
@@ -1638,11 +1643,11 @@ Such a component:
 - constructs an internal allocator from that workspace, or a subspan,
 - exposes `static constexpr std::size_t min_workspace_size() noexcept`.
 
-In both cases, `min_workspace_size()` must be the minimum size required
-for the component's fixed non-negotiable working storage. Input-size-dependent
-cache/index storage may fail deterministically with a typed exhaustion error
-when the caller's workspace is too small; that failure does not violate the
-`min_workspace_size()` contract.
+In both cases, `min_workspace_size()` must be the minimum workspace
+sufficient for all inputs accepted by the component's compile-time
+documented input limits. Input that exceeds those limits is rejected
+with a typed DF-0 error, not accepted and later failed for workspace
+exhaustion.
 
 If the component can operate correctly with no workspace, it must return `0`.
 
