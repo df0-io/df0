@@ -83,7 +83,7 @@ DF-0 gives developers control over diagnostics and audit output through a depend
 
 ### Edge Optimization
 
-Non-owning views already avoid copies across many pipeline boundaries. The architecture is moving toward fully injected allocator policies, including arena-backed low-latency allocation, while retaining standard heap allocator support.
+Non-owning views already avoid copies across many pipeline boundaries. The architecture is moving toward fully injected allocator policies, including arena-backed low-latency allocation, while retaining standard heap allocator support. Fixed format, MIME, and extension lookup tables are initialized as `constexpr` read-only data and perform no heap allocation at library load.
 
 ### Graceful Degradation
 

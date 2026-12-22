@@ -1404,6 +1404,27 @@ policy variants are actually produced.
 
 **The Why:** Domain structs (e.g., the `pdf::document` returned by a parser) are lightweight, transient, and immutable; they must never manage OS resources or their own memory pools. Centralizing OS-level allocations at the host boundary guarantees that the DF-0 pipeline remains a pure, zero-allocation, zero-copy state machine and honors the `[API-STATE-INJECTION]` rule.
 
+### [MEM-CONSTEXPR-READONLY]
+
+**The Rule:** Global or `static` lookup tables, dictionaries, and other immutable data sets that are fixed by the SDK and independent of host input or host policy must be initialized at compile time and placed in read-only storage. They must not allocate from the heap, must not have dynamic initializers, and must not rely on static destruction order.
+
+Allowed forms include:
+
+- `constexpr` / `consteval` arrays and aggregate structures.
+- Non-owning `std::string_view` / `std::span` values that refer to string literals.
+- Build-time-generated sorted tables queried with `std::lower_bound` / `std::equal_range`.
+- Generated perfect-hash tables when profiling justifies them.
+
+Banned forms include:
+
+- Namespace-scope `std::vector`, `std::unordered_map`, `std::map`, or `std::string` used as fixed lookup storage.
+- Namespace-scope `static_flat_map` unless its initialization is genuinely `constexpr`; a runtime-sorting constructor simply moves startup work into library load.
+- Mutable global caches or lazily populated global lookup state.
+
+Runtime-populated tables remain allowed only when they depend on host input or host policy. Those must follow `[MEM-WORKSPACE-OWNERSHIP]` and `[API-STATE-INJECTION]`.
+
+**The Why:** Heap-allocating globals execute before `main()`, fragment the heap, and create static destruction-order hazards for data that was already known at compile time. This rule operationalizes the zero-heap deterministic goal by forcing fixed SDK data into read-only memory and reserving runtime allocation for genuine dynamic state.
+
 ### [MEM-DATA-COMPOSITION]
 
 **The Rule:** Developers must not write manual memory management logic (`new`/`delete`). The internal composition of data structures must strictly adhere to these three classifications:
