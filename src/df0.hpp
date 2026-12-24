@@ -52,7 +52,6 @@
 #include "local_ai_detect_sentiment.h"
 #endif
 #include "ai_elements.h"
-#include "openai.hpp"
 #include "concepts.h"
 #include "content_type.h"
 #include "content_type_by_file_extension.h"
@@ -81,7 +80,7 @@
 #include "serialization.h"
 #include "type_name.h"
 #include "xml.h"
-
+#include "openrouter.hpp"
 #include "boost_dll_wrapper.h"
 #include "boost_json_wrapper.h"
 #include "contains_type.h"
@@ -154,8 +153,8 @@
 */
 
 /**
- * @example openai_classify.cpp
- * This example shows how to classify a document using the OpenAI API.
+ * @example openrouter_classify.cpp
+ * This example shows how to classify a document using the OpenRouter API.
 */
 
 /**
@@ -164,8 +163,8 @@
 */
 
 /**
- * @example openai_translate.cpp
- * This example shows how to translate a document using the OpenAI API.
+ * @example openrouter_translate.cpp
+ * This example shows how to translate a document using the OpenRouter API.
 */
 
 /**
@@ -174,8 +173,8 @@
 */
 
 /**
- * @example openai_sentiment.cpp
- * This example shows how to detect the sentiment of a document using the OpenAI API.
+ * @example openrouter_sentiment.cpp
+ * This example shows how to detect the sentiment of a document using the OpenRouter API.
 */
 
 /**
@@ -184,13 +183,13 @@
 */
 
 /**
- * @example openai_voice_summary.cpp
- * This example shows how to create a voice summary by chaining an OpenAI summarizer and a text-to-speech model.
+ * @example openrouter_transcribe.cpp
+ * This example shows how to transcribe an audio file to text using the OpenRouter API.
 */
 
 /**
- * @example openai_transcribe_summary.cpp
- * This example shows how to transcribe an audio file and then summarize the resulting text using the OpenAI API.
+ * @example openrouter_text_to_speech.cpp
+ * This example shows how to convert text to speech (an mp3 audio stream) using the OpenRouter API.
 */
 
 /**
@@ -199,13 +198,13 @@
 */
 
 /**
- * @example openai_find_image.cpp
- * This example shows how to find objects within an image using the OpenAI API.
+ * @example openrouter_find_image.cpp
+ * This example shows how to find objects within an image using the OpenRouter API.
 */
 
 /**
- * @example openai_embedding.cpp
- * This example shows how to generate a text embedding for a document using the OpenAI API.
+ * @example openrouter_embedding.cpp
+ * This example shows how to generate a text embedding for a document using the OpenRouter API.
 */
 
 /**
