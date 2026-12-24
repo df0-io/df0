@@ -26,6 +26,14 @@
 
 **The Why:** Architecture guidelines are the stable, long-lived contract. Bug lists and portability notes become stale, duplicate ordinary coding standards, and obscure the physical and structural policies the document exists to define.
 
+### [RULES-SCOPE-DOCUMENTATION]
+
+**The Rule:** Architectural guidelines must not publish concrete implementation defaults such as buffer sizes, maximum pattern lengths, default capacities, template-argument default values, or specific numerical thresholds unless those numbers are mandated physical limits or global invariants.
+
+A component's concrete defaults are part of that component's public API contract. They must be documented inline in the component header with Doxygen and, where relevant, enforced with `static_assert`, a typed error, or both.
+
+**The Why:** Concrete values change as profiling data improves and as a component's contract is refined. If they live in the architectural document, the document becomes stale and forces cross-cutting edits for a local optimization. Keeping them in Doxygen preserves the stability of the architectural rules while keeping the exact behavior of each component discoverable at the point of use.
+
 ### [RULES-SNIPPETS-DISTINCTION]
 
 **The Rule:** Code snippets within these guidelines contain two distinct categories of code: **Core Infrastructure** and **Domain Examples**.
@@ -273,6 +281,37 @@ default, not to force the host to learn the SDK's internal enumeration
 of hardware. Requiring a profile turns an ergonomic helper into an
 inversion of the dependency direction that `[API-STATE-INJECTION]` was
 designed to prevent.
+
+### [DESIGN-HARDWARE-ACCELERATION]
+
+**The Rule:** Hardware-accelerated execution — SIMD, AES-NI, specialized
+CPU features, GPU/NPU offload — is a selectable implementation policy,
+not a universal correctness assumption.
+
+When acceleration is beneficial:
+
+- Prefer an established specialized backend, such as zlib-ng for
+  DEFLATE/inflate, over a scalar fallback.
+- Keep that backend behind an `outlined` quarantine and select it
+  through `[DESIGN-HARDWARE-PROFILE-OPTIONAL]`, a nested namespace
+  variant, or another `[DESIGN-SELECTION-POLICY]` mechanism.
+- Prefer compiler/libc primitives with known optimized paths:
+  `std::memcpy`, `std::memmove`, `std::bit_cast`, and `<bit>` helpers.
+- Do not hand-write inline SIMD or architecture-specific intrinsics in
+  public portable code. Custom acceleration is permitted only when
+  profiling demonstrates a real bottleneck and the code is isolated
+  behind a microarchitecture boundary with a portable fallback.
+
+The SDK must provide a portable fallback or a safe default that works on
+all supported targets. Acceleration is an optimization, never a
+correctness requirement.
+
+**The Why:** DF-0 targets both constrained edge devices and
+high-throughput servers. Hardcoded SIMD or architecture-specific code
+can underperform or miscompile on another target. Delegating
+acceleration to proven backends and standard primitives preserves
+predictability and portability while still giving profiles a path to
+select the best backend when profiling justifies it.
 
 ### [DESIGN-CONTEXT-TIERED]
 
@@ -624,6 +663,432 @@ An explicit opt-in `inlined` backend header may include a 3rd-party header only 
 
 **The Why:** Singletons are globally mutable state. Utilizing them instantly destroys the thread-safety, lock-free concurrency, and reentrancy of the SDK. By explicitly passing a Context object down the call stack, the architecture guarantees that parallel execution pipelines remain physically isolated and highly testable, while preventing function signature bloat.
 
+### [API-STREAM-ACCESS_MODEL]
+
+**The Rule:** Components must choose the correct stream model from the
+following decision sequence:
+
+1. **Raw byte source/sink**
+
+   Use `[API-STREAM-SOURCE-TAXONOMY]`.
+
+   A component consuming a byte source must specialize its algorithm
+   with `if constexpr` for the supported source categories.
+
+   A stateful byte reader, such as a DEFLATE decoder wrapper or a ZIP
+   entry reader, is not a distinct stream model. It is an implementation
+   of one of the byte-source categories from
+   `[API-STREAM-SOURCE-TAXONOMY]` and must model either the
+   seekable-stream or unseekable-stream category according to its
+   physical capabilities.
+
+2. **Everything else that is stateful or domain-specific**
+
+   Use `[API-STREAM-PULL_EVENT]`.
+
+   The component owns all state and exposes:
+
+   ```cpp
+   template<typename Receiver>
+   step_result next(Receiver&& receiver);
+   ```
+
+   This is mandatory for domain parsers/emitters that can emit different
+   event types per step, or that may require additional input before
+   producing the next event.
+
+There is no third path. A simple homogeneous chunk source is expressed
+through the same `next(receiver)` state machine; it merely never returns
+`need_input`.
+
+A component must not mix these models through the same active state.
+If enumeration and extraction have different lifetimes, separate them
+according to `[API-STREAM-MODEL_CONSISTENCY]`.
+
+**The Why:** Raw byte transport and domain event dispatch have different
+physical requirements. Byte sources are classified by their physical
+contiguity and seeking ability. Stateful parsers/emitters need
+caller-driven progress so they can stop for input and emit heterogeneous
+events without type erasure. A separate simple-push contract is
+redundant: the pull-driven model already handles homogeneous chunk
+sources, and retaining one uniform model prevents the same interface
+from accidentally compressing incompatible contracts into one.
+
+### [API-STREAM-SOURCE-TAXONOMY]
+
+**The Rule:** Byte-oriented sources must choose one of three physical
+contracts, not an arbitrary mix. A component that consumes a source must
+select its algorithm with `if constexpr` based on the source category.
+
+1. **Contiguous source**
+
+   A random-access source that owns or exposes a contiguous byte range.
+   It returns spans over its own storage and must satisfy full-range reads.
+
+   ```cpp
+   std::uint64_t size() const noexcept;
+   std::span<const std::byte> read(
+       std::uint64_t offset,
+       std::size_t byte_count);
+   ```
+
+   For a valid request, `read()` must return exactly
+   `min(byte_count, size() - offset)` bytes. A short read is permitted
+   only at EOF. The returned span is valid only until the next call into
+   the same source. Pull sources must not add `min_size`, `max_size`,
+   `min_elems`, or `max_elems` negotiation arguments.
+
+2. **Seekable stream source**
+
+   A random-access source that requires a caller-provided destination
+   buffer. It has explicit `seek` support and may return short reads.
+
+   ```cpp
+   bool seek(std::uint64_t offset);
+   df0::stream::read_result read_some(std::span<std::byte> dest);
+   ```
+
+3. **Unseekable stream source**
+
+   A sequential source that requires a caller-provided destination buffer.
+   It has no seek and no size query. It may return short reads. End of
+   stream, transient unavailability, and failure are all reported through
+   `read_result` (see the "Stream read result" subsection below).
+
+   ```cpp
+   df0::stream::read_result read_some(std::span<std::byte> dest);
+   ```
+
+### Stream read result
+
+Seekable and unseekable stream sources return a single small value
+carrying both status and data:
+
+```cpp
+namespace df0::stream
+{
+
+enum class stream_error
+{
+    none,
+    io_failure,
+    invalid_data,
+    unsupported
+};
+
+struct read_result
+{
+    step_result status;
+    std::span<const std::byte> data;
+    stream_error error;
+};
+
+}
+```
+
+- `status == progress`   → `data` contains bytes.
+- `status == done`       → EOF, `data` is empty.
+- `status == need_input` → no data now; the caller may call again after
+  more input becomes available.
+- `status == error`      → `data` is empty, `error` carries a coarse
+  category.
+
+`read_result` lives in `df0::stream` next to `step_result` so byte sources
+and pull-driven event cursors share the same status vocabulary rather than
+inventing incompatible `done()`/`error()` accessors.
+
+`read_some(dest)` must be called only with a non-empty `dest` when the
+caller expects data. The SDK does not define a universal result for an
+empty destination; each stream-source implementation must document its
+behavior for that case.
+
+Callers must not use an empty destination as a zero-cost "peek" or
+"available?" operation. State is allowed to change even on an empty
+destination; the returned status is not a reliable progress signal unless
+the specific source header declares otherwise.
+
+For stream sources, the returned `data` span may be:
+
+- a subspan of the caller-provided `dest`, if the source copied data into it, or
+- a span into source-owned contiguous memory (e.g., an internal cache or a
+  memory-mapped region) if the source can satisfy the read without copying.
+
+Callers must always use the returned `data` and must not assume `dest` was
+written. `dest` is an optional scratch area that the source may use when it
+does not already have the requested data in contiguous memory.
+
+The returned `data` span is valid only until the next call into the same source.
+
+Stream sources must not expose ad hoc `done()` or `error()` accessors.
+Terminal state and transient unavailability are carried by `read_result`.
+
+A source must not combine span-returning `read(offset, byte_count)` with
+stream-style `read_some(dest)` in the same primary interface. If an
+adapter is needed to convert between these models, it must be a separate
+type that owns the necessary storage and is governed by
+`[API-STREAM-ADAPTER]`.
+
+Components should prefer specializing their own logic for each source
+category with `if constexpr`. The component owns the optimal handling
+for each physical source shape and can preserve zero-copy behaviour.
+
+Adapters are a fallback, not a replacement for component specialization
+(see `[API-STREAM-ADAPTER]`). A component must not force a source to
+implement a contract it cannot physically honor.
+
+Stateful byte cursors, such as ZIP entry readers and DEFLATE readers,
+must model either the seekable-stream or unseekable-stream category
+according to their physical capabilities. They must not introduce a
+separate `read_chunk` contract or ad hoc `done()`/`error()` accessors, and
+they must not represent hidden streaming state as a raw starting offset.
+DEFLATE state includes bit position, history, and decoder state, so an
+offset-based API would either be incomplete or force re-decompression from
+the beginning. A stateful cursor keeps ownership explicit and maps
+naturally to zlib-ng or a future native decoder.
+
+**The Why:** Collapsing contiguous memory sources, seekable streams, and
+sequential streams into one interface forces every source to emulate
+capabilities it does not physically have — either by copying into hidden
+buffers or by pretending short reads do not happen. Splitting the taxonomy
+lets a component select an optimal path at compile time without hidden
+storage, while keeping each source honest about what it actually provides.
+It also gives adapters a clear, narrow mandate: materialize one category
+into another using caller-owned storage, never silently.
+
+### [API-STREAM-STATEFUL]
+
+**The Rule:** Any stateful stream component, including readers, cursors,
+searchers, transformers, and entry readers, must:
+
+1. Use static polymorphism (`[DESIGN-DISPATCH-STATIC]`) for source, policy,
+   and decoder/pattern types. It must not introduce `virtual`,
+   `std::function`, or runtime type erasure.
+
+2. Perform no hidden input-size-dependent heap allocation. Any working
+   memory must be one of:
+
+   - caller-provided spans,
+   - fixed inline storage compliant with `[MEM-STACK-LIMITS]`,
+   - memory obtained through an injected workspace/allocator under
+     `[MEM-WORKSPACE-OWNERSHIP]`.
+
+3. Keep fixed internal buffers within the `[MEM-STACK-LIMITS]` limit or
+   store them as object state allocated from caller-provided memory.
+
+**The Why:** Stream components are the most likely place for accidental
+hidden buffers and dynamic dispatch. A single general rule keeps all
+cursor/reader/searcher types consistent without repeating the same
+constraints in every domain-specific rule.
+
+### [API-STREAM-PULL_EVENT]
+
+**The Rule:** Stateful components that emit heterogeneous events and that
+may require additional input before completing an operation must expose a
+pull-driven event source:
+
+```cpp
+template<typename Receiver>
+step_result next(Receiver&& receiver);
+```
+
+The component owns all state. The caller drives progress by repeatedly
+calling `next`.
+
+`step_result` must distinguish:
+
+- `need_input` — no event emitted yet but more source data is required,
+- `progress` — one or more receiver callbacks were emitted,
+- `done` — the whole logical operation completed,
+- `error` — a typed failure occurred.
+
+The receiver is an overloaded/templated callable and may be invoked zero
+or more times per `next` call with different event types.
+
+This model is pull at the caller boundary but push internally. It
+preserves backpressure and asynchronous-friendly operation without
+`std::function`, virtual dispatch, or hidden queues.
+
+**The Why:** Pure push forces the source to own completion and backpressure.
+Pure pull forces the caller to know all possible event types in advance.
+Pull-driven event dispatch gives the caller control while letting the
+component emit different domain events as its parser/cursor progresses.
+It also maps cleanly to coroutine-free state machines required by
+`[MEM-COROUTINE-RESTRICTION]`.
+
+### [API-STREAM-CURSOR_NON_REENTRANT]
+
+**The Rule:** A stateful pull-driven cursor must be non-reentrant by default.
+If a receiver calls `next()` on the same cursor from inside a callback,
+the cursor must either return `step_result::error` or explicitly document
+that reentrant advancement is supported.
+
+Reentrant cursors are not a required DF-0 feature. A receiver needing
+nested traversal must create a separate cursor over its own source state.
+
+**The Why:** Reentrant traversal introduces ambiguous cursor state, hidden
+buffers, and span-lifetime hazards inside `[API-STREAM-MODEL_CONSISTENCY]`.
+A simple non-reentrant guard keeps cursor state mechanical, predictable,
+and reviewable.
+
+### [API-STREAM-CURSOR_NAMING]
+
+**The Rule:** A stateful pull-driven event emitter must be named and
+documented as a `cursor`, not an `iterator`.
+
+A cursor exposes:
+
+```cpp
+template<typename Receiver>
+step_result next(Receiver&& receiver);
+```
+
+and may emit zero, one, or more events per call, may return `need_input`,
+and may emit different event types.
+
+Standard `begin()`/`end()` range-based adapters may be provided later only
+for the narrow subset where:
+
+1. each `next()` emits exactly zero or one homogeneous event,
+2. `need_input` is never returned,
+3. `done` is terminal.
+
+Such an adapter is a convenience, not the primary API. The synchronous XML
+`children()` view is an example of that subset. General archive/file/stream
+cursors must not falsely advertise iterator semantics.
+
+**The Why:** Calling a pull-event cursor an `iterator` creates incorrect
+C++ expectations about `operator*`, `operator++`, and equivalence. `cursor`
+clearly communicates explicit progress and callback delivery without
+promising standard iterator behavior. This keeps the public API honest and
+prevents misuse when asynchronous or heterogeneous events are later
+introduced.
+
+### [API-STREAM-ADAPTER]
+
+**The Rule:** Prefer component code specialization over adapters.
+
+When a component physically supports multiple source categories, it must
+select the optimal path internally with `if constexpr` rather than
+requiring the caller to wrap a source in an adapter. The component owns
+the knowledge of how to consume each source shape with minimal copies and
+maximum locality.
+
+Example: `zip::archive` may provide a fast path for contiguous sources
+and a separate fallback path for seekable or unseekable stream sources,
+selected at compile time from the source concept. It must not require a
+`zip_stream_to_span_adapter` just to operate on a stream when it can
+specialize its own implementation.
+
+Adapters may be used only when:
+
+1. The component is non-template/outlined and cannot be specialized for
+   multiple source categories.
+2. The component is an external C ABI boundary where a single concrete
+   source shape is required.
+3. The host intentionally wants to convert a source/sink for reuse across
+   multiple components or to enforce an external memory policy.
+
+In those cases, the adapter owns any additional storage or buffering
+required by the conversion. For conversions that would require unbounded
+buffering, the adapter must either be given a finite workspace and fail
+deterministically when the workspace is exhausted, or refuse the
+conversion with a typed DF-0 error. An adapter must never fall back to an
+unbounded heap allocation to complete a model conversion.
+
+Example:
+
+```text
+unseekable stream
+    -> bounded materializing adapter
+    -> contiguous in-memory source
+    -> zip::archive
+```
+
+Materializing an unseekable stream is input-size-dependent storage, not
+part of the component's `min_workspace_size()`. Supplying only
+`min_workspace_size()` does not guarantee that arbitrary unseekable
+input can be fully materialized. The adapter must still fail
+deterministically when its caller-provided workspace is too small.
+
+**The Why:** Component specialization keeps the zero-copy path inside the
+component and avoids introducing an intermediate object whose only job is
+to hide a source mismatch. Adapters usually add indirection and often add
+copying. They are useful as host-level utilities or boundary bridges, but
+they must not become the SDK’s primary answer whenever two stream models
+differ. Prefer adapting the component logic, not wrapping the source.
+
+### [API-STREAM-SEARCH_CARRY]
+
+**The Rule:** When a parser or detector must search a fixed set of
+substrings across streamed chunks, it must not accumulate the entire stream
+into a heap string.
+
+Use one of:
+
+1. A bounded overlap/carry buffer of at most:
+
+   ```cpp
+   max(marker.size() - 1)
+   ```
+
+2. An incremental matching state machine, such as Aho-Corasick, when
+   profiling shows that multiple/repeated patterns justify the extra
+   implementation complexity.
+
+Search the combined previous carry + current window, then update the carry
+from the tail of that combined window. Do not allocate a new concatenated
+string for every chunk.
+
+A reusable streaming search component must follow
+`[API-STREAM-STATEFUL]` and additionally:
+
+- be templated on the source type and pattern type,
+- select text vs binary pattern conversion at compile time,
+- use a bounded carry buffer sized from the maximum pattern length,
+- not allocate a new concatenated buffer per chunk.
+
+The concrete buffer sizes, default maximum pattern length, template
+parameter names, and exact working-buffer layout are implementation
+details. They must be documented in the component Doxygen, not in these
+guidelines.
+
+**The Why:** Small markers split across chunk boundaries are common. A
+fixed carry buffer is allocation-free and deterministic. Accumulating the
+whole stream or reallocating a concatenated string per chunk turns
+detection into an attacker-controlled heap spike. The compile-time pattern
+size and inline buffer make the memory bound explicit and auditable.
+
+Where a concrete component chooses a specific default maximum pattern size
+or internal chunk size, that number is a class contract and belongs in the
+class-level Doxygen comment plus any relevant `static_assert`s. Do not
+elevate individual class defaults to global architectural law.
+
+
+
+### [API-STREAM-MODEL_CONSISTENCY]
+
+**The Rule:** A component must not mix push-based output and pull-based
+output through the same active state without an explicit two-phase
+boundary.
+
+If enumeration and extraction have different lifetimes, expose them as
+separate objects or clearly separated phases. For example:
+
+* `zip::archive` is a stateless enumeration primitive.
+* `zip::entry_reader` is a stateful extraction cursor.
+
+A callback emitted by a push traversal must not re-enter the same
+traversal object to request pull data, because the traversal state may
+still hold source spans. If such access is genuinely needed, the
+component must copy the necessary metadata into caller-owned storage
+before invoking the callback, or reject reentrancy explicitly.
+
+**The Why:** Mixing push and pull on one active state makes span
+lifetimes and reentrancy ambiguous. A push callback that triggers a
+nested pull can invalidate the outer spans or corrupt traversal state.
+Separating enumeration from extraction keeps each interaction model
+predictable and reviewable under `[API-STREAM-ACCESS_MODEL]`.
+
 ### [API-HOST-SOVEREIGNTY]
 
 **The Rule:** The SDK must never police, constrain, or dictate the architectural choices of the user's injected dependencies (e.g., custom `Audit` implementations, custom `SafetyPolicy` panic hooks, or custom `Allocator` routing). While the SDK strictly bans exceptions, mutexes, and globals internally, users are entirely free to utilize them within the code they inject across the SDK boundary.
@@ -939,17 +1404,49 @@ policy variants are actually produced.
 
 **The Why:** Domain structs (e.g., the `pdf::document` returned by a parser) are lightweight, transient, and immutable; they must never manage OS resources or their own memory pools. Centralizing OS-level allocations at the host boundary guarantees that the DF-0 pipeline remains a pure, zero-allocation, zero-copy state machine and honors the `[API-STATE-INJECTION]` rule.
 
+### [MEM-CONSTEXPR-READONLY]
+
+**The Rule:** Global or `static` lookup tables, dictionaries, and other immutable data sets that are fixed by the SDK and independent of host input or host policy must be initialized at compile time and placed in read-only storage. They must not allocate from the heap, must not have dynamic initializers, and must not rely on static destruction order.
+
+Allowed forms include:
+
+- `constexpr` / `consteval` arrays and aggregate structures.
+- Non-owning `std::string_view` / `std::span` values that refer to string literals.
+- Build-time-generated sorted tables queried with `std::lower_bound` / `std::equal_range`.
+- Generated perfect-hash tables when profiling justifies them.
+
+Banned forms include:
+
+- Namespace-scope `std::vector`, `std::unordered_map`, `std::map`, or `std::string` used as fixed lookup storage.
+- Namespace-scope `static_flat_map` unless its initialization is genuinely `constexpr`; a runtime-sorting constructor simply moves startup work into library load.
+- Mutable global caches or lazily populated global lookup state.
+
+Runtime-populated tables remain allowed only when they depend on host input or host policy. Those must follow `[MEM-WORKSPACE-OWNERSHIP]` and `[API-STATE-INJECTION]`.
+
+**The Why:** Heap-allocating globals execute before `main()`, fragment the heap, and create static destruction-order hazards for data that was already known at compile time. This rule operationalizes the zero-heap deterministic goal by forcing fixed SDK data into read-only memory and reserving runtime allocation for genuine dynamic state.
+
 ### [MEM-DATA-COMPOSITION]
 
 **The Rule:** Developers must not write manual memory management logic (`new`/`delete`). The internal composition of data structures must strictly adhere to these three classifications:
 
 * **Fixed Data (Value Semantics):** Types with a known, compile-time size (e.g., `int`, enums, fixed structs) must be composed by value.
 
-* **Variable Data (Allocator-Aware Containers):** Dynamically sized internal data (e.g., child arrays built during execution) must use standard C++ containers parameterized with the explicitly injected allocator (e.g., `std::vector<T, Allocator>`). Default-allocated containers that fall back to the OS heap are strictly banned.
+* **Variable Data (Bounded / Workspace-Backed Storage):** Dynamically sized internal data (e.g., child arrays built during execution) must use compile-time bounded storage, caller-provided workspace spans, or DF-0 containers that report allocation failure as a typed error. Standard allocator-aware containers (e.g., `std::vector<T, Allocator>`) are not the default deterministic-core storage model: their `allocate()` contract is exception-based and cannot propagate allocation failure through the default `expected` policy. They are acceptable only in the isolated host-opt-in or transitional layers described in `[MEM-ALLOCATOR-FLEXIBILITY]`. Default-allocated containers that fall back to the OS heap are strictly banned.
 
 * **Input Payload (Zero-Copy Views):** References to the raw input stream or external assets must exclusively use non-owning view types (e.g., `std::span<const std::byte>`, `std::string_view`, or `std::span<const T>`).
 
-**The Why:** Aligning data composition directly with modern C++ value semantics and allocator-aware standard containers eliminates manual memory leaks. It perfectly satisfies the `[MEM-EXPLICIT-PROPAGATION]` rule while giving developers the freedom to use standard C++ idioms without rigid aliases or overly restrictive type boundaries.
+When choosing a non-owning view type:
+
+- Use `std::span<const std::byte>` for binary/byte-oriented payloads and
+  for any data that may contain NUL or non-UTF-8 bytes.
+- Use `std::string_view` only for text whose character semantics matter
+  and which is expected to be valid text (UTF-8/ASCII).
+- Use `std::span<const T>` for typed arrays of objects.
+
+Do not use `std::string_view` for arbitrary binary data merely because
+it is contiguous.
+
+**The Why:** Composing data from fixed values, bounded or workspace-backed storage, and non-owning views eliminates manual memory management while keeping allocation failure on the same typed-error path as the rest of the SDK. Standard allocator-aware containers remain available for host-opt-in and transitional layers, but they cannot be the default deterministic-core storage model because a standard-conforming `allocate()` cannot return `expected` and must throw on exhaustion. Routing core data through workspace-bounded storage keeps determinism and typed error propagation intact.
 
 ### [MEM-TEARDOWN-OPTIMIZER_DRIVEN]
 
@@ -961,31 +1458,366 @@ policy variants are actually produced.
 
 **The Rule:** The physical `sizeof()` any single local variable, struct, or fixed-size array allocated on the C++ stack must strictly not exceed **1 Kilobyte (1024 bytes)**. Any local working state requiring more than 1KB must be requested from the arena.
 
-**The Why:** Parsers rely heavily on deep call stacks and recursion. Because standard OS thread stacks are limited (e.g., 1MB on Windows), allocating large fixed buffers on the stack will cause unpredictable Stack Overflow crashes on deeply nested documents.
+**The Why:** Parsers rely heavily on deep call stacks and recursion. Because standard OS thread stacks are limited (e.g., 1MB on Windows), allocating large fixed buffers on the stack will cause unpredictable Stack Overflow crashes on deeply nested documents. Repeated small fixed buffers across recursive call frames are bounded by `[ERR-RECURSION-LIMIT]`; a parser must not rely on stack consumption growing with untrusted nesting depth.
 
 ### [MEM-ARENA-LARGE_BYPASS]
 
-**The Rule:** The `arena::allocator` class acts as the universal memory provider, abstracting all size-based routing from the developer. It must implement a Large Object Bypass: requests smaller than a defined threshold (e.g., 512KB) use the $O(1)$ bump-pointer. Requests exceeding this threshold must dynamically allocate a dedicated OS Heap block, tracked internally by the Arena for bulk deallocation upon teardown.
+**The Rule:** A workspace-backed arena allocator must treat the workspace as a hard memory budget. If a request exceeds the remaining workspace capacity, it must return a typed insufficient-workspace error.
 
-**The Why:** Developers using allocator-aware containers (like `std::vector<T, Allocator>`) are freed from guessing if an array will grow "too big" for the arena. The arena automatically protects its contiguous internal chunks from fragmentation by routing massive allocations directly to the OS, while still maintaining a single, safe memory lifecycle.
+The allocator may provide a separate, explicitly selected large-object policy that allocates dedicated OS-backed blocks. That policy is not the default workspace allocator and must be chosen by the host through an explicit allocator type or constructor option.
+
+When the large-object policy is active, all large blocks must remain tracked for bulk teardown by the owning allocator.
+
+Default workspace-backed allocation must never silently fall back to the OS heap.
+
+**The Why:** Workspace injection exists to make memory consumption auditable and bounded. A default arena that silently bypasses the workspace for large allocations would turn a deterministic exhaustion failure into an unbounded heap allocation hidden behind an allocator. An explicit large-object policy preserves the optimization for hosts that intentionally accept OS-backed allocations without compromising the deterministic default.
 
 ### [MEM-ALLOCATOR-FLEXIBILITY]
 
-**The Rule:** SDK components that require dynamic memory must be templated on an `Allocator` type (typically via the injected execution context) to allow end-user substitution. The SDK must provide a high-performance default (e.g., `df0::arena::allocator`). Tuning parameters for this default arena (chunk size, bypass limits) must be configured via runtime constructor arguments, never template arguments.
+**The Rule:** A component may choose one of three memory contract shapes:
 
-**The Why:** We must assume enterprise users (cloud-scale backend servers, embedded edge devices) have highly specific, proprietary memory managers. Providing a default `arena::allocator` offers a zero-configuration "Golden Path" for 99% of users, while strict template injection preserves standard C++ flexibility for the 1%. Keeping tuning parameters in the constructor prevents catastrophic type-system fragmentation.
+1. No input-size-dependent allocation:
+   no workspace and no allocator.
+
+2. Fixed-size working storage:
+   direct workspace usage; no allocator.
+
+3. Variable-size working storage:
+   workspace plus an internal allocator constructed from that workspace.
+
+The workspace is the mandatory injection point for cases 2 and 3. The
+allocator is an optional derived policy for case 3 only.
+
+If a component uses allocator-aware standard containers internally, those
+containers must be built with an allocator constructed from the injected
+workspace, not from a default heap allocator.
+
+When custom allocator substitution is genuinely required (for example,
+the host needs a specialized allocation strategy beyond a simple arena
+bump allocator), the component may be templated on an `Allocator` type or
+accept an allocator as a policy. That allocator must still be constructed
+from a caller-owned workspace or be explicitly provided by the host.
+Default heap allocation remains banned.
+
+The SDK must provide a high-performance default allocator built over a
+workspace (e.g., `df0::arena::allocator`). Tuning parameters for this
+default allocator (chunk size, bypass limits) must be configured via
+runtime constructor arguments, never template arguments.
+
+**Standard allocator exceptions:** Standard container allocators must
+keep the standard pointer-returning `allocate()` signature and therefore
+cannot propagate allocation failure through the default exception-free
+`expected` policy. Standard allocator-aware containers
+(e.g., `std::vector<T, Allocator>`, `std::string`) are not the default
+deterministic-core storage model. They are acceptable only as
+transitional or host-opt-in mechanisms, where allocation failure is
+either impossible by design (pre-reserved from validated input metadata)
+or fatal to the host. Any allocator-exhaustion exception must be
+isolated at a single boundary as described in "Standard containers and
+allocator exhaustion" and must not appear in the default no-exception
+core path.
+
+**The Why:** A workspace gives the host a single, controllable memory
+boundary. The allocator is only a carving strategy on top of that boundary.
+Requiring every component to expose allocator template parameters for all
+dynamic memory usage would create type-system explosion. Requiring raw
+heap allocation would violate determinism. By making workspace the primary
+injection point and allocator the optional derived mechanism, we preserve
+both host sovereignty and implementation simplicity.
+
+### Standard containers and allocator exhaustion
+
+**Scope:** This subsection applies only to host-opt-in and transitional
+layers. Standard allocator-aware containers are not the default
+deterministic-core storage model: their `allocate()` contract is
+exception-based and cannot propagate allocation failure through the
+default `expected` policy. See `[MEM-DATA-COMPOSITION]` and
+`[MEM-ALLOCATOR-FLEXIBILITY]`.
+
+A C++ allocator used by standard containers must keep the standard
+pointer-returning `allocate()` signature. It cannot return an exhausted
+status from `allocate()`.
+
+When a workspace-backed allocator cannot satisfy a request, it must
+translate exhaustion into a dedicated DF-0 allocator-exhaustion
+exception type, such as `df0::errors::insufficient_workspace{}` or an
+equivalent low-level memory exception. This exception is an allocator
+implementation detail, not a component business-error path.
+
+Components using allocator-aware standard containers must not rely on
+`push_back()` / `emplace_back()` to perform first-chance exhaustion
+detection. They must:
+
+1. Calculate the worst-case byte requirement from validated input
+   metadata and fail with `errors::uninterpretable_data{}` before
+   releasing those bytes to a standard container.
+
+2. Whenever practical, call `reserve()` once at a public/component
+   boundary while the target size is still trusted and known. This
+   turns unlimited incremental allocation into one explicit allocation.
+
+3. Catch the allocator-exhaustion exception only at the boundary that
+   owns control flow and translate it according to
+   `[ERR-ROUTING-VALUE_BASED]`.
+
+Default heap allocator exhaustion remains fatal unless the host supplies
+a custom allocator with an explicit recovery contract.
 
 ### [MEM-EXPLICIT-PROPAGATION]
 
-**The Rule:** Every function, method, or constructor that triggers dynamic memory allocation must explicitly require an Allocator instance. Hidden global memory pools or default heap fallbacks are strictly banned.
+**The Rule:** Every function, method, or constructor that triggers dynamic
+memory allocation must explicitly require a caller-owned `workspace`
+(`std::span<std::byte>`). Hidden global memory pools or default heap
+fallbacks are strictly banned.
 
-* **Object State:** If a class requires dynamic memory for its own internal state, its constructor must require the allocator.
+An `Allocator` is not an equal alternative to a workspace. It is a
+carving strategy constructed from a workspace or from a finite
+caller-owned memory region. A component may accept an `Allocator` instead
+of a workspace only as an explicit custom allocation policy, and only when:
 
-* **Worker Methods:** If a class or free function only allocates memory to generate an output the executing method must require the allocator as a parameter.
+1. the allocator is constructed from a finite caller-owned memory region,
+2. the allocator provides equivalent bounds guarantees to a workspace,
+3. the component offers the normal workspace-injection path as the
+   default.
 
-* **Propagation Mechanics:** Because our `df0::arena::allocator` is stateful and lacks a default constructor, the allocator must be passed by const reference (e.g., `const Allocator& alloc`) and manually propagated down to all dynamic children.
+* **Object State:** If a class requires dynamic memory for its own
+  internal state, its constructor must require the workspace or an
+  explicit custom allocator derived from a caller-owned memory region.
 
-**The Why:** By demanding the allocator exactly where the allocation happens, we guarantee pure Dependency Injection, making hidden heap allocations impossible and memory lifetimes instantly visible. Furthermore, passing by `const Allocator&` matches STL conventions and prevents expensive copies of stateful allocators, ensuring the exact same physical memory pointer cascades safely down the entire parsed tree.
+* **Worker Methods:** If a class or free function only allocates memory
+  to generate an output, the executing method must require the workspace
+  or an explicit custom allocator.
+
+* **Propagation Mechanics:** Because `df0::arena::allocator` is stateful
+  and lacks a default constructor, it must be passed by const reference
+  (e.g., `const Allocator& alloc`) and manually propagated to all dynamic
+  children. When a workspace is passed instead, the callee may construct
+  a local allocator from that workspace, but the workspace itself must be
+  propagated by const reference or by value if it is a lightweight
+  `std::span<std::byte>`.
+
+**The Why:** By demanding an explicit memory source exactly where
+allocation happens, we guarantee pure Dependency Injection, make hidden
+heap allocations impossible, and make memory lifetimes instantly visible.
+Passing stateful allocators by const reference matches STL conventions
+and prevents expensive copies, while passing a workspace span is even
+lighter and avoids forcing the caller to know the allocator type.
+
+### [MEM-WORKSPACE-OWNERSHIP]
+
+**The Rule:** Stateful components requiring input-size-dependent memory
+must accept an injected workspace. A workspace is a finite, contiguous,
+caller-owned byte block.
+
+The primary workspace type is `std::span<std::byte>`.
+
+A workspace provides only:
+
+```cpp
+workspace.size();
+workspace.subspan(offset, size);
+```
+
+It has no hidden heap allocation and no unbounded growth.
+
+If a component needs variable-size, aligned allocations inside the
+workspace, it must construct an allocator over that workspace or over a
+subspan of it. The allocator is the only object that may expose
+`allocate`/`deallocate`.
+
+A component may:
+
+1. Use the workspace directly as a single scratch buffer.
+2. Split the workspace into multiple fixed subspans for nested
+   subcomponents.
+3. Construct an allocator from the workspace and use allocator-aware
+   standard containers.
+
+A component that accepts a workspace must expose:
+
+```cpp
+static constexpr std::size_t min_workspace_size() noexcept;
+```
+
+The function returns the **minimum contiguous workspace that is
+sufficient to process every input accepted by this component
+configuration**.
+
+The component's input constraints are part of its type/configuration,
+typically exposed as compile-time template parameters or as constexpr
+fields in a configuration type. Examples include maximum entry count,
+maximum filename length, maximum nesting depth, or maximum compressed
+size. These are domain/format limits, not hardware policy.
+
+The component must reject input that exceeds those documented limits
+with `errors::uninterpretable_data{}` before allocating dynamic
+input-size-dependent storage. It must not accept valid bounded input and
+then later fail with a workspace-exhaustion error.
+
+Consequences:
+
+- A caller that supplies `min_workspace_size()` bytes can allocate a
+  `std::array<std::byte, Component::min_workspace_size()>` and is
+  guaranteed that valid bounded inputs will not fail because the
+  workspace is too small.
+- Supplying less than `min_workspace_size()` is a caller precondition
+  violation and may produce a typed workspace-precondition error.
+- Additional workspace above `min_workspace_size()` may be used for
+  optional performance caches, but the component must still operate
+  correctly with exactly the minimum.
+
+If source type affects the required workspace, the function may use
+`if constexpr` on the source type, because the source type is part of the
+component's type and its relevant traits are compile-time.
+
+A component may optionally expose a saturation/cache limit:
+
+```cpp
+static constexpr std::size_t max_beneficial_workspace_size() noexcept;
+```
+
+returning the point beyond which additional workspace provides no
+benefit. This function is optional and is not required by the core
+workspace contract.
+
+A component that does not accept a workspace and performs no
+input-size-dependent allocation must not expose this function at all.
+
+The function may compute the value from compile-time parameters or other
+consteval inputs. Callers can use this function to allocate a
+`std::array<std::byte, Component::min_workspace_size()>` or to split a
+larger parent workspace at compile time. Use the function form, not a
+plain data member, to support compile-time computation and avoid ODR and
+linkage concerns in header-only components.
+
+### Choosing workspace vs allocator
+
+Use a **workspace** directly when:
+
+- the component’s worst-case working storage is known at compile time, and
+- that storage can be represented as one or a few fixed contiguous buffers.
+
+Such a component:
+
+- accepts `std::span<std::byte> workspace`,
+- splits it internally into fixed `subspan`s,
+- exposes `static constexpr std::size_t min_workspace_size() noexcept`.
+
+Use the **same workspace together with an allocator** when:
+
+- the component needs multiple variable-size allocations,
+- the final live set is input-size-dependent,
+- or it uses allocator-aware standard containers.
+
+Such a component:
+
+- still accepts a workspace,
+- constructs an internal allocator from that workspace, or a subspan,
+- exposes `static constexpr std::size_t min_workspace_size() noexcept`.
+
+In both cases, `min_workspace_size()` must be the minimum workspace
+sufficient for all inputs accepted by the component's compile-time
+documented input limits. Input that exceeds those limits is rejected
+with a typed DF-0 error, not accepted and later failed for workspace
+exhaustion.
+
+If the component can operate correctly with no workspace, it must return `0`.
+
+Use **neither workspace nor allocator** only when **both** of the
+following are true:
+
+- the component performs no input-size-dependent allocation, and
+- the component needs no fixed working storage that must live outside
+  the stack under `[MEM-STACK-LIMITS]`.
+
+Such a component must not expose `min_workspace_size()`.
+
+A component that has only fixed scratch storage (for example, a bounded
+local buffer larger than 1024 bytes) still accepts a workspace and
+exposes `min_workspace_size()`, even though that storage size does not
+depend on the input.
+
+If the component’s dynamic memory needs are input-size-dependent, it must
+validate the required dynamic size from untrusted metadata and either
+reserve enough within the injected workspace or return a typed
+insufficient-workspace error when the workspace cannot satisfy that size.
+Optional optimizations may use additional workspace, but the component
+must still function correctly with only `min_workspace_size()` bytes,
+except for those documented, metadata-derived cache/index build failures.
+
+This rule does **not** require a component to support all three usage
+models. It requires the component to use the workspace abstraction
+instead of hidden heap allocation.
+
+**The Why:** Without a single workspace abstraction, every component
+invents its own combination of template capacities, raw buffers,
+placement-new tricks, or hidden heap allocations. A contiguous workspace
+gives hosts one controlled memory boundary while letting each component
+keep ownership of its implementation-specific layout and minimum size.
+Allocator behavior is a higher-level policy built on top of the
+workspace, not a property of the workspace itself.
+
+### Accepting an allocator instead of a workspace
+
+A component may accept an allocator as a constructor argument **only when**
+one of the following conditions is mechanically true:
+
+1. The component is a generic container or allocator-aware utility whose
+   public type depends on the allocator type, such as a standard container
+   wrapper or a data structure exposed for generic use.
+2. The component's sole purpose is to allocate and deallocate memory
+   according to a caller-supplied policy, such as an arena or policy
+   allocator itself.
+3. The component is a low-level memory utility whose public API already
+   accepts an allocator type because that type is part of its template
+   signature, and an equivalent workspace-only interface cannot express
+   the required behavior.
+
+An allocator passed under this exception must still be constructed from a
+finite caller-owned workspace and must provide bounds guarantees equivalent
+to a workspace.
+
+In every other case, the component must accept a workspace
+(`std::span<std::byte>`) and construct an internal allocator from that
+workspace as needed.
+
+A high-level parser, reader, exporter, or transformer must **never**
+accept an allocator as a constructor parameter. It accepts a workspace
+or no memory source.
+
+### [MEM-CACHE-METADATA_BOUNDED]
+
+**The Rule:** Any cache, lookup table, or dynamic index whose size depends
+on untrusted input must be bounded by the injected workspace.
+
+Allowed forms, in order of preference:
+
+1. Fixed inline storage when the maximum size is a property of the format
+   or component.
+2. Caller-provided contiguous workspace (`std::span<std::byte>`) with
+   explicit failure on exhaustion.
+3. Allocator-aware storage constructed from a subspan of the workspace,
+   with a single `reserve` after validating the untrusted count and total
+   byte size.
+
+Default heap containers such as `std::vector<T>`, `std::map<K,V>`, and
+`std::unordered_map<K,V>` without an injected allocator are banned for
+such caches.
+
+**Parametrization:**
+
+- The primary limit is **total bytes**, not raw entry count.
+- Optional hints may include:
+  - expected entry count,
+  - expected filename bytes,
+  - expected hash load factor.
+- Hints must never replace the hard workspace budget.
+
+**The Why:** Attackers control ZIP central-directory counts, XML
+relationship lists, shared-string tables, and other metadata tables. A
+default `std::vector` grows with attacker-controlled size. Byte-budgeted
+workspace storage turns that into a predictable failure and keeps embedded
+memory consumption auditable.
 
 ### [MEM-LAZY-EVALUATION]
 
@@ -995,15 +1827,65 @@ policy variants are actually produced.
 
 ### [MEM-COPY-ZERO_DEFAULT]
 
-**The Rule:** If an algorithm reads contiguous data that does not require physical transformation, it must return a non-owning view (`std::span`, `std::string_view`) pointing directly to the source payload.
+**The Rule:** If an algorithm reads contiguous data that does not require
+physical transformation, it must return a non-owning view (`std::span`,
+`std::string_view`) pointing directly to the source payload.
 
-**The Why:** Prevents useless heap allocations and memory copying for plaintext tokens, dictionary keys, and uncompressed byte blocks, keeping the algorithm mathematically $O(1)$ regarding data size.
+Components must avoid copying pulled source data into local buffers simply
+to prolong a span after a source call. If a copy is required, it must be
+explicit and bounded by the injected workspace.
+
+When a component produces output that is a view of input, it must forward
+that view; it must not materialize it into a separately owned buffer.
+
+**The Why:** Prevents useless heap allocations and memory copying for
+plaintext tokens, dictionary keys, and uncompressed byte blocks, keeping
+the algorithm mathematically $O(1)$ regarding data size. It also prevents
+copying data merely to extend span lifetimes across source calls, which
+would otherwise turn zero-copy pulls into attacker-controlled copies.
 
 ### [MEM-IDIOMATIC-TRANSFORMS]
 
-**The Rule:** When an algorithm *must* physically transform data (e.g., decompressing a ZIP chunk), it must not use C-style pre-allocated output buffers. Instead, the algorithm must utilize the injected `Allocator` and return an idiomatic C++ container by value (e.g., `std::vector<T, Allocator>`).
+**The Rule:** When an algorithm must physically transform data
+(e.g., decompressing a DEFLATE stream), it must not use C-style output
+buffers with hidden ownership or force the caller to guess sizes.
 
-**The Why:** C-style output buffers force the caller to guess sizes or make two passes. Returning a vector parameterized with the injected allocator is lightning-fast, 100% memory-safe, and provides a beautiful, modern C++ API.
+The component must choose one of the following models:
+
+1. **Stream-source transform**
+
+   For incremental streaming, expose a stateful byte reader that models
+   either the seekable or unseekable stream-source category from
+   `[API-STREAM-SOURCE-TAXONOMY]`. The required operation is:
+
+   ```cpp
+   df0::stream::read_result read_some(std::span<std::byte> dest);
+   ```
+
+   Seekable transforms additionally expose `seek()`.
+
+2. **Allocator-aware complete result (host-opt-in / non-core only)**
+
+   For a whole transformed value, accept an injected workspace or
+   allocator and return an idiomatic C++ container by value, such as
+   `std::vector<T, Allocator>`.
+
+   This model is a host-facing convenience only. It must not appear in
+   the default no-exception deterministic-core path, because standard
+   allocator-aware containers signal allocation failure by exception
+   rather than through the default `expected` policy. See
+   `[MEM-ALLOCATOR-FLEXIBILITY]`.
+
+Hidden scratch buffers must not be introduced by the component. The
+caller owns the output memory in all cases.
+
+**The Why:** C-style output buffers force the caller to guess sizes or make
+two passes. A stateful stream-source transform matches
+`[API-STREAM-SOURCE-TAXONOMY]` and avoids hidden scratch buffers. An
+allocator-aware complete result is memory-safe and idiomatic when the
+whole value is requested, so it is permitted for host-opt-in and
+transitional layers, but it cannot replace the workspace-bounded
+deterministic-core storage model.
 
 ### [MEM-COROUTINE-RESTRICTION]
 
@@ -1025,6 +1907,15 @@ The ErrorPolicy controls propagation:
 Because `ErrorPolicy` is a template parameter on the fallible algorithm, the exception path is generated inline at the deep failure site. On the happy path, an exception-based `ErrorPolicy` compiles to zero extra error-check branches. On failure, it performs stack unwinding from that exact point. This is what gives exception mode its happy-path speed, while the default `expected` policy gives explicit branch handling.
 
 SDK business logic must not directly use `throw`, `try`, or `catch`. It must push rich context to `Audit` and then delegate error propagation to the injected ErrorPolicy. Direct `throw`, `try`, and `catch` syntax is allowed only inside ErrorPolicy implementations. Core SDK algorithms must never throw directly; they delegate failure propagation to the injected ErrorPolicy.
+
+**Narrow allocator exception:** The only local `try`/`catch` permitted
+outside an ErrorPolicy implementation is the allocator-exhaustion
+boundary described in `[MEM-ALLOCATOR-FLEXIBILITY]`. It translates a
+standard-container allocator exception into a DF-0 error at a
+host-opt-in or transitional component boundary. It is not applicable to
+the default no-exception core algorithms: those must not depend on
+standard allocator-aware containers and must not rely on catching
+allocator exceptions for control flow.
 
 **The Why:** Coarse-grained error categories remain register-friendly control-flow markers whether propagated as `expected` or exceptions. Templating on ErrorPolicy preserves deterministic, branch-explicit error handling by default while allowing host applications to opt into zero-cost happy-path exceptions. The default SDK policy remains exception-free, so deterministic execution is not compromised.
 
@@ -1099,7 +1990,7 @@ SDK business logic must not directly use `throw`, `try`, or `catch`. It must pus
 
 **The Rule:** When evaluating 3rd-party libraries, preference is strictly given to components that natively align with our architecture (allocator-aware, C-style interfaces, no exceptions). Header-only libraries are preferred only if they meet this criteria.
 
-**The Why:** A highly compliant, allocator-aware C library (like zlib) is infinitely more valuable to a zero-heap pipeline than a modern, header-only C++ library that throws exceptions and calls `new` under the hood.
+**The Why:** A highly compliant, allocator-aware, hardware-accelerated C library (such as zlib-ng) is infinitely more valuable to a zero-heap pipeline than a modern, header-only C++ library that throws exceptions and calls `new` under the hood.
 
 ### [DEPENDENCY-CONTAINMENT-REALITY]
 

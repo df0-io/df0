@@ -15,7 +15,7 @@
 #include "pipeline/element_base.hpp"
 #include "xml_children.h"
 #include "xml/reader.h"
-#include "zip_reader.h"
+#include "zip/reader.hpp"
 #include "xml_fixer.h"
 #include "xml_root_element.h"
 #include "xml_attributes.h"
@@ -40,7 +40,6 @@
 
 namespace df0
 {
-	class zip_reader;
 	class Metadata;
 
 enum xml_parse_mode { PARSE_XML, FIX_XML, STRIP_XML };
@@ -147,7 +146,7 @@ class common_xml_document_parser
 		    common_xml_document_parser* self,
 		    xml::node_ref<safety_level>& xml_node,
 		    xml_parse_mode mode,
-		    zip_reader* zipfile,
+		    zip::reader* zipfile,
 		    std::string& text,
 		    bool& children_processed,
 		    std::string& level_suffix,
@@ -173,7 +172,7 @@ class common_xml_document_parser
 		 * @param zipfile Pointer to the zip_reader if the XML is part of a zipped archive (e.g., DOCX, ODT).
 		 * @return The extracted text content.
 		 */
-		std::string parseXmlData(xml::children_view<safety_level, auditor_type> xml_nodes, xml_parse_mode mode, zip_reader* zipfile);
+		std::string parseXmlData(xml::children_view<safety_level, auditor_type> xml_nodes, xml_parse_mode mode, zip::reader* zipfile);
 
 		/**
 		 * @brief Parses the children of a given XML node.
@@ -183,7 +182,7 @@ class common_xml_document_parser
 		 * @param zipfile Pointer to the zip_reader if applicable.
 		 * @return The extracted text content from the children.
 		 */
-		std::string parseXmlChildren(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip_reader* zipfile);
+		std::string parseXmlChildren(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip::reader* zipfile);
 
 		/**
 		 * @brief Extracts text from raw XML content.
@@ -195,7 +194,7 @@ class common_xml_document_parser
 		 * @param zipfile Pointer to the zip_reader if applicable.
 		 * @param text Output parameter where the extracted text will be appended.
 		 */
-		void extractText(std::string_view xml_contents, xml_parse_mode mode, zip_reader* zipfile, std::string& text);
+		void extractText(std::string_view xml_contents, xml_parse_mode mode, zip::reader* zipfile, std::string& text);
 
 		/**
 		 * @brief Parses ODF metadata from XML content.
@@ -295,7 +294,7 @@ private:
 		common_xml_document_parser* self,
 		xml::node_ref<safety_level>& xml_node,
 		xml_parse_mode mode,
-		zip_reader* zipfile,
+		zip::reader* zipfile,
 		std::string& text,
 		bool& children_processed,
 		std::string& level_suffix,
@@ -313,7 +312,7 @@ protected:
 			[](common_xml_document_parser* self,
 			   xml::node_ref<safety_level>& xml_node,
 			   xml_parse_mode mode,
-			   zip_reader* zipfile,
+			   zip::reader* zipfile,
 			   std::string& text,
 			   bool& children_processed,
 			   std::string& level_suffix,
@@ -333,103 +332,103 @@ private:
 	void reset_format();
 
 	void onpPr(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	           zip_reader* zipfile, std::string& text,
+	           zip::reader* zipfile, std::string& text,
 	           bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onR(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	         zip_reader* zipfile, std::string& text,
+	         zip::reader* zipfile, std::string& text,
 	         bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onrPr(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	           zip_reader* zipfile, std::string& text,
+	           zip::reader* zipfile, std::string& text,
 	           bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLPara(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    zip_reader* zipfile, std::string& text,
+	                    zip::reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLText(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    zip_reader* zipfile, std::string& text,
+	                    zip::reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLTable(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                     zip_reader* zipfile, std::string& text,
+	                     zip::reader* zipfile, std::string& text,
 	                     bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLTableRow(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                        zip_reader* zipfile, std::string& text,
+	                        zip::reader* zipfile, std::string& text,
 	                        bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLTableCell(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                         zip_reader* zipfile, std::string& text,
+	                         zip::reader* zipfile, std::string& text,
 	                         bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLTextTag(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                       zip_reader* zipfile, std::string& text,
+	                       zip::reader* zipfile, std::string& text,
 	                       bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLBold(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    zip_reader* zipfile, std::string& text,
+	                    zip::reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLItalic(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                      zip_reader* zipfile, std::string& text,
+	                      zip::reader* zipfile, std::string& text,
 	                      bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLUnderline(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                         zip_reader* zipfile, std::string& text,
+	                         zip::reader* zipfile, std::string& text,
 	                         bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onUnregisteredCommand(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                           zip_reader* zipfile, std::string& text,
+	                           zip::reader* zipfile, std::string& text,
 	                           bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void executeCommand(const std::string& command, xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    zip_reader* zipfile, std::string& text,
+	                    zip::reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFText(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	               zip_reader* zipfile, std::string& text,
+	               zip::reader* zipfile, std::string& text,
 	               bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLTab(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                   zip_reader* zipfile, std::string& text,
+	                   zip::reader* zipfile, std::string& text,
 	                   bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLSpace(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                     zip_reader* zipfile, std::string& text,
+	                     zip::reader* zipfile, std::string& text,
 	                     bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFUrl(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	              zip_reader* zipfile, std::string& text,
+	              zip::reader* zipfile, std::string& text,
 	              bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLListStyle(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                         zip_reader* zipfile, std::string& text,
+	                         zip::reader* zipfile, std::string& text,
 	                         bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFOOXMLList(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    zip_reader* zipfile, std::string& text,
+	                    zip::reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFAnnotation(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                     zip_reader* zipfile, std::string& text,
+	                     zip::reader* zipfile, std::string& text,
 	                     bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFLineBreak(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    zip_reader* zipfile, std::string& text,
+	                    zip::reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFHeading(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                  zip_reader* zipfile, std::string& text,
+	                  zip::reader* zipfile, std::string& text,
 	                  bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onODFObject(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                 zip_reader* zipfile, std::string& text,
+	                 zip::reader* zipfile, std::string& text,
 	                 bool& children_processed, std::string& level_suffix, bool first_on_level);
 
 	void onOOXMLFldData(xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	                    zip_reader* zipfile, std::string& text,
+	                    zip::reader* zipfile, std::string& text,
 	                    bool& children_processed, std::string& level_suffix, bool first_on_level);
 };
 
@@ -492,7 +491,7 @@ void common_xml_document_parser<safety_level, auditor_type>::reset_format()
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onpPr(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -511,7 +510,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onpPr(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onR(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -530,7 +529,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onR(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onrPr(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -548,7 +547,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onrPr(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLPara(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -562,7 +561,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLPara(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLText(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -580,7 +579,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLText(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTable(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -594,7 +593,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTable(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTableRow(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -608,7 +607,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTableRow(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTableCell(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -622,7 +621,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTableCell
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTextTag(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -633,7 +632,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTextTag(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLBold(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -643,7 +642,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLBold(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLItalic(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -653,7 +652,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLItalic(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLUnderline(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -663,7 +662,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLUnderline
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onUnregisteredCommand(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -674,7 +673,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onUnregisteredComma
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::executeCommand(
 	const std::string& command, xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), [&]{ return "command"_v = command; }};
@@ -689,7 +688,7 @@ void common_xml_document_parser<safety_level, auditor_type>::executeCommand(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFText(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -699,7 +698,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFText(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTab(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -710,7 +709,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLTab(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLSpace(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -723,7 +722,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLSpace(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFUrl(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -738,7 +737,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFUrl(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLListStyle(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -766,7 +765,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLListStyle
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLList(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -814,7 +813,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLList(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFAnnotation(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -844,7 +843,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFAnnotation(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFLineBreak(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -855,7 +854,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFLineBreak(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFHeading(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -866,14 +865,22 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFHeading(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onODFObject(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	std::string_view href = attribute_value(xml_node, "href").value_or("");
 	std::string content_fn = std::string{href.substr(0, 2) == "./" ? href.substr(2) : href} + "/content.xml";
 	std::string content;
-	if (!zipfile->read(content_fn, &content))
+	const bool content_read_ok = zipfile->read_all(
+		content_fn,
+		[&content](std::span<const std::byte> chunk)
+		{
+			content.append(
+				reinterpret_cast<const char*>(chunk.data()),
+				chunk.size());
+		});
+	if (!content_read_ok)
 	{
 		emit_message_impl(DF0_MAKE_ERROR_PTR("Error reading file", content_fn));
 		return;
@@ -893,7 +900,7 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFObject(
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::onOOXMLFldData(
 	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode,
-	zip_reader* zipfile, std::string& text,
+	zip::reader* zipfile, std::string& text,
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
@@ -916,7 +923,7 @@ void common_xml_document_parser<safety_level, auditor_type>::registerODFOOXMLCom
 
 template <safety_policy safety_level, typename auditor_type>
 std::string common_xml_document_parser<safety_level, auditor_type>::parseXmlData(
-	xml::children_view<safety_level, auditor_type> xml_nodes, xml_parse_mode mode, zip_reader* zipfile)
+	xml::children_view<safety_level, auditor_type> xml_nodes, xml_parse_mode mode, zip::reader* zipfile)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	std::string text;
@@ -949,7 +956,7 @@ std::string common_xml_document_parser<safety_level, auditor_type>::parseXmlData
 
 template <safety_policy safety_level, typename auditor_type>
 std::string common_xml_document_parser<safety_level, auditor_type>::parseXmlChildren(
-	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip_reader* zipfile)
+	xml::node_ref<safety_level>& xml_node, xml_parse_mode mode, zip::reader* zipfile)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	std::string text;
@@ -962,7 +969,7 @@ std::string common_xml_document_parser<safety_level, auditor_type>::parseXmlChil
 
 template <safety_policy safety_level, typename auditor_type>
 void common_xml_document_parser<safety_level, auditor_type>::extractText(
-	std::string_view xml_contents, xml_parse_mode mode, zip_reader* zipfile, std::string& text)
+	std::string_view xml_contents, xml_parse_mode mode, zip::reader* zipfile, std::string& text)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
 	if (mode == STRIP_XML)

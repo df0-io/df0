@@ -63,6 +63,9 @@
 #include "convert.h"
 #include "cosine_similarity.h"
 #include "archive/parser.hpp"
+
+#include "zip.hpp"
+#include "deflate.hpp"
 #include "ensure.h"
 #include "environment.h"
 #include "fuzzy_match.h"
@@ -102,6 +105,7 @@
 #include "serialization_mail_elements.h"
 #include "ssl_certificate.h"
 #include "standard_filter.h"
+#include "stream.hpp"
 #include "strong_type.h"
 #include "tracing.h"
 #include "tuple_utils.h"

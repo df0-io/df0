@@ -76,6 +76,57 @@ TEST(content_type, to_extension)
     ASSERT_FALSE(non_existent_ext.has_value());
 }
 
+TEST(content_type, by_file_extension_doc_medium)
+{
+    data_source data { std::filesystem::path{"1.doc"} };
+    content_type::by_file_extension::detect(data);
+
+    using namespace testing;
+    EXPECT_THAT(data.mime_types, ElementsAre(
+        std::pair {
+            mime_type { "application/msword" },
+            confidence::medium
+        }
+    ));
+}
+
+TEST(content_type, by_file_extension_asc_multiple_mimes)
+{
+    data_source data { std::filesystem::path{"file.asc"} };
+    content_type::by_file_extension::detect(data);
+
+    using namespace testing;
+    EXPECT_THAT(data.mime_types, UnorderedElementsAre(
+        std::pair {
+            mime_type { "application/pgp-keys" },
+            confidence::high
+        },
+        std::pair {
+            mime_type { "application/pgp-signature" },
+            confidence::high
+        }
+    ));
+}
+
+TEST(content_type, by_file_extension_unknown_extension_is_noop)
+{
+    data_source data { std::filesystem::path{"file.this_ext_does_not_exist"} };
+    content_type::by_file_extension::detect(data);
+
+    EXPECT_TRUE(data.mime_types.empty());
+}
+
+TEST(content_type, to_extension_application_xml_first_extension_wins)
+{
+    using namespace df0::content_type::by_file_extension;
+    using df0::mime_type;
+
+    const auto ext = to_extension(mime_type{"application/xml"});
+
+    ASSERT_TRUE(ext.has_value());
+    EXPECT_EQ(ext->string(), ".xml");
+}
+
 TEST(content_type, by_signature)
 {
     auto prepare_data = []()

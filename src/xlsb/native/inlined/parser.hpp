@@ -32,7 +32,7 @@
 #include "../../../serialization_data_source.h" // IWYU pragma: keep
 #include "../../../serialization_message.h" // IWYU pragma: keep
 #include "../../../throw_if.h"
-#include "../../../zip_reader.h"
+#include "../../../zip/reader.hpp"
 
 #include <bit>
 #include <concepts>
@@ -276,15 +276,15 @@ private:
             };
 
         private:
-            zip_reader* m_zipfile;
-            unsigned long m_file_size;
-            unsigned long m_read_total;
+            zip::reader* m_zipfile;
+            std::size_t m_file_size;
+            std::size_t m_read_total;
             std::string m_file_name;
             binary::reader m_stream_reader;
             audit::auditor_ref<auditor_type> m_auditor;
 
         public:
-            xlsb_reader(zip_reader& zipfile, const std::string& file_name,
+            xlsb_reader(zip::reader& zipfile, const std::string& file_name,
                         audit::auditor_ref<auditor_type> auditor)
                 : m_zipfile(&zipfile),
                   m_file_name(file_name),
@@ -293,21 +293,32 @@ private:
                   m_auditor(auditor),
                   m_stream_reader([this](std::span<std::byte> dest)
                   {
-                      int read_now = 0;
-                      // We are reading raw binary data, so we do not want readChunk to add a null terminator.
-                      if (!m_zipfile->readChunk(m_file_name, (char*)dest.data(), dest.size(), read_now, false))
+                      std::size_t read_now = 0;
+                      if (!m_zipfile->read_filled(m_file_name, dest, read_now))
                           throw DF0_MAKE_ERROR("Failed to read chunk from zip", m_file_name, errors::uninterpretable_data{});
 
-                      DF0_THROW_IF(static_cast<size_t>(read_now) != dest.size(),
+                      DF0_THROW_IF(read_now != dest.size(),
                                "Unexpected EOF reading from zip chunk", m_file_name,
                                errors::uninterpretable_data{});
 
                       m_read_total += read_now;
                       if (m_read_total == m_file_size)
-                          m_zipfile->closeReadingFileForChunks();
+                      {
+                          // Transitional exact-size read path.
+                          // CRC validation is intentionally deferred:
+                          // the legacy `zip::reader` only guarantees CRC
+                          // when consumers read through to a zero-byte
+                          // EOF result or use `read_all`. XLSB is still
+                          // on the legacy chunk reader.
+                          m_zipfile->close_entry();
+                      }
                   })
             {
-                m_zipfile->getFileSize(file_name, m_file_size);
+                if (!m_zipfile->get_file_size(file_name, m_file_size))
+                    throw DF0_MAKE_ERROR(
+                        "Failed to get ZIP entry size",
+                        file_name,
+                        errors::uninterpretable_data{});
             }
 
             bool done()
@@ -566,7 +577,7 @@ private:
         }
     }
 
-    void parseSharedStrings(zip_reader& unzip)
+    void parseSharedStrings(zip::reader& unzip)
     {
         audit::scope audit_scope{auditor(), audit::no_context};
         typename xlsb_reader::record record;
@@ -598,10 +609,10 @@ private:
                 std::throw_with_nested(DF0_MAKE_ERROR(std::make_pair("file_name", "xl/sharedStrings.bin")));
             }
         }
-        unzip.closeReadingFileForChunks();
+        unzip.close_entry();
     }
 
-    void parseWorksheets(zip_reader& unzip, std::string& text)
+    void parseWorksheets(zip::reader& unzip, std::string& text)
     {
         audit::scope audit_scope{auditor(), audit::no_context};
         typename xlsb_reader::record record;
@@ -630,7 +641,7 @@ private:
                     std::throw_with_nested(DF0_MAKE_ERROR(sheet_file_name));
                 }
             }
-            unzip.closeReadingFileForChunks();
+            unzip.close_entry();
             ++sheet_index;
             std::ostringstream os;
             os << sheet_index;
@@ -639,11 +650,10 @@ private:
         }
     }
 
-    void parseXLSB(zip_reader& unzip, std::string& text)
+    void parseXLSB(zip::reader& unzip, std::string& text)
     {
         audit::scope audit_scope{auditor(), audit::no_context};
         text.reserve(1024 * 1024);
-        DF0_THROW_IF (!unzip.loadDirectory(), "Error loading zip directory");
         try
         {
             parseSharedStrings(unzip);
@@ -662,11 +672,19 @@ private:
         }
     }
 
-    void readMetadata(zip_reader& unzip, attributes::metadata& metadata)
+    void readMetadata(zip::reader& unzip, attributes::metadata& metadata)
     {
         audit::scope audit_scope{auditor(), audit::no_context};
         std::string data;
-        DF0_THROW_IF (!unzip.read("docProps/app.xml", &data), "Error reading docProps/app.xml", errors::uninterpretable_data{});
+        const bool app_xml_read = unzip.read_all(
+            "docProps/app.xml",
+            [&data](std::span<const std::byte> chunk)
+            {
+                data.append(
+                    reinterpret_cast<const char*>(chunk.data()),
+                    chunk.size());
+            });
+        DF0_THROW_IF (!app_xml_read, "Error reading docProps/app.xml", errors::uninterpretable_data{});
         if (data.find("<TitlesOfParts>") != std::string::npos && data.find("</TitlesOfParts>") != std::string::npos)
         {
             data.erase(data.find("</TitlesOfParts>"));
@@ -676,7 +694,18 @@ private:
                 metadata.page_count = strtol(data.c_str() + pages_count_start + 17, NULL, 10);
         }
         data.clear();
-        DF0_THROW_IF (!unzip.read("docProps/core.xml", &data), "Error reading docProps/core.xml");
+        const bool core_xml_read = unzip.read_all(
+            "docProps/core.xml",
+            [&data](std::span<const std::byte> chunk)
+            {
+                data.append(
+                    reinterpret_cast<const char*>(chunk.data()),
+                    chunk.size());
+            });
+        DF0_THROW_IF(
+            !core_xml_read,
+            "Error reading docProps/core.xml",
+            errors::uninterpretable_data{});
         bool author_exist = data.find("<dc:creator/>") == std::string::npos && data.find("<dc:creator") != std::string::npos;
         if (author_exist)
         {
@@ -731,7 +760,7 @@ private:
         }
     }
 
-    attributes::metadata metaData(zip_reader& unzip)
+    attributes::metadata metaData(zip::reader& unzip)
     {
         attributes::metadata metadata;
         try
@@ -750,7 +779,7 @@ private:
         audit::scope audit_scope{auditor(), [&]{ return "data"_v = data; }};
         scoped::stack_push<context> context_guard{m_context_stack, context{emit_message}};
         std::string text;
-        zip_reader unzip{data};
+        zip::reader unzip{data.span()};
         try
         {
             unzip.open();

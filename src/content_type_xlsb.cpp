@@ -9,7 +9,10 @@
 
 #include "content_type_xlsb.h"
 
-#include "zip_reader.h"
+#include "stream/step_result.hpp"
+#include "zip/archive.hpp"
+#include "zip/entry_info.hpp"
+#include "zip/span_source.hpp"
 
 namespace df0::content_type::xlsb
 {
@@ -39,12 +42,48 @@ void detect(data_source& data)
 
     // STEP 2: Deep Inspection Fallback
     // Parse the ZIP Central Directory at the end of the file if the heuristic failed.
-    zip_reader unzip{data};
     try
     {
-        unzip.open();
-        if (unzip.exists("xl/workbook.bin"))
-            data.add_mime_type(mime_type { "application/vnd.ms-excel.sheet.binary.macroenabled.12" }, confidence::highest);
+        zip::span_source source{data.span()};
+        zip::archive<zip::span_source> zip_archive{source};
+
+        zip_archive.open();
+
+        bool found = false;
+
+        auto entries = zip_archive.entries();
+
+        for (;;)
+        {
+            auto result = entries.next([&](const zip::entry_info& info)
+            {
+                if (info.file_name == "xl/workbook.bin")
+                    found = true;
+            });
+
+            if (result == df0::stream::step_result::progress)
+                continue;
+
+            if (result == df0::stream::step_result::done)
+                break;
+
+            if (result == df0::stream::step_result::error)
+            {
+                throw DF0_MAKE_ERROR(
+                    "ZIP directory cursor reported an error",
+                    errors::uninterpretable_data{});
+            }
+
+            DF0_THROW_IF(
+                result == df0::stream::step_result::need_input,
+                "Unexpected need_input for contiguous ZIP source",
+                errors::uninterpretable_data{});
+        }
+
+        if (found)
+            data.add_mime_type(
+                mime_type { "application/vnd.ms-excel.sheet.binary.macroenabled.12" },
+                confidence::highest);
     }
     catch (const std::exception& e)
     {

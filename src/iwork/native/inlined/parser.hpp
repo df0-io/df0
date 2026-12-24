@@ -25,7 +25,7 @@
 #include "../../../serialization_data_source.h" // IWYU pragma: keep
 #include "../../../serialization_message.h" // IWYU pragma: keep
 #include "../../../throw_if.h"
-#include "../../../zip_reader.h"
+#include "../../../zip/reader.hpp"
 
 #include "../../../audit/auditor_ref.hpp"
 #include "../../../audit/entry.hpp"
@@ -258,7 +258,7 @@ std::string ParseDuration(
 
 template<typename auditor_type>
 std::string find_main_xml_file(
-	const zip_reader& unzip,
+	const zip::reader& unzip,
 	audit::auditor_ref<auditor_type> auditor)
 {
 	audit::scope audit_scope{auditor, audit::no_context};
@@ -344,14 +344,14 @@ private:
 	class data_source
 	{
 	private:
-		zip_reader* m_zipfile;
+		zip::reader* m_zipfile;
 		bool m_done;
 		std::string m_xml_file;
 		audit::auditor_ref<auditor_type> m_auditor;
 
 	public:
 		data_source(
-			zip_reader& zipfile,
+			zip::reader& zipfile,
 			std::string& xml_file,
 			audit::auditor_ref<auditor_type> auditor)
 			: m_zipfile{&zipfile},
@@ -361,26 +361,36 @@ private:
 		{
 		}
 
-		void ReadChunk(char* chunk, int len, bool error_if_no_data, int& readed)
-		try
+		bool ReadChunk(std::span<std::byte> chunk, bool error_if_no_data, std::size_t& readed)
 		{
-			audit::scope audit_scope{m_auditor, [&]{
-				return "len"_v = len, "error_if_no_data"_v = error_if_no_data;
-			}};
-			chunk[0] = '\0';
-			if (m_done)
+			try
 			{
-				readed = 0;
-				return;
+				audit::scope audit_scope{m_auditor, [&]{
+					return "chunk_size"_v = chunk.size(), "error_if_no_data"_v = error_if_no_data;
+				}};
+				if (m_done)
+				{
+					readed = 0;
+					DF0_THROW_IF(
+						error_if_no_data,
+						"Unexpected end of file",
+						errors::uninterpretable_data{});
+					return true;
+				}
+				DF0_THROW_IF (!m_zipfile->read_filled(m_xml_file, chunk, readed), m_xml_file, chunk.size());
+				if (readed != chunk.size())	//we have reached the end
+				{
+					m_done = true;
+					m_zipfile->close_entry();
+				}
+				DF0_THROW_IF (error_if_no_data && readed == 0, "Unexpected end of file", errors::uninterpretable_data{});
+				return true;
 			}
-			DF0_THROW_IF (!m_zipfile->readChunk(m_xml_file, chunk, len, readed), m_xml_file, len);
-			if (readed != len)	//we have reached the end
-				m_done = true;
-			DF0_THROW_IF (error_if_no_data && readed == 0, "Unexpected end of file", errors::uninterpretable_data{});
-		}
-		catch (const std::exception&)
-		{
-			std::throw_with_nested(DF0_MAKE_ERROR(m_xml_file));
+			catch (const std::exception&)
+			{
+				std::throw_with_nested(DF0_MAKE_ERROR(m_xml_file));
+			}
+			return false;
 		}
 	};
 
@@ -427,9 +437,9 @@ private:
 	private:
 		bool m_tag_opened;
 		data_source* m_data_source;
-		int m_chunk_len;
+		std::size_t m_chunk_len;
 		char m_chunk[1025];
-		int m_pointer;
+		std::size_t m_pointer;
 		audit::auditor_ref<auditor_type> m_auditor;
 
 	public:
@@ -452,7 +462,9 @@ private:
 						return;
 					}
 				}
-				m_data_source->ReadChunk(m_chunk, 1024, true, m_chunk_len);
+				m_data_source->ReadChunk(
+					std::span<std::byte>{reinterpret_cast<std::byte*>(m_chunk), 1024},
+					true, m_chunk_len);
 				m_pointer = 0;
 			}
 		}
@@ -512,7 +524,9 @@ private:
 						}
 					}
 				}
-				m_data_source->ReadChunk(m_chunk, 1024, true, m_chunk_len);
+				m_data_source->ReadChunk(
+					std::span<std::byte>{reinterpret_cast<std::byte*>(m_chunk), 1024},
+					true, m_chunk_len);
 				m_pointer = 0;
 			}
 		}
@@ -577,7 +591,9 @@ private:
 						return;
 					}
 				}
-				m_data_source->ReadChunk(m_chunk, 1024, false, m_chunk_len);
+				m_data_source->ReadChunk(
+					std::span<std::byte>{reinterpret_cast<std::byte*>(m_chunk), 1024},
+					false, m_chunk_len);
 				m_pointer = 0;
 				if (m_chunk_len == 0)	//end of data
 				{
@@ -2125,7 +2141,7 @@ private:
 	};
 
 	void ReadMetadata(
-		zip_reader& zipfile,
+		zip::reader& zipfile,
 		attributes::metadata& metadata,
 		const std::function<void(std::exception_ptr)>& non_fatal_error_handler)
 	{
@@ -2142,7 +2158,6 @@ private:
 			metadata,
 			auditor());
 
-		DF0_THROW_IF (!zipfile.loadDirectory());
 		DF0_THROW_IF (getIWorkType(xml_reader) == iwork_content::encrypted, errors::file_encrypted{});
 		try
 		{
@@ -2183,7 +2198,7 @@ private:
 		}
 	}
 
-	void parseIWork(zip_reader& zipfile, std::string& text)
+	void parseIWork(zip::reader& zipfile, std::string& text)
 	{
 		audit::scope audit_scope{auditor(), audit::no_context};
 		data_source xml_data_source(
@@ -2197,7 +2212,6 @@ private:
 			xml_reader,
 			auditor());
 
-		DF0_THROW_IF (!zipfile.loadDirectory());
 		typename iwork_content::iwork_type iwork_type = getIWorkType(xml_reader);
 		DF0_THROW_IF (iwork_type == iwork_content::encrypted, errors::file_encrypted{});
 		iwork_content.setType(iwork_type);
@@ -2244,7 +2258,7 @@ void parser<auditor_type>::parse(
 {
 	audit::scope audit_scope{auditor(), [&]{ return "data"_v = data; }};
 	scoped::stack_push<context> context_guard{m_context_stack, {.emit_message = emit_message}};
-	zip_reader unzip{data};
+	zip::reader unzip{data.span()};
 	try
 	{
 		unzip.open();

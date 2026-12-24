@@ -7,19 +7,20 @@
 /*                                                                        */
 /**************************************************************************/
 
-#include "minizip_wrapper.h"
-#include "gtest/gtest.h"
-#include "error.h"
+#ifndef DF0_STREAM_STEP_RESULT_HPP
+#define DF0_STREAM_STEP_RESULT_HPP
 
-#include <cstddef>
-#include <vector>
-
-using namespace df0;
-
-TEST(MinizipWrapper, OpenInvalidArchiveThrows)
+namespace df0::stream
 {
-    std::vector<std::byte> empty_zip;
-    detail::minizip::state zip_state;
 
-    EXPECT_THROW(detail::minizip::open(zip_state, empty_zip), df0::errors::base);
-}
+enum class step_result
+{
+    need_input,
+    progress,
+    done,
+    error
+};
+
+} // namespace df0::stream
+
+#endif // DF0_STREAM_STEP_RESULT_HPP

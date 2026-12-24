@@ -97,7 +97,7 @@
 			"name": "pdfium"
 		},
 		{
-			"name": "minizip"
+			"name": "zlib-ng"
 		},
 		{
 			"name": "lexbor"

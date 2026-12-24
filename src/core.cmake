@@ -1,6 +1,7 @@
 add_library(df0_core SHARED
     iconv_wrapper.cpp
-    minizip_wrapper.cpp
+    zip/reader.cpp
+    deflate/zlib_ng/outlined/decoder.cpp
     unique_identifier_globals.cpp
     error.cpp
     boost_datetime_wrapper.cpp
@@ -17,14 +18,21 @@ endif()
 
 find_package(Boost REQUIRED COMPONENTS filesystem system json)
 find_package(magic_enum CONFIG REQUIRED)
-find_package(unofficial-minizip CONFIG REQUIRED)
-find_package(ZLIB REQUIRED)
+find_package(zlib-ng CONFIG REQUIRED)
+
+if(TARGET zlib-ng::zlib_ng)
+    set(DF0_ZLIB_NG_TARGET zlib-ng::zlib_ng)
+elseif(TARGET zlib-ng::zlib)
+    set(DF0_ZLIB_NG_TARGET zlib-ng::zlib)
+else()
+    message(FATAL_ERROR "Could not determine zlib-ng imported target")
+endif()
 find_package(Iconv REQUIRED)
 find_library(charsetdetect charsetdetect REQUIRED)
 find_path(charsetdetect_inc_dir charsetdetect.h REQUIRED)
 target_link_libraries(df0_core PRIVATE
-    Boost::filesystem Boost::system Boost::json magic_enum::magic_enum unofficial::minizip::minizip
-    ZLIB::ZLIB Iconv::Iconv ${charsetdetect})
+    Boost::filesystem Boost::system Boost::json magic_enum::magic_enum
+    ${DF0_ZLIB_NG_TARGET} Iconv::Iconv ${charsetdetect})
 target_link_libraries(df0_core PUBLIC magic_enum::magic_enum)
 if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     target_link_libraries(df0_core PRIVATE dl)
@@ -39,6 +47,19 @@ target_include_directories(df0_core PUBLIC
     $<INSTALL_INTERFACE:include>) # after installation headers are in include/df0
 
 install(TARGETS df0_core EXPORT df0_targets)
+install(FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/zip.hpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/deflate.hpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/stream.hpp
+    DESTINATION include/df0
+)
+install(DIRECTORY
+    ${CMAKE_CURRENT_SOURCE_DIR}/zip
+    ${CMAKE_CURRENT_SOURCE_DIR}/deflate
+    ${CMAKE_CURRENT_SOURCE_DIR}/stream
+    DESTINATION include/df0
+    FILES_MATCHING PATTERN "*.hpp"
+)
 if(MSVC)
 	install(FILES $<TARGET_PDB_FILE:df0_core> DESTINATION bin CONFIGURATIONS Debug)
 endif()

@@ -83,7 +83,7 @@ DF-0 gives developers control over diagnostics and audit output through a depend
 
 ### Edge Optimization
 
-Non-owning views already avoid copies across many pipeline boundaries. The architecture is moving toward fully injected allocator policies, including arena-backed low-latency allocation, while retaining standard heap allocator support.
+Non-owning views already avoid copies across many pipeline boundaries. The architecture is moving toward caller-injected workspaces and allocator policies, including arena-backed low-latency allocation, while retaining standard heap allocator support for host-opt-in and transitional layers. The fixed extension-to-MIME and MIME-to-extension lookup tables used by `content_type::by_file_extension` are initialized as `constexpr` read-only data and perform no heap allocation at library load.
 
 ### Graceful Degradation
 
