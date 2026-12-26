@@ -7,6 +7,15 @@
 /*                                                                        */
 /**************************************************************************/
 
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
 #ifndef DF0_XML_NODES_VIEW_H
 #define DF0_XML_NODES_VIEW_H
 
@@ -32,17 +41,16 @@ class nodes_view : public std::ranges::view_base
 {
 public:
 	class iterator;
-	iterator begin() const { return iterator{m_state}; }
+	iterator begin() const { return iterator{m_reader}; }
 	sentinel end() const { return {}; }
 
 	/**
-	 * @brief Constructs a view from an iterator state.
-	 * @param state The shared iterator state.
+	 * @brief Constructs a view from a reader.
+	 * @param reader Non-owning pointer to the XML reader.
 	 */
-	explicit nodes_view(not_null<std::shared_ptr<iterator_state<safety_level>>, safety_level> state)
-		: m_state(std::move(state)) {}
+	explicit nodes_view(reader<safety_level>* reader) : m_reader(reader) {}
 private:
-	not_null<std::shared_ptr<iterator_state<safety_level>>, safety_level> m_state;
+	reader<safety_level>* m_reader;
 };
 
 /**
@@ -65,12 +73,12 @@ public:
 	pointer operator->() const { return &*m_node; }
 	iterator& operator++()
 	{
-		if (!m_state->xml_reader.read_next())
+		if (!m_reader->read_next())
 		{
 			m_node.reset();
 			return *this;
 		}
-		m_node.emplace(m_state);
+		m_node.emplace(m_reader);
 		return *this;
 	}
 	void operator++(int)
@@ -83,17 +91,17 @@ public:
 	void reset() { m_node.reset(); }
 
 private:
-	explicit iterator(not_null<std::shared_ptr<iterator_state<safety_level>>, safety_level> state)
-		: m_state(std::move(state))
+	explicit iterator(reader<safety_level>* reader)
+		: m_reader(reader)
 	{
 		++(*this); // Advance to the first node upon construction
 	}
-	not_null<std::shared_ptr<iterator_state<safety_level>>, safety_level> m_state;
+	reader<safety_level>* m_reader;
 	checked<std::optional<node_ref<safety_level>>, safety_level> m_node;
 };
 
 /**
- * @brief Creates a view of nodes starting from the given node's state.
+ * @brief Creates a view of nodes starting from the given node's reader.
  * @tparam safety_level The safety policy.
  * @param node The reference node.
  * @warning This function relies on a single-pass XML reader.
@@ -101,7 +109,7 @@ private:
 template<safety_policy safety_level>
 nodes_view<safety_level> nodes(const node_ref<safety_level>& node)
 {
-	return nodes_view<safety_level>{node.state()};
+	return nodes_view<safety_level>{node.reader_pointer()};
 }
 
 /**
@@ -113,7 +121,7 @@ nodes_view<safety_level> nodes(const node_ref<safety_level>& node)
 template<safety_policy safety_level>
 nodes_view<safety_level> nodes(reader<safety_level>& reader)
 {
-	return nodes_view<safety_level>{std::make_shared<iterator_state<safety_level>>(reader)};
+	return nodes_view<safety_level>{&reader};
 }
 
 }

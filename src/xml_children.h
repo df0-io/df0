@@ -7,6 +7,15 @@
 /*                                                                        */
 /**************************************************************************/
 
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
 #ifndef DF0_XML_CHILDREN_VIEW_H
 #define DF0_XML_CHILDREN_VIEW_H
 
@@ -34,7 +43,7 @@ public:
     class iterator;
     iterator begin() const
     {
-        return iterator{m_state, m_depth, m_auditor};
+        return iterator{m_reader, m_depth, m_auditor};
     }
     sentinel end() const
     {
@@ -42,16 +51,16 @@ public:
     }
 
     /**
-     * @brief Constructs a view from an iterator state and depth.
-     * @param state The shared iterator state.
+     * @brief Constructs a view from a reader and depth.
+     * @param reader Non-owning pointer to the XML reader.
      * @param depth The target depth for children.
      */
-    explicit children_view(not_null<std::shared_ptr<iterator_state<safety_level>>, safety_level> state, int depth,
+    explicit children_view(reader<safety_level>* reader, int depth,
                            audit::auditor_ref<auditor_type> auditor)
-        : m_state(std::move(state)), m_depth(depth), m_auditor(auditor) {}
+        : m_reader(reader), m_depth(depth), m_auditor(auditor) {}
 
 private:
-	not_null<std::shared_ptr<iterator_state<safety_level>>, safety_level> m_state;
+	reader<safety_level>* m_reader;
 	int m_depth;
 	audit::auditor_ref<auditor_type> m_auditor;
 };
@@ -90,9 +99,9 @@ public:
     }
 
 private:
-    explicit iterator(not_null<std::shared_ptr<iterator_state<safety_level>>, safety_level> state, int depth,
+    explicit iterator(reader<safety_level>* reader, int depth,
                       audit::auditor_ref<auditor_type> auditor)
-        : m_depth{depth}, m_desc_iter(descendants_view<safety_level, auditor_type>{state, m_depth - 1, auditor}.begin()),
+        : m_depth{depth}, m_desc_iter(descendants_view<safety_level, auditor_type>{reader, m_depth - 1, auditor}.begin()),
           m_auditor(auditor)
     {
         find_next_child();
@@ -123,7 +132,7 @@ template<safety_policy safety_level, typename auditor_type>
 children_view<safety_level, auditor_type> children(const node_ref<safety_level>& node,
                                                    audit::auditor_ref<auditor_type> auditor)
 {
-    return children_view<safety_level, auditor_type>{node.state(), node.depth() + 1, auditor};
+    return children_view<safety_level, auditor_type>{node.reader_pointer(), node.depth() + 1, auditor};
 }
 
 template<safety_policy safety_level>
@@ -143,7 +152,7 @@ template<safety_policy safety_level, typename auditor_type>
 children_view<safety_level, auditor_type> children(reader<safety_level>& reader,
                                                    audit::auditor_ref<auditor_type> auditor)
 {
-    return children_view<safety_level, auditor_type>{std::make_shared<iterator_state<safety_level>>(reader), 0, auditor};
+    return children_view<safety_level, auditor_type>{&reader, 0, auditor};
 }
 
 template<safety_policy safety_level>

@@ -7,37 +7,35 @@
 /*                                                                        */
 /**************************************************************************/
 
+/**************************************************************************/
+/*                                                                        */
+/*  DF-0: Data processing Framework with Zero-overhead                    */
+/*                                                                        */
+/*  Copyright (c) DF-0 Team               https://github.com/df0-io/df0   */
+/*  SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-DF0-Commercial   */
+/*                                                                        */
+/**************************************************************************/
+
 #ifndef DF0_XML_ITERATOR_STATE_H
 #define DF0_XML_ITERATOR_STATE_H
-
-#include "xml/reader.h"
 
 namespace df0::xml
 {
 
 /**
- * @brief Shared state for XML iterators to coordinate traversal.
- * @tparam safety_level The safety policy.
+ * @brief Non-owning traversal state shared between XML views over one reader.
+ *
+ * The reader owns this state by value. Views retain only a non-owning pointer
+ * to the reader and access the flag through it, avoiding heap-backed shared
+ * state in the hot path.
  */
-template <safety_policy safety_level>
 struct iterator_state
 {
 	/**
-	 * @brief Constructs the state with a reference to the XML reader.
-	 */
-	explicit iterator_state(reader<safety_level>& reader) : xml_reader(reader) {}
-	/// Reference to the underlying XML reader.
-	reader<safety_level>& xml_reader;
-
-	/**
-	 * @brief A shared flag indicating that the reader has been advanced one step ahead.
+	 * @brief True when the underlying reader has been advanced one step ahead.
 	 *
-	 * This is a crucial part of the shared state for coordinating multiple iterators
-	 * operating on the single underlying xml::reader cursor.
-	 * When an iterator (like descendants_view::iterator) needs to "peek ahead" to check
-	 * a stopping condition, it advances the reader and sets this flag. The next iterator
-	 * to be incremented must check this flag, consume the current node without advancing
-	 * the reader again, and then clear the flag. It MUST be part of the shared state.
+	 * Used by nested views to leave the reader positioned on the closing node
+	 * so an outer iterator's next `++` does not advance the reader again.
 	 */
 	bool m_node_ahead_flag = false;
 };

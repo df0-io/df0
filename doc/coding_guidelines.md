@@ -904,6 +904,13 @@ calling `next`.
 The receiver is an overloaded/templated callable and may be invoked zero
 or more times per `next` call with different event types.
 
+Views passed to the receiver are valid only until the next call into the
+same cursor, unless the event type explicitly documents a longer lifetime.
+
+A stateful parser/cursor must emit normalized format-level values, such as
+decoded XML text, rather than requiring downstream consumers to repeat
+lexical decoding.
+
 This model is pull at the caller boundary but push internally. It
 preserves backpressure and asynchronous-friendly operation without
 `std::function`, virtual dispatch, or hidden queues.

@@ -12,6 +12,7 @@
 
 // IWYU pragma: begin_exports
 #include "xml_attributes.h"
+#include "xml/cursor.h"
 #include "xml/reader.h"
 #include "xml_node_ref.h"
 #include "xml_children.h"

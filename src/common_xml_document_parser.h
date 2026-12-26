@@ -16,7 +16,6 @@
 #include "xml_children.h"
 #include "xml/reader.h"
 #include "zip/reader.hpp"
-#include "xml_fixer.h"
 #include "xml_root_element.h"
 #include "xml_attributes.h"
 #include "text_formatting.h"
@@ -636,7 +635,9 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLBold(
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
-	m_context_stack.top().is_bold = attribute_value(xml_node, "val").value_or("") != "false";
+	auto val_attr = xml::find_attribute(xml_node, "val");
+	m_context_stack.top().is_bold =
+		(val_attr ? std::string{val_attr->value()} : "") != "false";
 }
 
 template <safety_policy safety_level, typename auditor_type>
@@ -646,7 +647,9 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLItalic(
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
-	m_context_stack.top().is_italic = attribute_value(xml_node, "val").value_or("") != "false";
+	auto val_attr = xml::find_attribute(xml_node, "val");
+	m_context_stack.top().is_italic =
+		(val_attr ? std::string{val_attr->value()} : "") != "false";
 }
 
 template <safety_policy safety_level, typename auditor_type>
@@ -656,7 +659,9 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLUnderline
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
-	m_context_stack.top().is_underline = attribute_value(xml_node, "val").value_or("") != "none";
+	auto val_attr = xml::find_attribute(xml_node, "val");
+	m_context_stack.top().is_underline =
+		(val_attr ? std::string{val_attr->value()} : "") != "none";
 }
 
 template <safety_policy safety_level, typename auditor_type>
@@ -726,7 +731,8 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFUrl(
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
-	std::string mlink { attribute_value(xml_node, "href").value_or("") };
+	auto href_attr = xml::find_attribute(xml_node, "href");
+	std::string mlink = href_attr ? std::string{href_attr->value()} : "";
 	emit_message_impl(document::link{.url = mlink});
 	std::string text_link = parseXmlChildren(xml_node, mode, zipfile);
 	text += formatUrl(mlink, text_link);
@@ -741,14 +747,15 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLListStyle
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
-	std::string style_code { attribute_value(xml_node, "name").value_or("") };
+	auto style_code_attr = xml::find_attribute(xml_node, "name");
+	std::string style_code = style_code_attr ? std::string{style_code_attr->value()} : "";
 	if (!style_code.empty())
 	{
 		ListStyleVector list_style(10, common_xml_document_parser<safety_level, auditor_type>::bullet);
-		for (auto node: children(xml_node, auditor()))
+		for (auto node: xml::children(xml_node, auditor()))
 		{
 			std::string_view list_style_name = node.name();
-			unsigned int level = attribute_value<unsigned int>(node, "level").value_or(1);
+			unsigned int level = xml::attribute_value<unsigned int>(node, "level").value_or(1);
 			if (level <= 10 && level > 0)
 			{
 				if (list_style_name == "list-level-style-number")
@@ -773,13 +780,14 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFOOXMLList(
 	getListDepth()++;
 	std::string header;
 	common_xml_document_parser<safety_level, auditor_type>::odfooxml_list_style list_style = common_xml_document_parser<safety_level, auditor_type>::bullet;
-	std::string style_name { attribute_value(xml_node, "style-name").value_or("") };
+	auto style_name_attr = xml::find_attribute(xml_node, "style-name");
+	std::string style_name = style_name_attr ? std::string{style_name_attr->value()} : "";
 	if (getListDepth() <= 10 && !style_name.empty() && getListStyles().find(style_name) != getListStyles().end())
 		list_style = getListStyles()[style_name].at(getListDepth() - 1);
 	std::string list_type = (list_style == common_xml_document_parser<safety_level, auditor_type>::number ? "decimal" : "disc");
 	emit_message_impl(document::list{.type = list_type});
 
-	for (auto node: children(xml_node, auditor()))
+	for (auto node: xml::children(xml_node, auditor()))
 	{
 		std::string_view list_element_type = node.name();
 		if (list_element_type == "list-header")
@@ -820,13 +828,26 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFAnnotation(
 	std::string creator;
 	std::string date;
 	std::string content;
-	for (auto node: children(xml_node, auditor()))
+	auto get_text = [&](xml::node_ref<safety_level>& node) {
+		std::string result;
+		for (auto c: xml::descendants(node, auditor()))
+		{
+			if (c.type() == xml::node_type::text || c.type() == xml::node_type::cdata)
+				result.append(c.content());
+		}
+		return result;
+	};
+	for (auto node: xml::children(xml_node, auditor()))
 	{
-		if (node.name() == "creator")
-			creator = node.string_value();
-		if (node.name() == "date")
-			date = node.string_value();
-		if (node.name() == "p")
+		// Capture the tag name before node_text() advances the single-pass
+		// reader and invalidates `node`.
+		const std::string node_name{node.name()};
+
+		if (node_name == "creator")
+			creator = get_text(node);
+		else if (node_name == "date")
+			date = get_text(node);
+		else if (node_name == "p")
 		{
 			if (!content.empty())
 				content += "\n";
@@ -869,7 +890,8 @@ void common_xml_document_parser<safety_level, auditor_type>::onODFObject(
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
-	std::string_view href = attribute_value(xml_node, "href").value_or("");
+	auto href_attr = xml::find_attribute(xml_node, "href");
+	std::string href = href_attr ? std::string{href_attr->value()} : "";
 	std::string content_fn = std::string{href.substr(0, 2) == "./" ? href.substr(2) : href} + "/content.xml";
 	std::string content;
 	const bool content_read_ok = zipfile->read_all(
@@ -933,7 +955,8 @@ std::string common_xml_document_parser<safety_level, auditor_type>::parseXmlData
 	for (auto node: xml_nodes)
 	{
 		bool space_preserve_prev = m_context_stack.top().space_preserve;
-		std::string_view space_attr = attribute_value(node, "space").value_or("");
+		auto space_attr_result = xml::find_attribute(node, "space");
+		std::string space_attr = space_attr_result ? std::string{space_attr_result->value()} : "";
 		if (!space_attr.empty())
 		{
 			if (space_attr == "preserve")
@@ -961,7 +984,7 @@ std::string common_xml_document_parser<safety_level, auditor_type>::parseXmlChil
 	audit::scope audit_scope{auditor(), audit::no_context};
 	std::string text;
 	text = parseXmlData(
-		children(xml_node, auditor()),
+		xml::children(xml_node, auditor()),
 		mode,
 		zipfile);
 	return text;
@@ -990,23 +1013,37 @@ void common_xml_document_parser<safety_level, auditor_type>::extractText(
 	}
 	try
 	{
-		if (mode == FIX_XML)
+		auto parse_root = [&](xml::node_ref<safety_level>& root) -> std::string
 		{
-			xml_fixer xml_fixer;
-			std::string fixed_xml = xml_fixer.fix(std::string{xml_contents});
-			xml::reader<safety_level> reader(std::move(fixed_xml), blanks());
-			text = parseXmlData(
-				children(reader, auditor()),
+			bool space_preserve_prev = m_context_stack.top().space_preserve;
+			auto space_attr_result = xml::find_attribute(root, "space");
+			std::string space_attr = space_attr_result ? std::string{space_attr_result->value()} : "";
+			if (!space_attr.empty())
+			{
+				if (space_attr == "preserve")
+					m_context_stack.top().space_preserve = true;
+				else if (space_attr == "default")
+					m_context_stack.top().space_preserve = false;
+			}
+			std::string result = parseXmlData(
+				xml::children(root, auditor()),
 				mode,
 				zipfile);
+			m_context_stack.top().space_preserve = space_preserve_prev;
+			return result;
+		};
+
+		if (mode == FIX_XML)
+		{
+			xml::reader<safety_level> reader(xml_contents, blanks(), xml::reader_policy::lenient);
+			auto root = xml::root_element(reader);
+			text = parse_root(root);
 		}
 		else
 		{
 			xml::reader<safety_level> xml_reader(xml_contents, blanks());
-			text = parseXmlData(
-				children(xml_reader, auditor()),
-				mode,
-				zipfile);
+			auto root = xml::root_element(xml_reader);
+			text = parse_root(root);
 		}
 	}
 	catch (const std::exception& e)
@@ -1023,28 +1060,41 @@ void common_xml_document_parser<safety_level, auditor_type>::parseODFMetadata(
 	try
 	{
 		xml::reader<safety_level> xml_reader(xml_content, xml::reader_blanks::ignore);
-		for (auto sub_node: children(root_element(xml_reader), auditor()))
+		for (auto sub_node: xml::children(xml::root_element(xml_reader), auditor()))
 		{
 			if (sub_node.name() == "meta")
 			{
-				for (auto node: children(sub_node, auditor()))
+				for (auto node: xml::children(sub_node, auditor()))
 				{
-					if (node.name() == "initial-creator")
-						metadata.author = node.string_value();
-					if (node.name() == "creation-date")
-						metadata.creation_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{node.string_value()});
-					if (node.name() == "creator")
-						metadata.last_modified_by = node.string_value();
-					if (node.name() == "date")
-						metadata.last_modification_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{node.string_value()});
-					if (node.name() == "document-statistic")
+					// Capture the tag name before node_text() advances the
+					// single-pass reader and invalidates `node`.
+					const std::string node_name{node.name()};
+
+					auto node_text = [&]{
+						std::string result;
+						for (auto c: xml::descendants(node, auditor()))
+						{
+							if (c.type() == xml::node_type::text || c.type() == xml::node_type::cdata)
+								result.append(c.content());
+						}
+						return result;
+					};
+					if (node_name == "initial-creator")
+						metadata.author = node_text();
+					if (node_name == "creation-date")
+						metadata.creation_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{node_text()});
+					if (node_name == "creator")
+						metadata.last_modified_by = node_text();
+					if (node_name == "date")
+						metadata.last_modification_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{node_text()});
+					if (node_name == "document-statistic")
 					{
-						metadata.page_count = attribute_value<int>(node, "meta:page-count").unwrap();
+						metadata.page_count = xml::attribute_value<int>(node, "meta:page-count").unwrap();
 						if (!metadata.page_count)
-							metadata.page_count = attribute_value<int>(node, "page-count").unwrap();
-						metadata.word_count = attribute_value<int>(node, "meta:word-count").unwrap();
+							metadata.page_count = xml::attribute_value<int>(node, "page-count").unwrap();
+						metadata.word_count = xml::attribute_value<int>(node, "meta:word-count").unwrap();
 						if (!metadata.word_count)
-							metadata.word_count = attribute_value<int>(node, "word-count").unwrap();
+							metadata.word_count = xml::attribute_value<int>(node, "word-count").unwrap();
 					}
 				}
 			}

@@ -33,7 +33,6 @@
 #include "../../../throw_if.h"
 #include "../../../xml/reader.h"
 #include "../../../xml_children.h"
-#include "../../../xml_fixer.h"
 #include "../../../xml_root_element.h"
 #include "../../../zip/reader.hpp"
 #include <concepts>
@@ -269,7 +268,7 @@ void parser<safety_level, auditor_type>::onOOXMLRow(
 	audit::scope audit_scope{auditor(), audit::no_context};
 	setLastOOXMLColNum(0);
 	const int expected_row_num = lastOOXMLRowNum() + 1;
-	int row_num = attribute_value<int>(xml_node, "r").value_or(expected_row_num);
+	int row_num = xml::attribute_value<int>(xml_node, "r").value_or(expected_row_num);
 	if (row_num > expected_row_num)
 	{
 		int empty_rows_count = row_num - expected_row_num;
@@ -310,7 +309,8 @@ void parser<safety_level, auditor_type>::onOOXMLCell(
 		text += "\t";
 	}
 	int expected_col_num = lastOOXMLColNum() + 1;
-	std::string cell_addr_attr { attribute_value(xml_node, "r").value_or("") };
+	auto cell_addr_attr_result = xml::find_attribute(xml_node, "r");
+	std::string cell_addr_attr = cell_addr_attr_result ? std::string{cell_addr_attr_result->value()} : "";
 	bool matched;
 	std::smatch match;
 	static std::mutex cell_addr_rgx_mutex;
@@ -344,7 +344,9 @@ void parser<safety_level, auditor_type>::onOOXMLCell(
 		setLastOOXMLColNum(expected_col_num);
 	}
 	emit_message(document::table_cell{});
-	if (attribute_value(xml_node, "t") == "s")
+	auto cell_type_attr_result = xml::find_attribute(xml_node, "t");
+	const std::string cell_type = cell_type_attr_result ? std::string{cell_type_attr_result->value()} : "";
+	if (cell_type == "s")
 	{
 		activeEmittingSignals(false);
 		int shared_string_index = convert::to<int>(parseXmlChildren(xml_node, mode, zipfile));
@@ -382,7 +384,7 @@ void parser<safety_level, auditor_type>::onOOXMLCommentReference(
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
-	auto comment_id = attribute_value<int>(xml_node, "id");
+	auto comment_id = xml::attribute_value<int>(xml_node, "id");
 	if (comment_id && getComments().count(*comment_id))
 	{
 		const comment& c = getComments()[*comment_id];
@@ -400,7 +402,8 @@ void parser<safety_level, auditor_type>::onOOXMLHyperlink(
 	bool& children_processed, std::string& level_suffix, bool first_on_level)
 {
 	audit::scope audit_scope{auditor(), audit::no_context};
-	std::string rid { attribute_value(xml_node, "id").value_or("") };
+	auto rid_attr = xml::find_attribute(xml_node, "id");
+	std::string rid = rid_attr ? std::string{rid_attr->value()} : "";
 	if (getRelationships().count(rid))
 	{
 		const relationship& r = getRelationships()[rid];
@@ -501,26 +504,20 @@ void parser<safety_level, auditor_type>::readOOXMLComments(zip::reader& zipfile,
 				chunk.size());
 		});
 	DF0_THROW_IF (!comments_read, "Error reading word/comments.xml");
-	std::string xml;
-	if (mode == FIX_XML)
-	{
-		xml_fixer xml_fixer;
-		xml = xml_fixer.fix(content);
-	}
-	else
-		xml = content;
 	try
 	{
-		xml::reader<safety_level> xml_reader(xml, blanks());
-		for (auto node: children(root_element(xml_reader), auditor()))
+		xml::reader<safety_level> xml_reader(content, blanks(), xml::reader_policy::lenient);
+		for (auto node: xml::children(xml::root_element(xml_reader), auditor()))
 		{
 			if (node.name() == "comment")
 			{
-				auto id = attribute_value<int>(node, "id");
+				auto id = xml::attribute_value<int>(node, "id");
 				if (!id.has_value())
 					continue;
-				std::string author { xml::attribute_value(node, "author").value_or("") };
-				std::string date { xml::attribute_value(node, "date").value_or("") };
+				auto author_attr = xml::find_attribute(node, "author");
+				std::string author = author_attr ? std::string{author_attr->value()} : "";
+				auto date_attr = xml::find_attribute(node, "date");
+				std::string date = date_attr ? std::string{date_attr->value()} : "";
 				activeEmittingSignals(false);
 				std::string text = parseXmlChildren(node, mode, &zipfile);
 				activeEmittingSignals(true);
@@ -549,23 +546,17 @@ void parser<safety_level, auditor_type>::readOOXMLRelationships(zip::reader& zip
 				chunk.size());
 		});
 	DF0_THROW_IF (!relationships_read, "Error reading word/_rels/document.xml.rels");
-	std::string xml;
-	if (mode == FIX_XML)
-	{
-		xml_fixer xml_fixer;
-		xml = xml_fixer.fix(content);
-	}
-	else
-		xml = content;
 	try
 	{
-		xml::reader<safety_level> xml_reader(xml, blanks());
-		for (auto node: children(root_element(xml_reader), auditor()))
+		xml::reader<safety_level> xml_reader(content, blanks(), xml::reader_policy::lenient);
+		for (auto node: xml::children(xml::root_element(xml_reader), auditor()))
 		{
 			if (node.name() == "Relationship")
 			{
-				std::string id { xml::attribute_value(node, "Id").value_or("") };
-				std::string target { xml::attribute_value(node, "Target").value_or("") };
+				auto id_attr = xml::find_attribute(node, "Id");
+				std::string id = id_attr ? std::string{id_attr->value()} : "";
+				auto target_attr = xml::find_attribute(node, "Target");
+				std::string target = target_attr ? std::string{target_attr->value()} : "";
 				if (id.empty() || target.empty())
 					continue;
 				relationship r{target};
@@ -593,21 +584,18 @@ void parser<safety_level, auditor_type>::readStyles(zip::reader& zipfile, xml_pa
 				chunk.size());
 		});
 	DF0_THROW_IF (!styles_read, "Error reading styles.xml");
-	std::string xml;
-	if (mode == FIX_XML)
-	{
-		xml_fixer xml_fixer;
-		xml = xml_fixer.fix(content);
-	}
-	else
-		xml = content;
 	try
 	{
-		xml::reader<safety_level> xml_reader(xml, blanks());
+		xml::reader<safety_level> xml_reader(content, blanks(), xml::reader_policy::lenient);
+		auto root = xml::root_element(xml_reader);
+		// styles.xml is metadata, not document content: parsing it must not
+		// emit paragraphs, bold/italic markers or other document signals.
+		activeEmittingSignals(false);
 		parseXmlData(
-			children(xml_reader, auditor()),
+			xml::children(root, auditor()),
 			mode,
 			&zipfile);
+		activeEmittingSignals(true);
 	}
 	catch (const std::exception& e)
 	{
@@ -745,20 +733,11 @@ void parser<safety_level, auditor_type>::parse(
 					"Error reading XML file from ZIP file",
 					std::make_pair("file_name", "xl/sharedStrings.xml"));
 
-				std::string xml;
-				if (mode == FIX_XML)
-				{
-					xml_fixer xml_fixer;
-					xml = xml_fixer.fix(content);
-				}
-				else if (mode == PARSE_XML)
-					xml = content;
-				else
-					DF0_THROW_IF(mode == STRIP_XML, "Stripping XML is not possible for xlsx files", errors::program_logic{});
+				DF0_THROW_IF(mode == STRIP_XML, "Stripping XML is not possible for xlsx files", errors::program_logic{});
 				try
 				{
-					xml::reader<safety_level> xml_reader(xml, blanks());
-					for (auto node: children(root_element(xml_reader), auditor()))
+					xml::reader<safety_level> xml_reader(content, blanks(), xml::reader_policy::lenient);
+					for (auto node: xml::children(xml::root_element(xml_reader), auditor()))
 					{
 						if (node.name() == "si")
 						{
@@ -882,16 +861,29 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip::reader& z
 		try
 		{
 			xml::reader<safety_level> xml_reader(core_xml, blanks());
-			for (auto node: children(root_element(xml_reader), auditor()))
+			auto get_text = [&](xml::node_ref<safety_level>& node) {
+				std::string result;
+				for (auto c: xml::descendants(node, auditor()))
+				{
+					if (c.type() == xml::node_type::text || c.type() == xml::node_type::cdata)
+						result.append(c.content());
+				}
+				return result;
+			};
+			for (auto node: xml::children(xml::root_element(xml_reader), auditor()))
 			{
-				if (node.name() == "creator")
-					meta.author = std::string(node.string_value());
-				if (node.name() == "created")
-					meta.creation_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{node.string_value()});
-				if (node.name() == "lastModifiedBy")
-					meta.last_modified_by = std::string(node.string_value());
-				if (node.name() == "modified")
-					meta.last_modification_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{node.string_value()});
+				// Capture the tag name before get_text(node) advances the
+				// single-pass reader and invalidates `node`.
+				const std::string node_name{node.name()};
+
+				if (node_name == "creator")
+					meta.author = get_text(node);
+				else if (node_name == "created")
+					meta.creation_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{get_text(node)});
+				else if (node_name == "lastModifiedBy")
+					meta.last_modified_by = get_text(node);
+				else if (node_name == "modified")
+					meta.last_modification_date = convert::try_to<std::chrono::sys_seconds>(with::date_format::iso8601{get_text(node)});
 			}
 		}
 		catch (const std::exception&)
@@ -912,12 +904,25 @@ attributes::metadata parser<safety_level, auditor_type>::metaData(zip::reader& z
 		try
 		{
 			xml::reader<safety_level> app_stream(app_xml, blanks());
-			for (auto node: children(root_element(app_stream), auditor()))
+			auto get_text = [&](xml::node_ref<safety_level>& node) {
+				std::string result;
+				for (auto c: xml::descendants(node, auditor()))
+				{
+					if (c.type() == xml::node_type::text || c.type() == xml::node_type::cdata)
+						result.append(c.content());
+				}
+				return result;
+			};
+			for (auto node: xml::children(xml::root_element(app_stream), auditor()))
 			{
-				if (node.name() == "Pages")
-					meta.page_count = convert::try_to<int>(node.string_value());
-				if (node.name() == "Words")
-					meta.word_count = convert::try_to<int>(node.string_value());
+				// Capture the tag name before get_text(node) advances the
+				// single-pass reader and invalidates `node`.
+				const std::string node_name{node.name()};
+
+				if (node_name == "Pages")
+					meta.page_count = convert::try_to<int>(get_text(node));
+				else if (node_name == "Words")
+					meta.word_count = convert::try_to<int>(get_text(node));
 			}
 		}
 		catch (const std::exception&)
